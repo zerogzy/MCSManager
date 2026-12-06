@@ -82,6 +82,16 @@ jobs:
         run: npm test
         working-directory: frontend
 
+      # Unit tests and type-check never load the production bundle. Build it and
+      # open it in a real browser (Google Chrome, preinstalled on ubuntu-latest).
+      - name: Build frontend
+        run: npm run build-only
+        working-directory: frontend
+
+      - name: Smoke test - built frontend in a browser
+        run: npm run test:smoke
+        working-directory: frontend
+
       - name: Build panel and daemon (integration prerequisite)
         run: |
           npm --prefix common run build
