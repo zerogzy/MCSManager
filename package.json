@@ -18,7 +18,6 @@
     "knip": "knip"
   },
   "dependencies": {
-    "async-mutex": "^0.5.0",
     "crc": "^4.3.2",
     "i18next-scanner": "^4.4.0"
   },
