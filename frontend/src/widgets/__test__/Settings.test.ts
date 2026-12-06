@@ -79,14 +79,6 @@ vi.mock("@/components/fc", () => ({
   useUploadFileDialog: mocks.useUploadFileDialog
 }));
 
-vi.mock("@/components/IframeBox/config", () => ({
-  getProPanelUrl: (path: string) => path
-}));
-
-vi.mock("@/components/IframeBox/index.vue", () => ({
-  default: { name: "IframeBox", setup: () => () => null }
-}));
-
 const settingsData = () => ({
   language: "en_us",
   httpPort: 23333,
