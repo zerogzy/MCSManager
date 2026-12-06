@@ -81,7 +81,7 @@ export function useTerminal() {
     return state.value?.config.processType === "docker";
   });
 
-  let fitAddonTask: NodeJS.Timer;
+  let fitAddonTask: ReturnType<typeof setInterval>;
   let removeTouchHandlers: (() => void) | undefined;
   let cachedSize = {
     w: 160,

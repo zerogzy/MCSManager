@@ -26,7 +26,7 @@ vi.mock("../../service/log", () => {
 // GlobalConfiguration persists to data/Config/global.json under the process
 // cwd (StorageSubsystem.DATA_PATH is captured at import time), so we chdir
 // into a throw-away temp dir BEFORE importing the module — same pattern as
-// Instance_router.integration.test.ts (vitest threads:false => chdir works).
+// Instance_router.integration.test.ts (vitest pool "forks" => chdir works).
 let globalConfiguration: typeof import("../config").globalConfiguration;
 let tmpDir = "";
 let originalCwd = "";

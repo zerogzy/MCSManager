@@ -23,8 +23,8 @@ import SystemConfig, { DataPlaneMode } from "../app/entity/setting";
 // silently changing the data-plane topology of every upgraded deployment.
 //
 // The round-trip cases write into a throwaway Storage category under the real
-// `DATA_PATH` (panel's vitest runs in worker threads where `process.chdir` is
-// unsupported, so the cwd-derived DATA_PATH cannot be redirected) and remove
+// `DATA_PATH` (panel's vitest config does not pin a pool, so this test does not
+// rely on `process.chdir` to redirect the cwd-derived DATA_PATH) and remove
 // it in `afterAll`.
 
 const CATEGORY = "SystemConfigDefaultTest";

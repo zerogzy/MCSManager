@@ -43,7 +43,7 @@ The old mock route suites (`panel/src/app/routers/__test__/*`, `daemon/src/route
 | `common`   | `npm test`                              | vitest, 9 pure unit tests (`system_storage` 6 + `upgrade` 3); see §6 cwd quirk                                  |
 | `common`   | `npm run test:integration`             | vitest real-process integration: 6 suites (`auth/user/instance/files/streams/docker`) + `_smoke` proof. Build prerequisite + sequential runner; see §4 |
 | `common`   | `npm run test:integration:build`       | Convenience: builds common → panel → daemon then runs `npm run test:integration`                                |
-| `daemon`   | `npm test`                              | vitest, the 2 kept real-disk/process suites (`Instance_router.integration` 12 + `file_router.security` 24). `threads:false` + `process.chdir` quirk applies — see §6 |
+| `daemon`   | `npm test`                              | vitest, the 2 kept real-disk/process suites (`Instance_router.integration` 12 + `file_router.security` 24). `pool: "forks"` + `process.chdir` quirk applies — see §6 |
 | `panel`    | `npm test`                              | vitest, the kept pure unit tests (`login_ban` 23 + `integration_test_mode` 8)                                  |
 | `frontend` | `npm test`                              | vitest (jsdom); run `npm run type-check` first when TS types changed (§7)                                     |
 
@@ -60,7 +60,7 @@ The old mock route suites (`panel/src/app/routers/__test__/*`, `daemon/src/route
 
 The canonical backend integration layer. Boots a REAL daemon + panel (panel started with `--unsafe-integration-test-mode=<key>`) in an isolated tmp workspace, then drives the backend over REAL HTTP + socket.io (no mocks).
 
-- **Run:** `cd common && npm run test:integration` → runs `common/test/integration/run.mjs`, which invokes each suite file ONE AT A TIME (`vitest run --config test/integration/vitest.config.ts suites/<name>.test.ts`). Each suite's `globalSetup` boots a fresh daemon+panel on the default ports 23333/24444 then tears them down. Sequential runner → sidesteps vitest 0.33's ignored `singleFork` / `fileParallelism:false` parallelism bug (multiple files in one invocation would race the shared ports/state). Do NOT collapse the suites into one vitest invocation.
+- **Run:** `cd common && npm run test:integration` → runs `common/test/integration/run.mjs`, which invokes each suite file ONE AT A TIME (`vitest run --config test/integration/vitest.config.ts suites/<name>.test.ts`). Each suite's `globalSetup` boots a fresh daemon+panel on the default ports 23333/24444 then tears them down. Sequential runner → every suite boots its own daemon+panel on the same fixed ports, so multiple files in one invocation would race the shared ports/state. Do NOT collapse the suites into one vitest invocation.
 - **Build prerequisite (load-bearing):** the runner requires pre-built `panel/production/app.js` + `daemon/production/app.js` (dev builds, no `BUNDLE=1`) + `daemon/lib/<pty|file_zip>_<os>_<arch>` + `panel/data/market_cache.json`; else `run.mjs` errors with the build commands. Convenience: `cd common && npm run test:integration:build` (builds common → panel → daemon then runs). After editing panel/daemon SOURCE, rebuild before re-running integration.
 - **Suites (`common/test/integration/suites/`) — `it` counts:** `_smoke` 2, `auth` 16, `user` 17, `instance` 9, `files` 11 (+1 `it.skip` `download_from_url` deferred — network-bound), `streams` 9, `docker` 1 always-run probe + 5 `dockerIt` (= `it.skip` off-Linux). ≈65 `it` + 1 always-skipped + 5 docker-gated = 71 entries.
 - **The `--unsafe-integration-test-mode=<key>` boundary:** the key (passed as `x-request-api-key`) bypasses ONLY `panel/src/app/middleware/permission.ts` (level/token/session/speedLimit). It does NOT bypass `preCheckMiddleware` (multipart uploads go daemon-direct via the `stream_channel`/mission passport) NOR the per-instance `router.use` gates (`instance_operate_router`/`filemananger_router`/…` read `ctx.session.uuid`, empty under the key → 403). Per-instance operations therefore use a REAL login (owner/admin cookie + `?token=`).
@@ -73,8 +73,8 @@ The docker + instance real lifecycle is covered in **two** real-Docker / real-pr
 
 | Suite | Where | What it drives | Quirk |
 | --- | --- | --- | --- |
-| `common/test/integration/suites/{instance,docker}.test.ts` | common — panel-driven, real spawned daemon+panel (`globalSetup` boots fresh processes per suite) | The full lifecycle THROUGH THE PANEL over HTTP + socket.io: `POST /api/instance` (processType `bash`/`docker` + config) → `/protected_instance/open` → `/protected_instance/command` → `/stop` → `/kill` → `/restart` → `DELETE /api/instance`, plus `POST/GET/DELETE /api/environment/image` | `--unsafe` key boundary; build prerequisite; `threads:false` / `process.chdir` do NOT apply (real OS processes, not in-process) |
-| `daemon/src/routers/__test__/Instance_router.integration.test.ts` | daemon — in-process, daemon-only low-level | Imports the daemon router in the test process and drives it directly. Actually starts a `node:22-alpine` container running `test/fixtures/test.mjs` (`node test.mjs`), a real `bash` process, and that fixture as a real child process | `threads: false` + `process.chdir` quirk apply (a `mkdtemp` workspace isolates `DATA_PATH`); `if (!dockerOk) return;` early-return off-Linux |
+| `common/test/integration/suites/{instance,docker}.test.ts` | common — panel-driven, real spawned daemon+panel (`globalSetup` boots fresh processes per suite) | The full lifecycle THROUGH THE PANEL over HTTP + socket.io: `POST /api/instance` (processType `bash`/`docker` + config) → `/protected_instance/open` → `/protected_instance/command` → `/stop` → `/kill` → `/restart` → `DELETE /api/instance`, plus `POST/GET/DELETE /api/environment/image` | `--unsafe` key boundary; build prerequisite; `pool: "forks"` / `process.chdir` do NOT apply (real OS processes, not in-process) |
+| `daemon/src/routers/__test__/Instance_router.integration.test.ts` | daemon — in-process, daemon-only low-level | Imports the daemon router in the test process and drives it directly. Actually starts a `node:22-alpine` container running `test/fixtures/test.mjs` (`node test.mjs`), a real `bash` process, and that fixture as a real child process | `pool: "forks"` + `process.chdir` quirk apply (a `mkdtemp` workspace isolates `DATA_PATH`); `if (!dockerOk) return;` early-return off-Linux |
 
 **Mandatory rule:** any change to `daemon/src/routers/Instance_router.ts`, `daemon/src/entity/instance/instance.ts`, the `general/*` start/command/stop/kill/restart commands, or the Docker service files (`docker_service.ts`, `docker_process_service.ts`, `takeover_container.ts`) MUST be verified with this skill before finishing. Those five source files carry a matching top-of-file MANDATORY TEST GATE comment — re-run BOTH suites after editing them. Report the result.
 
@@ -100,7 +100,7 @@ cd common && npm run test:integration:build
 cd common && npm run test:integration
 ```
 
-`run.mjs` runs each suite file ONE AT A TIME (sequential runner — sidesteps vitest 0.33's ignored `singleFork` / `fileParallelism:false`). To run only the docker/instance suites:
+`run.mjs` runs each suite file ONE AT A TIME (sequential runner — every suite uses the same fixed ports). To run only the docker/instance suites:
 
 ```bash
 cd common
@@ -176,7 +176,7 @@ Both suites use skip / early-return patterns; an unavailable Docker daemon makes
 
 ### 5.5 Docker + instance quirks
 
-- **`threads: false`** is set in `daemon/vitest.config.ts` (in-process suite only). The in-process integration test calls `process.chdir()` to isolate `StorageSubsystem.DATA_PATH` (derived from `process.cwd()` at import time). `chdir` is unsupported inside vitest worker_threads, so worker threads must stay disabled for the in-process suite. Do not remove that setting — applies to the KEPT in-process suite ONLY. The common suite spawns real OS daemon/panel processes and is NOT subject to this quirk.
+- **`pool: "forks"`** is set in `daemon/vitest.config.ts` and `common/vitest.config.ts` (vitest 5). The in-process integration test calls `process.chdir()` to isolate `StorageSubsystem.DATA_PATH` (derived from `process.cwd()` at import time). `chdir` is unsupported inside vitest worker_threads, so the pool must never be switched to `"threads"`. Do not change that setting — applies to the KEPT in-process suite ONLY. The common suite spawns real OS daemon/panel processes and is NOT subject to this quirk.
 - The in-process test chdirs into a `mkdtemp` dir and removes it in `afterAll`; it must NOT touch the real `daemon/data`. The common suite uses `globalSetup` + a `mkdtemp` workspace (sibling `daemon/` + `panel/` dirs), torn down in `teardown`.
 - The common suite uses **`--unsafe-integration-test-mode=<key>`** (the per-invocation key is passed as `x-request-api-key`). The key bypasses ONLY `panel/src/app/middleware/permission.ts`. It does NOT bypass `preCheckMiddleware` nor the per-instance `router.use` gates (those read `ctx.session.uuid`, empty under the key → 403). Per-instance operations use a REAL login (owner/admin cookie + `?token=`). The in-process suite does not need this key (the daemon router is imported directly).
 - Peripheral modules with import-time timers (`log`, `disk_limit_service`, `upload_manager`, …) are mocked in the in-process suite. Everything on the real instance / command-dispatcher / Docker / process path stays unmocked. The common suite mocks nothing — it talks to the real spawned daemon + panel.
@@ -193,7 +193,7 @@ Both suites use skip / early-return patterns; an unavailable Docker daemon makes
 | `run.mjs` errors with "Build prerequisite missing" | Common suite needs pre-built `panel/production/app.js` + `daemon/production/app.js` + `daemon/lib/*` + `panel/data/market_cache.json`. Use `cd common && npm run test:integration:build`. |
 | Docker tests "pass" instantly as non-root | No socket access → early return / `it.skip`. Re-run the in-process suite with `sudo` (§5.2 b1). The common suite stays visibly SKIPPED off-Linux by design. |
 | Process cases "pass" instantly / 0s duration | `nodeOk` false (`node` not on `PATH`) or the in-process gate was bound at collect time — see §5.5. Re-run verbose; cases must take ~30–60s total. |
-| `process.chdir() is not supported in workers` | `threads: false` removed from `daemon/vitest.config.ts`; restore it (in-process suite only). |
+| `process.chdir() is not supported in workers` | `pool` in `daemon/vitest.config.ts` (or `common/vitest.config.ts`) was changed to `"threads"`; restore `pool: "forks"`. |
 | `Cannot connect to the Docker daemon` | Daemon down, or socket not reachable as this user; use root. |
 | Timeout waiting for output | Docker: no `ECHO:`/`SUM:`/`BYE` came back — check `node` exists in the container image and `test.mjs` was copied into the bind-mounted workspace (`/data`). Process: `READY:` never arrived — check `node` runs `test.mjs` in the instance cwd. |
 | `image ... not found` / slow first run | First run pulls `node:22-alpine`; check network/registry access. |
@@ -218,12 +218,13 @@ Both suites use skip / early-return patterns; an unavailable Docker daemon makes
 
 ## 6. Quirks
 
-- **`common/src/__test__/system_storage.test.ts`** must `process.chdir(tmpDir)` **before** importing the module — `DATA_PATH` is derived from `process.cwd()` at import time. Follow the same pattern in new tests touching `StorageSubsystem`. The kept daemon `Instance_router.integration.test.ts` uses the same pattern (`threads: false` + `process.chdir` — see §5).
+- **`common/src/__test__/system_storage.test.ts`** must `process.chdir(tmpDir)` **before** importing the module — `DATA_PATH` is derived from `process.cwd()` at import time. Follow the same pattern in new tests touching `StorageSubsystem`. The kept daemon `Instance_router.integration.test.ts` uses the same pattern (`pool: "forks"` + `process.chdir` — see §5).
 - Tests use node env by default; add `// @vitest-environment jsdom` for DOM tests (frontend).
 - Windows: `fs.chmod` only toggles the read-only bit — gate POSIX-mode assertions with `process.platform === "win32"` skips and assert mocked `fs.chmodSync` arguments instead.
 
 ## 7. Related checks (not tests, but required before finishing)
 
-- `frontend`: `npm run type-check` (vue-tsc) before `npm test` / `npm run lint` when touching TS types; `npm run lint` (eslint `--fix`).
+- `frontend`: `npm run type-check` (vue-tsc) before `npm test` / `npm run lint` when touching TS types. `npm run lint` only checks (it never edits files); CI runs `npm run lint -- --max-warnings 0` in a separate `lint` job, so ANY warning fails CI — reach 0 warnings before finishing. `npm run lint:fix` applies ESLint auto-fixes to the source files (review the diff afterwards).
+- Dead code (repo root): `npm run knip` (config: `knip.json`) reports unused files, dependencies and exports, plus dependencies used but not declared in `package.json`, across the root + `common`/`daemon`/`panel`/`frontend` in one run. Treat its output as leads, not verdicts: before deleting, rule out use by file path (fixtures), by persisted data (e.g. enum values stored in data files) or by manually run `scripts/*.mjs`. Declare real entry points knip cannot infer in `knip.json`; never silence real findings with ignore options.
 - `panel` / `daemon`: webpack `npm run build` is the type check (no separate lint). The common integration runner needs these builds as a prerequisite.
 - `common`: `npm run build` (tsc → `dist/`).

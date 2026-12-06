@@ -11,6 +11,29 @@ permissions:
   contents: read
 
 jobs:
+  # Separate job so a lint failure never hides the test results below.
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26.x
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+        working-directory: frontend
+
+      - name: Lint - frontend (no warnings allowed)
+        run: npm run lint -- --max-warnings 0
+        working-directory: frontend
+
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -21,7 +44,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22.x
+          node-version: 26.x
           cache: npm
           cache-dependency-path: |
             package-lock.json

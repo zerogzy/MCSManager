@@ -3,8 +3,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 // Shared singleton state for the whole integration run.
-// IMPORTANT: vitest 0.33 with `isolate:false` + singleFork does NOT share the
-// module registry across test FILES — each file gets a fresh `world`. So all
+// IMPORTANT: vitest does NOT share the module registry across test FILES (each
+// suite file also runs in its own vitest process) — each file gets a fresh `world`. So all
 // accumulated state (instance uuid, user uuids/cookies/tokens) is persisted to
 // RUNTIME_FILE and re-read on every import; mutations call saveState().
 

@@ -13,12 +13,11 @@
   "exclude": ["src/**/__test__/*"],
   "compilerOptions": {
     "composite": true,
-    "baseUrl": ".",
     "paths": {
       "@/*": ["./src/*"],
       "@languages": ["../languages/*"]
     },
-    "moduleResolution": "node",
+    "moduleResolution": "bundler",
     "types": ["node"]
   }
 }

@@ -136,7 +136,7 @@ function pipeResponse(
       if (v !== undefined) ctx.res.setHeader(h, v);
     }
   }
-  pipeline(daemonRes, ctx.res, (err) => {
+  pipeline(daemonRes, ctx.res, (err: NodeJS.ErrnoException | null) => {
     if (err && (err as any).code !== "ERR_STREAM_PREMATURE_CLOSE")
       logger.warn("proxy pipe daemon→browser error:", (err as Error)?.message ?? err);
   });
