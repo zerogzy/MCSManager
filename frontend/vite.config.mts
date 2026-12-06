@@ -15,9 +15,12 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(path) {
-          if (path.includes("node_modules/ant-design-vue/es")) {
-            return "ant-es";
-          }
+          // Keep ALL of ant-design-vue (incl. its nested @ant-design/icons-vue)
+          // in ONE chunk. Splitting "ant-design-vue/es" into its own chunk made
+          // Rollup 4 emit two chunks that import each other: icons-vue runs
+          // `setTwoToneColor(blue.primary)` at load time while @ant-design/colors
+          // sat in the other, not yet evaluated chunk, so the built app crashed
+          // on startup ("reading 'primary'"). `npm run test:smoke` guards this.
           if (path.includes("node_modules/ant-design-vue")) {
             return "ant";
           }
