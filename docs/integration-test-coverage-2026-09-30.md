@@ -1,5 +1,7 @@
 # MCSManager 后端集成测试覆盖情况（2026-09-30）
 
+> **历史快照。** 本文记录 2026-09-30 迁移完成时的状态，套件清单、用例数和“顺序运行器的原因”都已过时。当前的框架用法、`lib/` API 和套件清单见 [`docs/integration-test-framework.md`](integration-test-framework.md)。
+
 > 取代 [`docs/backend-test-coverage-2026-09-29.md`](backend-test-coverage-2026-09-29.md)（来自 `feat/backend-route-tests` 分支的 mock 路由测试覆盖情况）。mock 路由测试套件（`panel/src/app/routers/__test__/*` + `daemon/src/routers/__test__/*_router.test.ts` 中的 mock）以及第一代 `panel/test/integration/` 黑盒端到端运行器已在清理中被删除；现在权威的后端集成测试层位于 `common/test/integration/`。
 
 ## 1. 结论
