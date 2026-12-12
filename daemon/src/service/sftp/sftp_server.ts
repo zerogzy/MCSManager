@@ -1,0 +1,381 @@
+import net from "net";
+import { Server, type AuthContext, type Connection, type SFTPWrapper } from "ssh2";
+import type Instance from "../../entity/instance/instance";
+import type FileManager from "../system_file";
+import type { SftpCredentialStore, SftpIdentity } from "./credential_store";
+import { SFTP_LIMITS, SftpConnectionLimiter, SftpRateLimiter } from "./limits";
+import { attachSftpHandler } from "./sftp_handler";
+import { SftpSessionStats, type SftpSessionSummary } from "./session_stats";
+
+// Embedded SFTP-only server (design D1, D7, D8).
+//
+// TCP connections are accepted by our own net.Server so the unauthenticated
+// connection caps and the handshake timeout act on the raw socket (destroyed
+// directly, even before the SSH handshake). Accepted sockets are then handed to
+// the ssh2 server with injectSocket().
+
+// Password only: the panel issues no SSH keys (design D4).
+const AUTH_METHODS: AuthContext["method"][] = ["password"];
+const REFUSED_SESSION_REQUESTS = [
+  "pty",
+  "window-change",
+  "x11",
+  "env",
+  "signal",
+  "auth-agent",
+  "shell",
+  "exec",
+  "subsystem"
+];
+
+export interface SftpServerOptions {
+  store: SftpCredentialStore;
+  hostKey: () => { privateKey: string; fingerprint: string };
+  // Listen address and port, read on every reconcile so setting changes apply.
+  listenAddress: () => { ip: string; port: number };
+  rates: () => { upload: number; download: number };
+  getInstance: (instanceUuid: string) => Instance | undefined;
+  getFileManager: (instanceUuid: string) => FileManager;
+  syncOwnership: (instance: Instance, absPath: string) => Promise<void>;
+  log: { info: (msg: string) => void; warn: (msg: string) => void };
+  onSessionEnd?: (summary: SftpSessionSummary) => void;
+  limits?: typeof SFTP_LIMITS;
+}
+
+// One accepted TCP connection.
+interface RawConnection {
+  socket: net.Socket;
+  port: number;
+  authenticated: boolean;
+  release?: () => void;
+  timer?: NodeJS.Timeout;
+  client?: Connection;
+}
+
+export class SftpServer {
+  private listener?: net.Server;
+  private ssh?: Server;
+  private boundPort?: number;
+  private boundIp?: string;
+  private lastError?: string;
+  private queue: Promise<void> = Promise.resolve();
+  // Keyed by "remoteAddress:remotePort" so the ssh2 connection can find its socket.
+  private readonly connections = new Map<string, RawConnection>();
+  private readonly limiter: SftpConnectionLimiter;
+  private readonly limits: typeof SFTP_LIMITS;
+
+  constructor(private readonly options: SftpServerOptions) {
+    this.limits = options.limits ?? SFTP_LIMITS;
+    this.limiter = new SftpConnectionLimiter(this.limits);
+  }
+
+  isListening() {
+    return this.listener != null;
+  }
+
+  /** Actual bound port (differs from the configured one only when configured as 0, in tests). */
+  boundAddressPort(): number | undefined {
+    const address = this.listener?.address();
+    return address && typeof address === "object" ? address.port : undefined;
+  }
+
+  info() {
+    const { port } = this.options.listenAddress();
+    let fingerprint = "";
+    try {
+      fingerprint = this.options.hostKey().fingerprint;
+    } catch (error: any) {
+      this.options.log.warn(`SFTP host key unavailable: ${error?.message ?? error}`);
+    }
+    return {
+      fingerprint,
+      port,
+      listening: this.isListening(),
+      error: this.lastError ?? ""
+    };
+  }
+
+  /**
+   * Listen iff the node is enabled and an entitled user has a password; rebind on
+   * port / address change. Calls are serialized. Rejects with the bind error
+   * (e.g. EADDRINUSE), which is also kept for info() so the panel can show it.
+   */
+  reconcile(): Promise<void> {
+    const run = this.queue.then(() => this.doReconcile());
+    this.queue = run.catch(() => {});
+    return run;
+  }
+
+  /** Stop listening and close every connection (daemon shutdown). */
+  async shutdown() {
+    await this.queue.catch(() => {});
+    this.closeListener();
+    for (const conn of Array.from(this.connections.values())) this.endConnection(conn);
+  }
+
+  private async doReconcile() {
+    const want = this.options.store.isEnabled() && this.options.store.hasUsableCredential();
+    const { ip, port } = this.options.listenAddress();
+    if (!want) {
+      this.lastError = undefined;
+      this.closeListener();
+      return;
+    }
+    if (this.listener && this.boundPort === port && this.boundIp === ip) return;
+    if (this.listener) {
+      // Port or address changed: stop the old listener and its sessions.
+      const oldPort = this.boundPort;
+      this.closeListener();
+      for (const conn of Array.from(this.connections.values())) {
+        if (conn.port === oldPort) this.endConnection(conn);
+      }
+    }
+    try {
+      await this.listen(ip, port);
+      this.lastError = undefined;
+    } catch (error: any) {
+      const reason =
+        error?.code === "EADDRINUSE" ? `SFTP port ${port} is already in use` : error?.message;
+      this.lastError = `${reason ?? error}`;
+      this.options.log.warn(`SFTP listener failed to bind ${ip || "*"}:${port}: ${this.lastError}`);
+      throw new Error(this.lastError);
+    }
+  }
+
+  private listen(ip: string, port: number) {
+    const hostKey = this.options.hostKey();
+    const ssh = new Server({ hostKeys: [hostKey.privateKey] }, (client, info) =>
+      this.onSshConnection(client, `${info.ip}:${info.port}`, info.ip)
+    );
+    const listener = net.createServer((socket) => this.onSocket(socket, ssh, port));
+    return new Promise<void>((resolve, reject) => {
+      const onError = (error: Error) => {
+        listener.removeListener("listening", onListening);
+        reject(error);
+      };
+      const onListening = () => {
+        listener.removeListener("error", onError);
+        listener.on("error", (error: Error) =>
+          this.options.log.warn(`SFTP server error: ${error.message}`)
+        );
+        this.listener = listener;
+        this.ssh = ssh;
+        this.boundPort = port;
+        this.boundIp = ip;
+        this.options.log.info(`SFTP server listening on ${ip || "*"}:${port}`);
+        resolve();
+      };
+      listener.once("error", onError);
+      listener.once("listening", onListening);
+      if (ip) listener.listen(port, ip);
+      else listener.listen(port);
+    });
+  }
+
+  private closeListener() {
+    const listener = this.listener;
+    if (!listener) return;
+    this.listener = undefined;
+    this.ssh = undefined;
+    const port = this.boundPort;
+    this.boundPort = undefined;
+    this.boundIp = undefined;
+    // Closing the listener keeps established sessions (spec: SFTP Listener Lifecycle).
+    // net.Server.close() stops accepting at once; its callback only fires after
+    // every session ends, so it is not awaited.
+    listener.close();
+    this.options.log.info(`SFTP server stopped listening on port ${port}`);
+  }
+
+  private endConnection(conn: RawConnection) {
+    try {
+      conn.client?.end();
+    } catch {
+      // fall through to destroy
+    }
+    // Make sure the socket goes away even before the SSH handshake completed.
+    setImmediate(() => conn.socket.destroy());
+  }
+
+  private onSocket(socket: net.Socket, ssh: Server, port: number) {
+    const address = socket.remoteAddress ?? "";
+    const release = this.limiter.acquireUnauthenticated(address);
+    if (!release) {
+      this.options.log.warn(
+        `SFTP connection from ${address} refused: too many unauthenticated connections`
+      );
+      socket.destroy();
+      return;
+    }
+    const key = `${address}:${socket.remotePort}`;
+    const conn: RawConnection = { socket, port, authenticated: false, release };
+    conn.timer = setTimeout(() => {
+      if (conn.authenticated) return;
+      this.options.log.warn(`SFTP connection from ${address} closed: authentication timeout`);
+      socket.destroy();
+    }, this.limits.handshakeTimeoutMs);
+    this.connections.set(key, conn);
+    socket.once("close", () => {
+      clearTimeout(conn.timer);
+      conn.release?.();
+      conn.release = undefined;
+      if (this.connections.get(key) === conn) this.connections.delete(key);
+    });
+    socket.on("error", () => {});
+    // SFTP is request/response: with Nagle on, every small reply waits for the
+    // peer's delayed ACK (~40 ms), capping throughput at a few hundred KiB/s.
+    socket.setNoDelay(true);
+    ssh.injectSocket(socket);
+  }
+
+  private onSshConnection(client: Connection, key: string, address: string) {
+    const conn = this.connections.get(key);
+    client.on("error", () => {});
+    if (!conn) {
+      client.end();
+      return;
+    }
+    conn.client = client;
+    const { store, log } = this.options;
+    let identity: SftpIdentity | undefined;
+    let releaseSession: (() => void) | undefined;
+    let unregister: (() => void) | undefined;
+    let stats: SftpSessionStats | undefined;
+    let idleTimer: NodeJS.Timeout | undefined;
+    let closeHandles: (() => Promise<void>) | undefined;
+    let ended = false;
+    let attempts = 0;
+
+    const end = () => this.endConnection(conn);
+    const describe = () =>
+      identity
+        ? `user=${identity.userName}(${identity.userUuid}) instance=${identity.instanceUuid} from ${address}`
+        : `from ${address}`;
+    const resetIdle = () => {
+      if (idleTimer) clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        log.info(`SFTP session ${describe()} closed after being idle`);
+        end();
+      }, this.limits.idleTimeoutMs);
+    };
+
+    client.on("authentication", (ctx: AuthContext) => {
+      // Other methods (none, publickey, keyboard-interactive) are rejected without
+      // counting as an attempt; clients try them before falling back to password.
+      if (ctx.method !== "password") return ctx.reject(AUTH_METHODS);
+      if (++attempts > this.limits.maxAuthAttempts) {
+        ctx.reject(AUTH_METHODS);
+        end();
+        return;
+      }
+      const matched = store.verifyPassword(ctx.username, ctx.password);
+      if (!matched) return ctx.reject(AUTH_METHODS);
+      const release = this.limiter.acquireSession(matched.userUuid, matched.instanceUuid);
+      if (!release) {
+        log.warn(
+          `SFTP login refused: too many sessions for ${matched.userName} on ${matched.instanceUuid}`
+        );
+        return ctx.reject(AUTH_METHODS);
+      }
+      identity = matched;
+      releaseSession = release;
+      ctx.accept();
+    });
+
+    client.on("ready", () => {
+      if (!identity) return end();
+      const instance = this.options.getInstance(identity.instanceUuid);
+      if (!instance) return end();
+      conn.authenticated = true;
+      clearTimeout(conn.timer);
+      conn.release?.();
+      conn.release = undefined;
+      stats = new SftpSessionStats(identity, address);
+      unregister = store.registerSession({
+        identity,
+        close: (reason) => {
+          log.info(`SFTP session ${describe()} closed: ${reason}`);
+          end();
+        }
+      });
+      log.info(`SFTP login ${describe()}`);
+      resetIdle();
+
+      client.on("session", (accept) => {
+        const session = accept();
+        for (const event of REFUSED_SESSION_REQUESTS) {
+          session.on(event as any, (_accept: any, reject?: () => void) => reject?.());
+        }
+        session.on("sftp", (acceptSftp) => {
+          if (closeHandles) return; // one SFTP subsystem per connection
+          const sftp: SFTPWrapper = acceptSftp();
+          closeHandles = this.serveSftp(sftp, identity!, instance, stats!, resetIdle, end);
+        });
+      });
+      client.on("tcpip", (_accept: any, reject: () => void) => reject());
+      client.on("openssh.streamlocal", (_accept: any, reject: () => void) => reject());
+      client.on("request", (_accept: any, reject: () => void) => reject?.());
+    });
+
+    client.on("close", () => {
+      if (ended) return;
+      ended = true;
+      if (idleTimer) clearTimeout(idleTimer);
+      releaseSession?.();
+      unregister?.();
+      const finish = async () => {
+        if (closeHandles) await closeHandles();
+        if (identity && stats) {
+          const summary = stats.summary();
+          log.info(
+            `SFTP logout ${describe()}: uploads=${summary.uploads} (${summary.uploadBytes} B), ` +
+              `downloads=${summary.downloads} (${summary.downloadBytes} B), ` +
+              `deletions=${summary.deletions}, renames=${summary.renames}`
+          );
+          this.options.onSessionEnd?.(summary);
+        }
+      };
+      finish().catch((error) =>
+        log.warn(`SFTP session cleanup failed: ${error?.message ?? error}`)
+      );
+    });
+  }
+
+  private serveSftp(
+    sftp: SFTPWrapper,
+    identity: SftpIdentity,
+    instance: Instance,
+    stats: SftpSessionStats,
+    resetIdle: () => void,
+    end: () => void
+  ) {
+    const { log } = this.options;
+    const prefix = `SFTP user=${identity.userName}(${identity.userUuid}) instance=${identity.instanceUuid}`;
+    const fileManager = this.options.getFileManager(identity.instanceUuid);
+    const handler = attachSftpHandler(sftp, {
+      identity,
+      instance,
+      fileManager,
+      stats,
+      downloadLimiter: new SftpRateLimiter(() => this.options.rates().download),
+      uploadLimiter: new SftpRateLimiter(() => this.options.rates().upload),
+      onRequest: () => {
+        // The instance may have been deleted locally while the session was open.
+        if (this.options.getInstance(identity.instanceUuid) !== instance) {
+          end();
+          return false;
+        }
+        resetIdle();
+        return true;
+      },
+      log: (action, detail) =>
+        action === "error"
+          ? log.warn(`${prefix} ${detail}`)
+          : log.info(`${prefix} ${action} ${detail}`),
+      syncOwnership: (absPath) => this.options.syncOwnership(instance, absPath),
+      maxHandles: this.limits.maxHandles
+    });
+    sftp.on("error", () => end());
+    return handler.closeAll;
+  }
+}

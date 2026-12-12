@@ -4,6 +4,7 @@ import { toBoolean } from "mcsmanager-common";
 import { v4 } from "uuid";
 import { ROLE } from "../entity/user";
 import { $t } from "../i18n";
+import { speedLimit } from "../middleware/limit";
 import permission from "../middleware/permission";
 import validator from "../middleware/validator";
 import { getInstancesByUuid } from "../service/instance_service";
@@ -18,6 +19,11 @@ import {
   logout
 } from "../service/passport_service";
 import { isTopPermissionByUuid } from "../service/permission_service";
+import {
+  disableSftpPassword,
+  generateSftpPasswordFor,
+  SftpForbiddenError
+} from "../service/sftp/sftp_service";
 import userSystem from "../service/user_service";
 import { systemConfig } from "../setting";
 
@@ -116,6 +122,72 @@ router.put("/api", permission({ level: ROLE.USER }), async (ctx: Koa.Parameteriz
     ctx.body = error;
   }
 });
+
+// [Low-level Permission]
+// The caller's SFTP password (design D3, D10): POST generates it (or resets it
+// when one exists) and returns it once; DELETE disables it. Only the hash is stored.
+router.post(
+  "/sftp_password",
+  permission({ level: ROLE.USER }),
+  speedLimit(3),
+  async (ctx: Koa.ParameterizedContext) => {
+    const user = getUserFromCtx(ctx);
+    if (!user) throw new Error($t("TXT_CODE_permission.forbidden"));
+    try {
+      const result = await generateSftpPasswordFor(user);
+      operationLogger.log(
+        "user_sftp_password_change",
+        {
+          ...getOperationLoggerOperator(ctx),
+          target_user_name: user.userName,
+          action: result.action
+        },
+        "warning"
+      );
+      ctx.body = { password: result.password, createdAt: result.createdAt };
+    } catch (error: any) {
+      if (error instanceof SftpForbiddenError) {
+        ctx.status = 403;
+        ctx.body = error.message;
+        return;
+      }
+      throw error;
+    }
+  }
+);
+
+router.delete(
+  "/sftp_password",
+  permission({ level: ROLE.USER }),
+  speedLimit(3),
+  async (ctx: Koa.ParameterizedContext) => {
+    const user = getUserFromCtx(ctx);
+    if (!user) throw new Error($t("TXT_CODE_permission.forbidden"));
+    let existed: boolean;
+    try {
+      existed = await disableSftpPassword(user);
+    } catch (error: any) {
+      if (error instanceof SftpForbiddenError) {
+        ctx.status = 403;
+        ctx.body = error.message;
+        return;
+      }
+      throw error;
+    }
+    if (existed) {
+      operationLogger.log(
+        "user_sftp_password_change",
+        {
+          ...getOperationLoggerOperator(ctx),
+          target_user_name: user.userName,
+          action: "disable"
+        },
+        "warning"
+      );
+    }
+    ctx.body = true;
+  }
+);
 
 // [Low-level Permission]
 // 2FA

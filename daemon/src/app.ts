@@ -14,6 +14,7 @@ import * as koa from "./service/http";
 import logger from "./service/log";
 import * as protocol from "./service/protocol";
 import * as router from "./service/router";
+import { sftpService } from "./service/sftp";
 import { printStartupBanner } from "./service/startup_banner";
 import InstanceSubsystem from "./service/system_instance";
 import "./service/system_visual_data";
@@ -147,6 +148,16 @@ process.on("unhandledRejection", (reason, p) => {
 printStartupBanner(config);
 
 let isExiting = false;
+
+// Stop accepting SFTP logins and close open SFTP sessions before instances stop.
+async function stopSftp() {
+  try {
+    await sftpService.shutdown();
+  } catch (error) {
+    logger.warn("Failed to stop the SFTP server:", error);
+  }
+}
+
 async function listenExitSig(signal: string, isForce = true) {
   if (isExiting && !isForce) {
     logger.warn($t("TXT_CODE_6f862823"));
@@ -158,6 +169,7 @@ async function listenExitSig(signal: string, isForce = true) {
       // User interrupted the process, now force exit
       logger.warn($t("TXT_CODE_4ffdc91d", { signal }));
       logger.info($t("TXT_CODE_app.forcedShutdown"));
+      await stopSftp();
       await InstanceSubsystem.exit(true); // Force close all instances
       await uploadManager.exit();
       logger.info($t("TXT_CODE_dff680b7"));
@@ -165,6 +177,7 @@ async function listenExitSig(signal: string, isForce = true) {
     } else {
       logger.warn($t("TXT_CODE_4ffdc91d", { signal }));
       isExiting = true;
+      await stopSftp();
 
       if (isForce || !config.enableSoftShutdown) {
         // Force mode

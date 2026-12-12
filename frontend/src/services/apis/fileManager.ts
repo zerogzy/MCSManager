@@ -328,3 +328,24 @@ export const changePermissionBatch = useDefineApi<
   url: "/api/files/chmod_batch",
   method: "PUT"
 });
+
+export interface SftpDetails {
+  host: string;
+  port: number;
+  account: string;
+  instanceName: string;
+  // Daemon host key fingerprint ("SHA256:..."), used only inside the WinSCP link
+  fingerprint: string;
+  // Bind failure of the node's SFTP listener (e.g. port in use); empty when fine
+  listenError: string;
+  // The caller's SFTP password (one per user, shared by every instance)
+  password: { active: boolean; createdAt: number };
+}
+
+export const getSftpDetails = useDefineApi<
+  { params: { daemonId: string; uuid: string } },
+  SftpDetails
+>({
+  url: "/api/files/sftp",
+  method: "GET"
+});

@@ -68,6 +68,9 @@ export default class SystemConfig {
   // Whether to open the file management function for ordinary users
   canFileManager = true;
 
+  // Whether ordinary users may use SFTP (also requires canFileManager). Administrators are exempt.
+  canSftp = false;
+
   // Whether to allow template-based instance reset, which may pose a security risk.
   // If you use Docker and need commercial functionality, you can try turning this feature on and testing it.
   allowUsePreset = false;

@@ -41,3 +41,14 @@ export const confirm2FA = useDefineApi<
   url: "/api/auth/confirm2fa",
   method: "POST"
 });
+
+// The caller's SFTP password: generated (or reset when one exists) and returned once.
+export const generateSftpPassword = useDefineApi<any, { password: string; createdAt: number }>({
+  url: "/api/auth/sftp_password",
+  method: "POST"
+});
+
+export const disableSftpPassword = useDefineApi<any, boolean>({
+  url: "/api/auth/sftp_password",
+  method: "DELETE"
+});

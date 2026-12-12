@@ -170,6 +170,26 @@ export type UserApiKeyChangeOptions = {
   enabled: boolean;
 } & GlobalGeneralOptions;
 
+export type InstanceFileSftpSessionOptions = {
+  type: "instance_file_sftp_session";
+  sftp_user_name: string;
+  source_address: string;
+  started_at: number;
+  ended_at: number;
+  uploads: number;
+  upload_bytes: number;
+  downloads: number;
+  download_bytes: number;
+  deletions: number;
+  renames: number;
+} & InstanceGeneralOptions;
+
+export type UserSftpPasswordChangeOptions = {
+  type: "user_sftp_password_change";
+  target_user_name: string;
+  action: "generate" | "reset" | "disable";
+} & GlobalGeneralOptions;
+
 export type OperationLoggerItem =
   | InstanceStartOptions
   | InstanceStopOptions
@@ -188,6 +208,7 @@ export type OperationLoggerItem =
   | InstanceFileMoveOptions
   | InstanceFileCompressOptions
   | InstanceFileDecompressOptions
+  | InstanceFileSftpSessionOptions
   | InstanceTaskCreateOptions
   | InstanceTaskDeleteOptions
   | DaemonCreateOptions
@@ -197,6 +218,7 @@ export type OperationLoggerItem =
   | UserDeleteOptions
   | UserConfigChangeOptions
   | UserApiKeyChangeOptions
+  | UserSftpPasswordChangeOptions
   | UserLoginOptions
   | SsoUnbindOptions
   | SystemConfigChangeOptions;

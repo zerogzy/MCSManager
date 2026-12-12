@@ -18,6 +18,7 @@ import "../routers/Instance_router";
 import "../routers/java_manager_router";
 import "../routers/passport_router";
 import "../routers/schedule_router";
+import "../routers/sftp_router";
 import "../routers/stream_router";
 import "../routers/upgrade_router";
 

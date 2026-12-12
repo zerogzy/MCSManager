@@ -82,6 +82,9 @@ router.get(
       v.secret = v.secret ? "__MCSM_SECRET_DATA__" : "";
       v.ssoSub = v.ssoSub ? "__MCSM_SECRET_DATA__" : "";
       v.apiKey = v.apiKey ? "__MCSM_SECRET_DATA__" : "";
+      // SFTP password hash never leaves the panel (spec: SFTP Password Exposure).
+      delete (v as Partial<typeof v>).sftpPasswordHash;
+      delete (v as Partial<typeof v>).sftpPasswordCreatedAt;
     });
     ctx.body = resultPage;
   }

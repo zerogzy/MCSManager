@@ -1,3 +1,4 @@
+import { EventEmitter } from "events";
 import { io, Socket, SocketOptions, ManagerOptions } from "socket.io-client";
 import { RemoteServiceConfig } from "./entity_interface";
 import { logger } from "../service/log";
@@ -9,6 +10,9 @@ import { $t, i18next } from "../i18n";
 export default class RemoteService {
   public static readonly STATUS_OK = 200;
   public static readonly STATUS_ERR = 500;
+  // "socket" (service, socket): a new daemon socket was created (register daemon -> panel events).
+  // "authenticated" (service): the daemon accepted the panel key.
+  public static readonly events = new EventEmitter();
 
   public uuid: string = "";
   public available: boolean = false;
@@ -56,6 +60,7 @@ export default class RemoteService {
       ...this.config.connectOpts,
       path: removeTrail(this.config.prefix, "/") + "/socket.io"
     });
+    RemoteService.events.emit("socket", this, this.socket);
 
     // register built-in events
     this.socket.on("connect", async () => {
@@ -95,6 +100,7 @@ export default class RemoteService {
         this.available = true;
         await this.setLanguage();
         logger.info($t("TXT_CODE_daemonInfo.authSuccess", { v: daemonInfo }));
+        RemoteService.events.emit("authenticated", this);
         return true;
       }
       this.available = false;

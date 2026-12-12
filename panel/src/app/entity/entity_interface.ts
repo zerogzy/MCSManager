@@ -60,6 +60,7 @@ export interface IRemoteService {
   remarks?: string;
   apiKey?: string;
   remoteMappings?: RemoteMappingEntry[];
+  sftpAddress?: string;
 }
 
 // @Entity
@@ -70,6 +71,8 @@ export class RemoteServiceConfig {
   public remarks = "";
   public apiKey = "";
   public remoteMappings: RemoteMappingEntry[] = [];
+  // Host name or IP users connect to for SFTP; empty = this node offers no SFTP.
+  public sftpAddress = "";
 
   connectOpts: Partial<SocketOptions & ManagerOptions> = {
     multiplex: false,

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Lets users reach an instance's workspace with standard SFTP clients (WinSCP, FileZilla, Xftp) through an SFTP server embedded in each daemon, authorized by panel-issued passwords and SSH keys and bounded by the same ownership, sandbox and switch rules as the browser file manager.
+Lets users reach an instance's workspace with standard SFTP clients (WinSCP, FileZilla, Xftp) through an SFTP server embedded in each daemon, authorized by a panel-issued per-user SFTP password and bounded by the same ownership, sandbox and switch rules as the browser file manager.
 
 ## ADDED Requirements
 
@@ -11,14 +11,14 @@ The panel SHALL provide a security setting "Allow regular users to use SFTP" wit
 
 #### Scenario: Default is disabled
 - **WHEN** a panel starts with a configuration that has no SFTP switch value
-- **THEN** the switch reads as disabled and regular users cannot obtain SFTP credentials
+- **THEN** the switch reads as disabled, regular users cannot generate an SFTP password, and an existing one does not log in
 
 #### Scenario: File manager switch also gates SFTP
 - **WHEN** the SFTP switch is enabled but the file-manager switch is disabled
 - **THEN** a regular user's SFTP requests are rejected and existing regular-user SFTP access is revoked
 
 #### Scenario: Administrators are exempt
-- **WHEN** both switches are disabled and an administrator requests SFTP credentials for an instance
+- **WHEN** both switches are disabled and an administrator requests SFTP connection details for an instance
 - **THEN** the request succeeds
 
 ### Requirement: Node SFTP Address
@@ -34,7 +34,7 @@ Each node SHALL carry an optional SFTP address set by administrators in the node
 
 #### Scenario: Empty address disables SFTP on the node
 - **WHEN** a node's SFTP address is cleared
-- **THEN** no credential for any instance on that node is accepted and the node's SFTP listener stops
+- **THEN** no SFTP password is accepted for any instance on that node and the node's SFTP listener stops
 
 ### Requirement: Node SFTP Port
 Each daemon SHALL carry an SFTP listen port in its own configuration, defaulting to 24446, editable by administrators in the node's advanced settings within 1–65535. The SFTP listener SHALL bind on the daemon's configured listen IP.
@@ -56,62 +56,77 @@ SFTP availability SHALL NOT depend on the panel's data-plane mode. SFTP clients 
 
 #### Scenario: Panel relay mode keeps SFTP available
 - **WHEN** the data-plane mode is panel relay and a node has an SFTP address
-- **THEN** entitled users can obtain credentials and the connection details name the node SFTP address and port
+- **THEN** entitled users can log in and the connection details name the node SFTP address and port
 
 ### Requirement: Connection Details
-For an instance the caller may access, the panel SHALL return the connection details: host equal to the node SFTP address, port equal to the node SFTP port, account equal to the first 8 characters of the instance UUID, and the daemon host key fingerprint. When the node has no SFTP address, the panel SHALL answer with a distinct "SFTP address not set" error.
+For an instance the caller may access, the panel SHALL return the connection details: host equal to the node SFTP address, port equal to the node SFTP port, account equal to the first 8 characters of the instance UUID, the instance name, the daemon host key fingerprint, and the state of the caller's SFTP password (whether one exists and when it was generated). When the node has no SFTP address, the panel SHALL answer with a distinct "SFTP address not set" error.
 
 #### Scenario: Details for an owned instance
-- **WHEN** a regular user with SFTP access requests connection details for their instance `a1b2c3d4e5f6...` on a node whose SFTP address is `sftp.example.com` and port 24446
-- **THEN** the response carries host `sftp.example.com`, port 24446 and account `a1b2c3d4`
+- **WHEN** a regular user with SFTP access requests connection details for their instance `a1b2c3d4e5f6...` named `Survival` on a node whose SFTP address is `sftp.example.com` and port 24446
+- **THEN** the response carries host `sftp.example.com`, port 24446, account `a1b2c3d4` and instance name `Survival`
 
 #### Scenario: Node without an SFTP address
 - **WHEN** connection details are requested for an instance whose node has an empty SFTP address
-- **THEN** the panel returns the "SFTP address not set" error and issues no credential
+- **THEN** the panel returns the "SFTP address not set" error
 
 #### Scenario: Non-owner is rejected
-- **WHEN** a regular user requests connection details or credentials for an instance not assigned to them
-- **THEN** the request is rejected before any credential is created
+- **WHEN** a regular user requests connection details for an instance not assigned to them
+- **THEN** the request is rejected
 
 ### Requirement: Global Instance Exclusion
 SFTP SHALL NOT be available for the synthetic global instance (`global0001`), for any caller including administrators.
 
 #### Scenario: Global instance is refused
-- **WHEN** an administrator requests SFTP credentials for the global instance
+- **WHEN** an administrator requests SFTP connection details for the global instance
 - **THEN** the panel rejects the request and the daemon never accepts a login for it
 
-### Requirement: Instance Password Issuance
-The panel SHALL issue, on request, a random instance password for the caller and one instance, valid for 3 days. The password SHALL be returned only in that response; the panel SHALL NOT store it and the daemon SHALL store only a one-way hash in memory. Issuing again for the same caller and instance SHALL replace the previous password.
+### Requirement: SFTP Password
+A user SHALL have at most one SFTP password. The panel SHALL generate it on the user's request as 24 random characters and SHALL return it only in that response. The panel SHALL store only a one-way hash of it and its generation time on the user record and SHALL NOT store the password itself. The password SHALL NOT expire and SHALL authenticate the user for every instance the user is entitled to at the moment of login, each instance under its own account name.
 
 #### Scenario: Password is shown once
-- **WHEN** a user issues an instance password and later requests the password status
-- **THEN** the issue response contained the password and the status response contains only whether a password is active and its expiry time
+- **WHEN** a user generates an SFTP password and later requests connection details
+- **THEN** the generate response contained the password and the details contain only that a password exists and its generation time
 
-#### Scenario: Regeneration invalidates the old password
-- **WHEN** a user issues a new password for an instance while a previous one is active and a client session uses the previous one
-- **THEN** the previous password no longer authenticates and that session is closed
+#### Scenario: One password for every entitled instance
+- **WHEN** a user with an SFTP password is entitled to two instances on different nodes
+- **THEN** the same password logs in to each instance under that instance's account
+
+#### Scenario: Newly assigned instance works at once
+- **WHEN** an administrator assigns an instance to a user who has an SFTP password and SFTP access
+- **THEN** the user can log in to that instance with the password without further action
 
 #### Scenario: Passwords are per user
-- **WHEN** an instance owner and an administrator each issue a password for the same instance
-- **THEN** both passwords authenticate under the same account name, each identifying its own user, and neither replaces the other
+- **WHEN** an instance owner and an administrator each have an SFTP password
+- **THEN** both passwords log in under the instance's account, each identifying its own user
 
-### Requirement: Instance Password Revocation
-The panel SHALL let the caller revoke their own active password for an instance. Revocation SHALL take effect immediately and SHALL close every session authenticated with that password.
+### Requirement: SFTP Password Reset
+A user with an SFTP password SHALL be able to reset it, which generates a new password exactly as generation does and replaces the stored hash. The old password SHALL stop authenticating immediately on every node, and sessions authenticated with it SHALL be closed.
 
-#### Scenario: Revoke cuts the session
-- **WHEN** a user revokes their instance password while a client session uses it
-- **THEN** the session is closed and the password no longer authenticates
+#### Scenario: Reset cuts old sessions everywhere
+- **WHEN** a user resets their SFTP password while sessions on two nodes use the old password
+- **THEN** both sessions are closed, the old password no longer authenticates on any node, and the new password authenticates
 
-### Requirement: Password Expiry
-A password SHALL stop authenticating new logins when it expires. Sessions already authenticated with it SHALL continue until they end or have been idle for 30 minutes.
+### Requirement: SFTP Password Disable
+A user with an SFTP password SHALL be able to disable it, which removes the stored hash. The user SHALL then be unable to log in over SFTP until generating a new password, and the user's sessions SHALL be closed on every node.
 
-#### Scenario: Expired password cannot log in
-- **WHEN** a client logs in with a password whose 3-day validity has passed
-- **THEN** authentication fails
+#### Scenario: Disable refuses logins and cuts sessions
+- **WHEN** a user disables their SFTP password while a session uses it
+- **THEN** the session is closed and the password no longer authenticates on any instance
 
-#### Scenario: Running transfer survives expiry
-- **WHEN** a password expires while a session authenticated with it is actively transferring
-- **THEN** the session continues until it ends or stays idle for 30 minutes
+### Requirement: SFTP Password Exposure
+No response SHALL contain the SFTP password hash. Responses SHALL expose at most whether a user has an SFTP password and its generation time. The hash and generation time SHALL be changeable only through the user's own generate, reset and disable actions; administrative user edits and self-service profile updates SHALL ignore them. Changing the panel login password SHALL NOT change or remove the SFTP password.
+
+#### Scenario: Password fields cannot be injected
+- **WHEN** an administrator edit or a self-service update supplies SFTP password fields
+- **THEN** the stored SFTP password fields are unchanged
+
+#### Scenario: User listings carry no hash
+- **WHEN** an administrator lists or views users
+- **THEN** no response contains an SFTP password hash
+
+#### Scenario: Panel password change keeps the SFTP password
+- **WHEN** a user with an SFTP password changes their panel login password
+- **THEN** the SFTP password still authenticates
 
 ### Requirement: Session Idle Timeout
 The daemon SHALL close any SFTP session that has carried no SFTP request for 30 minutes.
@@ -120,119 +135,71 @@ The daemon SHALL close any SFTP session that has carried no SFTP request for 30 
 - **WHEN** an authenticated session sends no SFTP request for 30 minutes
 - **THEN** the daemon closes it
 
-### Requirement: SSH Key Generation
-A user without an SSH key SHALL be able to generate one. The panel SHALL create an ed25519 key pair, return the private key once as an OpenSSH-format file, and store only the public key, its fingerprint and its creation time. A user SHALL have at most one key; generation SHALL be refused while one exists.
-
-#### Scenario: Private key is returned once
-- **WHEN** a user generates an SSH key
-- **THEN** the response carries an OpenSSH private key file and the stored user record contains the public key, fingerprint and creation time but no private key
-
-#### Scenario: Second generation is refused
-- **WHEN** a user who already has an SSH key requests generation
-- **THEN** the request is rejected and the existing key is unchanged
-
-#### Scenario: Generated key is standard
-- **WHEN** the returned private key file is read by a standard OpenSSH tool
-- **THEN** the tool derives the same public key the panel stored
-
-### Requirement: SSH Key Rotation
-A user with an SSH key SHALL be able to rotate it, which generates a new key pair exactly as generation does and replaces the stored key. The old key SHALL stop authenticating immediately on every node, and sessions authenticated with it SHALL be closed. Deleting a key without replacement SHALL NOT be offered.
-
-#### Scenario: Rotation replaces the key everywhere
-- **WHEN** a user rotates their key while sessions on two nodes use the old key
-- **THEN** both sessions are closed, the old private key no longer authenticates on any node, and the new private key authenticates
-
-### Requirement: SSH Key Scope and Lifetime
-An SSH key SHALL NOT expire. It SHALL authenticate the user for every instance the user is entitled to at the moment of login, following ownership and switch changes without any per-instance activation.
-
-#### Scenario: Newly assigned instance works at once
-- **WHEN** an administrator assigns an instance to a user who has a key and SFTP access
-- **THEN** the user can log in to that instance with the key without further action
-
-#### Scenario: Unassigned instance stops working
-- **WHEN** an instance is removed from a user's assignments
-- **THEN** the user's key no longer authenticates for that instance and the user's sessions on it are closed
-
-### Requirement: SSH Key Exposure
-User-record responses SHALL expose at most the SSH key fingerprint and creation time, never the private key. The public key, fingerprint and creation time SHALL be changeable only through key generation and rotation; administrative user edits and self-service profile updates SHALL ignore them.
-
-#### Scenario: Profile shows the fingerprint
-- **WHEN** a user with a key requests their own profile
-- **THEN** the response includes the key fingerprint and creation time and no private key material
-
-#### Scenario: Key fields cannot be injected
-- **WHEN** an administrator edit or a self-service update supplies SSH key fields
-- **THEN** the stored key fields are unchanged
-
 ### Requirement: Entitlement Rules
 A user SHALL be entitled to SFTP on an instance when the node has an SFTP address, the instance is not the global instance, the user is not banned, and either the user is an administrator or the instance is assigned to the user while both switches are enabled.
 
 #### Scenario: Banned user loses access
-- **WHEN** a user with active SFTP credentials is banned
-- **THEN** the user's credentials stop authenticating and the user's sessions are closed
+- **WHEN** a user with an SFTP password is banned
+- **THEN** the password stops authenticating and the user's sessions are closed
 
 #### Scenario: Switch disabled revokes regular users only
 - **WHEN** an administrator disables the SFTP switch
-- **THEN** every regular user's passwords and sessions are revoked while administrators' access continues
+- **THEN** every regular user's sessions are closed and their passwords stop authenticating while administrators' access continues, and regular users' passwords authenticate again once the switch is re-enabled
 
 ### Requirement: Entitlement Sync
-The panel SHALL push to each connected daemon the complete set of SFTP entitlements for that node, including each entitled user's public key, after the daemon authenticates and after any change that can alter it: switches, node SFTP address, user creation, edit, ban or deletion, assignment changes, instance deletion, and key generation or rotation.
+The panel SHALL push to each connected daemon the complete set of SFTP entitlements for that node, including each entitled user's SFTP password hash, after the daemon authenticates and after any change that can alter it: switches, node SFTP address, user creation, edit, ban or deletion, assignment changes, instance deletion, and SFTP password generation, reset or disable.
 
-#### Scenario: Daemon restart restores keys
+#### Scenario: Daemon restart restores passwords
 - **WHEN** a daemon restarts and the panel reconnects to it
-- **THEN** SSH keys authenticate again for entitled users without any user action
-
-#### Scenario: Daemon restart drops passwords
-- **WHEN** a daemon restarts
-- **THEN** previously issued instance passwords no longer authenticate and users must issue new ones
+- **THEN** SFTP passwords authenticate again for entitled users without any user action
 
 ### Requirement: Revocation On Entitlement Loss
-When a sync removes a user's entitlement for an instance, the daemon SHALL discard that user's password for the instance and SHALL close every session of that user on that instance.
+When a sync removes a user's entitlement for an instance, the daemon SHALL stop accepting that user's password for the instance and SHALL close every session of that user on that instance.
 
 #### Scenario: Instance deletion closes sessions
 - **WHEN** an instance with active SFTP sessions is deleted
-- **THEN** those sessions are closed and no credential for it authenticates
+- **THEN** those sessions are closed and no password authenticates for it
 
 ### Requirement: Credential Persistence On Daemon
-The daemon SHALL keep SFTP credentials and entitlements in memory only and SHALL NOT write them to disk.
+The daemon SHALL keep SFTP password hashes and entitlements in memory only and SHALL NOT write them to disk.
 
 #### Scenario: Nothing credential-related is persisted
-- **WHEN** credentials have been issued and synced to a daemon
-- **THEN** no password hash, public key or entitlement appears in the daemon's data directory
+- **WHEN** entitlements with password hashes have been synced to a daemon
+- **THEN** no password hash or entitlement appears in the daemon's data directory
 
 ### Requirement: SFTP Listener Lifecycle
-A daemon SHALL accept SFTP connections only while its node has an SFTP address and at least one usable credential exists on it (an unexpired password or an entitled key). Otherwise the port SHALL be closed. Closing the listener SHALL NOT close sessions that are still entitled.
+A daemon SHALL accept SFTP connections only while its node has an SFTP address and at least one user entitled on it has an SFTP password. Otherwise the port SHALL be closed. Closing the listener SHALL NOT close sessions that are still entitled.
 
-#### Scenario: No credentials, no open port
-- **WHEN** a node has an SFTP address but no user holds a password or an entitled key for it
+#### Scenario: No passwords, no open port
+- **WHEN** a node has an SFTP address but no user entitled on it has an SFTP password
 - **THEN** the SFTP port is not listening
 
-#### Scenario: First credential opens the port
-- **WHEN** the first password is issued on such a node
-- **THEN** the SFTP port starts listening before the issue response is returned
+#### Scenario: First password opens the port
+- **WHEN** a user entitled on such a node generates an SFTP password
+- **THEN** the node's SFTP port is listening before the generate response is returned
 
 #### Scenario: Port in use is reported
 - **WHEN** the listener cannot bind because the port is in use
-- **THEN** the issue request fails with an error naming the port, and the daemon log records the bind failure
+- **THEN** the daemon log records the bind failure and the SFTP dialog for instances on that node shows an error naming the port
 
 ### Requirement: SFTP Authentication
-The daemon SHALL accept only the password and public-key authentication methods. The login name SHALL be matched against the first 8 characters of the node's instance UUIDs, and the login SHALL succeed only if the credential matches a current entitlement for a matching instance. A connection SHALL allow at most 6 authentication attempts.
+The daemon SHALL accept only the password authentication method. The login name SHALL be matched against the first 8 characters of the node's instance UUIDs, and the login SHALL succeed only if the password matches the SFTP password of a user currently entitled to a matching instance. A connection SHALL allow at most 6 authentication attempts.
 
 #### Scenario: Wrong password
 - **WHEN** a client logs in with a valid account and a wrong password
 - **THEN** authentication fails
 
-#### Scenario: Unregistered key
-- **WHEN** a client offers a public key no entitled user owns
+#### Scenario: Password of a user not entitled to the instance
+- **WHEN** a client logs in with account `a1b2c3d4` using the SFTP password of a user who is not entitled to that instance
 - **THEN** authentication fails
 
-#### Scenario: Credential bound to another instance
-- **WHEN** a client logs in with account `a1b2c3d4` using a password issued for a different instance
-- **THEN** authentication fails
+#### Scenario: Public key is refused
+- **WHEN** a client offers a public key
+- **THEN** authentication fails and only the password method is advertised
 
 #### Scenario: Keyboard-interactive is not offered
 - **WHEN** a client attempts keyboard-interactive or none authentication
-- **THEN** the method is rejected and only password and publickey are advertised
+- **THEN** the method is rejected and only password is advertised
 
 ### Requirement: SFTP-Only Channel
 An authenticated connection SHALL be able to open only session channels running the `sftp` subsystem. Shell, exec, pseudo-terminal, environment, agent and port-forwarding requests and any other subsystem SHALL be refused.
@@ -257,7 +224,7 @@ An SFTP session SHALL see the instance workspace root as `/` and SHALL be subjec
 - **THEN** the request fails with a permission error
 
 ### Requirement: Supported SFTP Operations
-Within the workspace a session SHALL support listing, stat, reading, writing at any offset (including resume), creating directories, removing files, removing empty directories, renaming without overwriting an existing target, and set-stat for permission bits, timestamps and size. Ownership changes in set-stat SHALL be ignored.
+Within the workspace a session SHALL support listing, stat, reading, writing at any offset (including resume), creating directories, removing files, removing empty directories, renaming without overwriting an existing target, and set-stat for permission bits, timestamps and size. Ownership changes and the setuid, setgid and sticky bits in set-stat SHALL be ignored.
 
 #### Scenario: Upload resumes at an offset
 - **WHEN** a client reopens a partially uploaded file and writes from its current size onward
@@ -286,11 +253,11 @@ While the instance is busy or starting, a session SHALL still list, stat, read a
 - **THEN** the request fails and the file remains
 
 ### Requirement: Disk Quota on Writes
-When an instance has a storage limit and its last measured usage has reached that limit, SFTP writes and file creation SHALL fail with a quota-exceeded status.
+When an instance has a storage limit and its last measured usage has reached that limit, SFTP writes and file and directory creation SHALL fail with a failure status whose message states that the disk quota is exceeded.
 
 #### Scenario: Full instance refuses uploads
 - **WHEN** an instance at its storage limit receives an SFTP write
-- **THEN** the write fails with quota exceeded and the file is unchanged
+- **THEN** the write fails with a "disk quota exceeded" message and the file is unchanged
 
 ### Requirement: Ownership Sync for SFTP Writes
 On Linux, files and directories created or written through SFTP SHALL be chowned to the instance's run-as user under the same rules as browser uploads.
@@ -325,15 +292,15 @@ The daemon SHALL generate an ed25519 host key the first time SFTP is needed, per
 - **THEN** clients see the same host key fingerprint as before
 
 ### Requirement: SFTP Audit Logging
-The panel operation log SHALL record instance password issue and revoke and session summaries under the file category, and SSH key generation and rotation under the user category. Session summaries SHALL carry user, instance, source address, duration and counts and bytes of uploads, downloads, deletions and renames. No entry SHALL contain a password or private key.
+The panel operation log SHALL record session summaries under the file category and SFTP password generation, reset and disable under the user category. Session summaries SHALL carry user, instance, source address, duration and counts and bytes of uploads, downloads, deletions and renames. No entry SHALL contain a password or a password hash.
 
 #### Scenario: Session summary is logged
 - **WHEN** an SFTP session that uploaded 3 files and deleted 1 ends while the daemon is connected to the panel
 - **THEN** one file-category entry records the user, instance, upload count 3, deletion count 1 and the byte totals
 
 #### Scenario: Secrets never logged
-- **WHEN** a password is issued or a key is generated
-- **THEN** the corresponding entries contain neither the password nor the private key
+- **WHEN** a user generates or resets an SFTP password
+- **THEN** the user-category entry records the action and contains neither the password nor its hash
 
 ### Requirement: Daemon SFTP Activity Log
 The daemon SHALL write each SFTP login, logout and file mutation (write, delete, rename, mkdir, set-stat) with user, instance and path to its own log, and SHALL NOT log credentials.
@@ -354,41 +321,52 @@ The instance file manager toolbar SHALL show an "SFTP connection" button to admi
 - **THEN** a warning toast with the missing-address message appears and no dialog opens
 
 ### Requirement: SFTP Connection Dialog
-The SFTP dialog SHALL show host, port and account with copy actions, and two tabs: "Password login" (issue, show once, regenerate, revoke, expiry) and "Key login" (key state, generate when absent, link to the profile for rotation). Copy, success and error feedback SHALL use the project's toast messages; regenerate, revoke and rotate SHALL ask for confirmation first.
+The SFTP dialog SHALL show host, port and account, each with a copy action, and SHALL NOT display the host key fingerprint. Copy, success and error feedback SHALL use the project's toast messages.
 
 #### Scenario: Copy uses a toast
 - **WHEN** a user clicks copy next to the host
 - **THEN** the host is copied and a "copied" success toast appears
 
-#### Scenario: Regenerate asks first
-- **WHEN** a user clicks regenerate on an active password
-- **THEN** a confirmation dialog explains the old password and its sessions will be cut, and nothing changes unless the user confirms
+#### Scenario: Listener error is shown
+- **WHEN** the node's SFTP listener failed to bind its port and a user opens the dialog for an instance on that node
+- **THEN** an error toast names the port
+
+### Requirement: SFTP Password Section
+The SFTP dialog SHALL show the caller's SFTP password state: not enabled, or enabled with its generation time. Without a password it SHALL offer "Generate password". Right after generation or reset it SHALL show the password once with a copy action and a warning that it will not be shown again; otherwise it SHALL show a masked placeholder. While a password exists it SHALL offer reset and disable, each behind a confirmation stating that it affects every instance and closes current connections.
+
+#### Scenario: Reset asks first
+- **WHEN** a user clicks reset on an enabled password
+- **THEN** a confirmation dialog explains that the old password stops working on every instance and its connections are closed, and nothing changes unless the user confirms
 
 #### Scenario: Hidden password after reopening
-- **WHEN** a user closes and reopens the dialog after issuing a password
-- **THEN** the password is no longer displayed and only its expiry and the regenerate and revoke actions are offered
+- **WHEN** a user closes and reopens the dialog after generating a password
+- **THEN** the password is no longer displayed; the masked placeholder, the generation time and the reset and disable actions are shown
 
 ### Requirement: Open in WinSCP
-The dialog SHALL offer "Open in WinSCP", which opens an `sftp://` link that makes WinSCP save a site named after the instance with host, port, account and host key fingerprint filled in, plus the password when it is still displayed. Characters WinSCP treats as folder separators SHALL be replaced in the site name.
+While the caller has an SFTP password, the dialog SHALL offer an "Open in WinSCP" button with no text beside it. It SHALL open a WinSCP session link in the `winscp-sftp:` form without `//`, carrying the account, the daemon host key fingerprint, the instance name as the site name, the host and the port. The link SHALL contain nothing a browser rewrites when the link is clicked.
 
-#### Scenario: Password tab link carries the password
-- **WHEN** a user clicks "Open in WinSCP" right after issuing a password for instance "Survival-1.20.4"
-- **THEN** the opened link names site "Survival-1.20.4" and carries the account, the password, the host, the port and the host key fingerprint
+#### Scenario: Host key is checked from the link
+- **WHEN** the server presents a host key whose fingerprint differs from the one in the link
+- **THEN** WinSCP refuses the connection without sending the password
 
-#### Scenario: Hidden password disables the password link
-- **WHEN** the password is no longer displayed
-- **THEN** "Open in WinSCP" on the password tab is disabled
+#### Scenario: Browser does not alter the link
+- **WHEN** the link is normalized by a browser before it reaches WinSCP
+- **THEN** the normalized link is identical to the one the dialog built
 
-#### Scenario: Key tab link has no secret
-- **WHEN** a user with a key clicks "Open in WinSCP" on the key tab
-- **THEN** the link carries no password or key material
+#### Scenario: No button without a password
+- **WHEN** the user has no SFTP password
+- **THEN** no "Open in WinSCP" button is shown
 
-### Requirement: SSH Key in Profile
-The user profile dialog SHALL show an "SSH key" row: a generate action when the user has none, otherwise the key type, fingerprint, creation time and a rotate action. Generating or rotating SHALL download the private key file immediately.
+### Requirement: WinSCP Save Or Connect
+While the password is displayed, the WinSCP link SHALL also carry the password and SHALL make WinSCP save the site. Once the password is no longer displayed, the link SHALL carry no password and SHALL make WinSCP connect directly without saving, so a site the user saved is never overwritten.
 
-#### Scenario: Rotate from profile
-- **WHEN** a user confirms rotation in the profile
-- **THEN** a new private key file downloads, the displayed fingerprint changes, and a success toast appears
+#### Scenario: Right after generation the site is saved
+- **WHEN** a user clicks "Open in WinSCP" right after generating or resetting the password for instance `Survival`
+- **THEN** WinSCP offers to save a site named `Survival` with the account, password, host, port and host key filled in, and the saved site connects without a host-key trust prompt
+
+#### Scenario: After the password is hidden the link connects directly
+- **WHEN** a user clicks "Open in WinSCP" after reopening the dialog
+- **THEN** WinSCP connects directly without a host-key trust prompt, asks for the password, and leaves saved sites unchanged
 
 ### Requirement: Node SFTP Settings UI
 The node advanced settings SHALL contain "SFTP address" and "SFTP port" side by side, each with a one-line hint consistent with neighboring fields: the address hint states that empty disables SFTP; the port hint states the default 24446.
@@ -398,8 +376,16 @@ The node advanced settings SHALL contain "SFTP address" and "SFTP port" side by 
 - **THEN** the field shows a validation error saying no port is needed and the form cannot be saved
 
 ### Requirement: SFTP Endpoint Access
-The panel SFTP endpoints SHALL apply the same authentication (session or API key), ownership checks and per-route rate limiting as the existing file-management endpoints.
+The panel SFTP connection-details endpoint SHALL apply the same authentication (session or API key), ownership checks and per-route rate limiting as the existing file-management endpoints. The SFTP password endpoints SHALL require an authenticated user (session or API key), SHALL refuse regular users while either switch is disabled, and SHALL be rate limited.
 
 #### Scenario: API key caller
-- **WHEN** a user calls the password issue endpoint with their API key for an instance they own
+- **WHEN** a user calls the connection-details endpoint with their API key for an instance they own
 - **THEN** the request is authorized exactly as a session request from that user would be
+
+#### Scenario: Regular user cannot generate while the switch is off
+- **WHEN** the SFTP switch is disabled and a regular user requests to generate an SFTP password
+- **THEN** the request is rejected and no password is stored
+
+#### Scenario: Regular user cannot disable while the switch is off
+- **WHEN** the SFTP switch is disabled and a regular user requests to disable their SFTP password
+- **THEN** the request is rejected and the stored hash is unchanged

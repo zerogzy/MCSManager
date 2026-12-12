@@ -32,6 +32,7 @@ router.put("/", permission({ level: ROLE.ADMIN }), async (ctx: Koa.Parameterized
       delete copy.salt;
       delete copy.secret;
       delete copy.apiKey;
+      delete copy.sftpPasswordHash;
       return copy;
     };
 

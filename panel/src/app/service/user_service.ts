@@ -14,6 +14,23 @@ export class TwoFactorError extends Error {}
 
 class UserSubsystem {
   public readonly objects: Map<string, User> = new Map();
+  // Notified after any change that can alter SFTP entitlements (role, assignments,
+  // key, creation, deletion). Listeners must not throw.
+  private readonly changeListeners: Array<() => void> = [];
+
+  onChange(listener: () => void) {
+    this.changeListeners.push(listener);
+  }
+
+  private notifyChange() {
+    for (const listener of this.changeListeners) {
+      try {
+        listener();
+      } catch (error) {
+        logger.warn("User change listener failed:", error);
+      }
+    }
+  }
 
   async initialize() {
     for (const uuid of await Storage.getStorage().list("User")) {
@@ -84,6 +101,7 @@ class UserSubsystem {
       instance.passWord = bcrypt.hashSync(config.passWord, 10);
     }
     await Storage.getStorage().store("User", uuid, instance);
+    this.notifyChange();
   }
 
   validatePassword(password = "") {
@@ -174,6 +192,7 @@ class UserSubsystem {
         return true;
       });
     });
+    this.notifyChange();
   }
 
   getUserByUserName(userName: string) {
@@ -204,6 +223,7 @@ class UserSubsystem {
     if (this.hasInstance(uuid)) {
       this.objects.delete(uuid);
       await Storage.getStorage().delete("User", uuid);
+      this.notifyChange();
     }
   }
 
@@ -240,6 +260,15 @@ class UserSubsystem {
     if (!instance) throw new Error("User not found");
     instance.ssoSub = ssoSub;
     instance.ssoBound = true;
+    await Storage.getStorage().store("User", uuid, instance);
+  }
+
+  /** The only writer of the SFTP password fields (generate / reset, or disable with null). */
+  async setSftpPassword(uuid: string, password: { hash: string; createdAt: number } | null) {
+    const instance = this.getInstance(uuid);
+    if (!instance) throw new Error("User not found");
+    instance.sftpPasswordHash = password ? password.hash : "";
+    instance.sftpPasswordCreatedAt = password ? password.createdAt : 0;
     await Storage.getStorage().store("User", uuid, instance);
   }
 
