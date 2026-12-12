@@ -21,17 +21,17 @@ vi.mock("@/services/apis/user", () => ({
   disableSftpPassword: () => ({ execute: api.disable })
 }));
 
+import { Modal } from "ant-design-vue";
 import SftpDialog from "../dialogs/SftpDialog.vue";
 
 const FINGERPRINT = "SHA256:8l391R2yhe1Ttx4d4+QAZh9j5MjMgG3eQpSwr9P9nGs";
 const WINSCP_FP = "ssh-ed25519-8l391R2yhe1Ttx4d4-QAZh9j5MjMgG3eQpSwr9P9nGs";
-const NAME = "%E7%94%9F%E5%AD%98%E6%9C%8D";
+const SITE = "a1b2c3d4%40sftp.example.com%3A24446";
 
 const details = (overrides: Record<string, unknown> = {}) => ({
   host: "sftp.example.com",
   port: 24446,
   account: "a1b2c3d4",
-  instanceName: "生存服",
   fingerprint: FINGERPRINT,
   listenError: "",
   password: { active: false, createdAt: 0 },
@@ -105,11 +105,11 @@ describe("SftpDialog", () => {
     expect(q("sftp-password")?.textContent).toBe("Abcdefghijkmnpqrstuvwxyz");
     expect(q("sftp-created-at")?.textContent).toContain("TXT_CODE_sftp.createdAt");
     expect((q("sftp-winscp") as HTMLAnchorElement).getAttribute("href")).toBe(
-      `winscp-sftp:a1b2c3d4:Abcdefghijkmnpqrstuvwxyz;fingerprint=${WINSCP_FP};x-name=${NAME}@sftp.example.com:24446/;save`
+      `winscp-sftp:a1b2c3d4:Abcdefghijkmnpqrstuvwxyz;fingerprint=${WINSCP_FP};x-name=${SITE}@sftp.example.com:24446/;save`
     );
   });
 
-  it("after reopening hides the password and the WinSCP link only connects", async () => {
+  it("after reopening hides the password and the WinSCP link opens the saved site", async () => {
     api.details.mockResolvedValue({
       value: details({ password: { active: true, createdAt: 1_900_000_000_000 } })
     });
@@ -117,7 +117,7 @@ describe("SftpDialog", () => {
     expect(q("sftp-password")).toBeNull();
     expect(q("sftp-password-hidden")).not.toBeNull();
     expect((q("sftp-winscp") as HTMLAnchorElement).getAttribute("href")).toBe(
-      `winscp-sftp:a1b2c3d4;fingerprint=${WINSCP_FP};x-name=${NAME}@sftp.example.com:24446/`
+      "winscp-sftp:a1b2c3d4@sftp.example.com:24446/"
     );
     expect(q("sftp-reset")).not.toBeNull();
     expect(q("sftp-disable")).not.toBeNull();
@@ -132,5 +132,22 @@ describe("SftpDialog", () => {
     const launch = q("sftp-winscp")!.parentElement!;
     expect(launch.children.length).toBe(1);
     expect(launch.textContent?.trim()).toBe("TXT_CODE_sftp.openWinscp");
+  });
+
+  it("opens the reset and disable confirmations over the dialog body", async () => {
+    api.details.mockResolvedValue({
+      value: details({ password: { active: true, createdAt: 1_900_000_000_000 } })
+    });
+    const confirm = vi.spyOn(Modal, "confirm").mockReturnValue({} as any);
+    await mountAndOpen();
+    const body = document.querySelector(".sftp-dialog") as HTMLElement;
+    body.getBoundingClientRect = () => ({ top: 150 }) as DOMRect;
+    (q("sftp-reset") as HTMLElement).click();
+    (q("sftp-disable") as HTMLElement).click();
+    expect(confirm.mock.calls.map((c) => (c[0] as any).style)).toEqual([
+      { top: "150px" },
+      { top: "150px" }
+    ]);
+    confirm.mockRestore();
   });
 });

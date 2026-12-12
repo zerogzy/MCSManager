@@ -13,9 +13,12 @@ vi.mock("../../log", () => {
 import {
   codeOf,
   createSftpFixture,
+  hashOf,
+  INST_A,
   INST_B,
   makeKeyPair,
-  SftpFixture
+  SftpFixture,
+  USER
 } from "../../../../test/harness/sftp";
 
 let fx: SftpFixture;
@@ -136,6 +139,56 @@ describe("SftpServer: authentication", () => {
       level: "client-authentication"
     });
     (await fx.connect({ password: "new-password" })).end();
+  });
+
+  it("one user disabling keeps another user's session, login and the shared port", async () => {
+    const ADMIN = "u2000000000000000000000000000002";
+    const syncBoth = async (userPassword?: string) => {
+      fx.store.applySync({
+        enabled: true,
+        entitlements: [
+          {
+            userUuid: USER,
+            userName: "alice",
+            allInstances: false,
+            instanceUuids: [INST_A],
+            passwordHash: userPassword ? hashOf(userPassword) : undefined
+          },
+          {
+            userUuid: ADMIN,
+            userName: "root",
+            allInstances: true,
+            instanceUuids: [],
+            passwordHash: hashOf("admin-password")
+          }
+        ]
+      });
+      await fx.server.reconcile();
+    };
+    await syncBoth("user-password");
+    const port = fx.port();
+    const user = await fx.connect({ password: "user-password" });
+    const admin = await fx.connect({ password: "admin-password" });
+    const userClosed = fx.waitClose(user);
+    let adminClosed = false;
+    admin.once("close", () => (adminClosed = true));
+
+    await syncBoth(undefined); // USER disables the password
+    await userClosed;
+    await expect(fx.connect({ password: "user-password" })).rejects.toMatchObject({
+      level: "client-authentication"
+    });
+    expect(fx.server.isListening()).toBe(true);
+    expect(fx.port()).toBe(port);
+    // The administrator's open session still works, and new logins still succeed.
+    const sftp = await fx.openSftp(admin);
+    await new Promise<void>((resolve, reject) =>
+      sftp.readdir("/", (err) => (err ? reject(err) : resolve()))
+    );
+    expect(adminClosed).toBe(false);
+    admin.end();
+    (await fx.connect({ password: "admin-password" })).end();
+    (await fx.connect({ username: INST_B.slice(0, 8), password: "admin-password" })).end();
   });
 
   it("offers only the password method", async () => {

@@ -4,7 +4,7 @@ import { useSftp } from "@/hooks/useSftp";
 import { t } from "@/lang/i18n";
 import { buildWinscpLink } from "@/tools/sftp";
 import dayjs from "dayjs";
-import { computed } from "vue";
+import { computed, ref } from "vue";
 
 const props = defineProps<{
   instanceId: string;
@@ -15,10 +15,13 @@ const { state, openDialog, closeDialog, generatePassword, resetPassword, disable
   useSftp(props.instanceId, props.daemonId);
 
 const details = computed(() => state.details);
+// Reset / disable confirmations open over this element (design D3).
+const body = ref<HTMLElement | null>(null);
 const formatTime = (ts?: number) => (ts ? dayjs(ts).format("YYYY-MM-DD HH:mm") : "");
 
-// Right after generate / reset the link carries the password and saves a site;
-// afterwards it only connects (design D11).
+// Right after generate / reset the link carries the password and saves the site
+// "<account>@<host>:<port>"; afterwards it opens that site, or connects when the
+// site does not exist (design D11).
 const winscpLink = computed(() =>
   details.value
     ? buildWinscpLink({
@@ -26,7 +29,6 @@ const winscpLink = computed(() =>
         port: details.value.port,
         account: details.value.account,
         fingerprint: details.value.fingerprint,
-        instanceName: details.value.instanceName,
         password: state.password || undefined
       })
     : ""
@@ -45,7 +47,7 @@ defineExpose({ open: openDialog, loading: computed(() => state.loading) });
     destroy-on-close
     @cancel="closeDialog"
   >
-    <div v-if="details" class="sftp-dialog">
+    <div v-if="details" ref="body" class="sftp-dialog">
       <div class="sftp-info">
         <div class="sftp-info-row">
           <span class="sftp-k">{{ t("TXT_CODE_sftp.host") }}</span>
@@ -76,7 +78,12 @@ defineExpose({ open: openDialog, loading: computed(() => state.loading) });
               {{ t("TXT_CODE_sftp.createdAt", { time: formatTime(details.password.createdAt) }) }}
             </a-typography-text>
             <span class="sftp-actions">
-              <a-button type="link" size="small" data-testid="sftp-reset" @click="resetPassword">
+              <a-button
+                type="link"
+                size="small"
+                data-testid="sftp-reset"
+                @click="resetPassword(body)"
+              >
                 {{ t("TXT_CODE_sftp.reset") }}
               </a-button>
               <a-button
@@ -84,7 +91,7 @@ defineExpose({ open: openDialog, loading: computed(() => state.loading) });
                 size="small"
                 danger
                 data-testid="sftp-disable"
-                @click="disablePassword"
+                @click="disablePassword(body)"
               >
                 {{ t("TXT_CODE_sftp.disable") }}
               </a-button>

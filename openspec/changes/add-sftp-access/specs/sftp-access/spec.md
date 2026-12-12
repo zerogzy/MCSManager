@@ -59,11 +59,11 @@ SFTP availability SHALL NOT depend on the panel's data-plane mode. SFTP clients 
 - **THEN** entitled users can log in and the connection details name the node SFTP address and port
 
 ### Requirement: Connection Details
-For an instance the caller may access, the panel SHALL return the connection details: host equal to the node SFTP address, port equal to the node SFTP port, account equal to the first 8 characters of the instance UUID, the instance name, the daemon host key fingerprint, and the state of the caller's SFTP password (whether one exists and when it was generated). When the node has no SFTP address, the panel SHALL answer with a distinct "SFTP address not set" error.
+For an instance the caller may access, the panel SHALL return the connection details: host equal to the node SFTP address, port equal to the node SFTP port, account equal to the first 8 characters of the instance UUID, the daemon host key fingerprint, and the state of the caller's SFTP password (whether one exists and when it was generated). When the node has no SFTP address, the panel SHALL answer with a distinct "SFTP address not set" error.
 
 #### Scenario: Details for an owned instance
-- **WHEN** a regular user with SFTP access requests connection details for their instance `a1b2c3d4e5f6...` named `Survival` on a node whose SFTP address is `sftp.example.com` and port 24446
-- **THEN** the response carries host `sftp.example.com`, port 24446, account `a1b2c3d4` and instance name `Survival`
+- **WHEN** a regular user with SFTP access requests connection details for their instance `a1b2c3d4e5f6...` on a node whose SFTP address is `sftp.example.com` and port 24446
+- **THEN** the response carries host `sftp.example.com`, port 24446 and account `a1b2c3d4`
 
 #### Scenario: Node without an SFTP address
 - **WHEN** connection details are requested for an instance whose node has an empty SFTP address
@@ -107,11 +107,15 @@ A user with an SFTP password SHALL be able to reset it, which generates a new pa
 - **THEN** both sessions are closed, the old password no longer authenticates on any node, and the new password authenticates
 
 ### Requirement: SFTP Password Disable
-A user with an SFTP password SHALL be able to disable it, which removes the stored hash. The user SHALL then be unable to log in over SFTP until generating a new password, and the user's sessions SHALL be closed on every node.
+A user with an SFTP password SHALL be able to disable it, which removes the stored hash. The user SHALL then be unable to log in over SFTP until generating a new password, and the user's sessions SHALL be closed on every node. Other users' passwords, sessions and the node's listener SHALL be unaffected.
 
 #### Scenario: Disable refuses logins and cuts sessions
 - **WHEN** a user disables their SFTP password while a session uses it
 - **THEN** the session is closed and the password no longer authenticates on any instance
+
+#### Scenario: Other users keep working
+- **WHEN** a user disables their SFTP password while an administrator has a session on the same instance
+- **THEN** the administrator's session stays open, the administrator's password still logs in, and the node keeps listening on the shared port
 
 ### Requirement: SFTP Password Exposure
 No response SHALL contain the SFTP password hash. Responses SHALL expose at most whether a user has an SFTP password and its generation time. The hash and generation time SHALL be changeable only through the user's own generate, reset and disable actions; administrative user edits and self-service profile updates SHALL ignore them. Changing the panel login password SHALL NOT change or remove the SFTP password.
@@ -343,10 +347,10 @@ The SFTP dialog SHALL show the caller's SFTP password state: not enabled, or ena
 - **THEN** the password is no longer displayed; the masked placeholder, the generation time and the reset and disable actions are shown
 
 ### Requirement: Open in WinSCP
-While the caller has an SFTP password, the dialog SHALL offer an "Open in WinSCP" button with no text beside it. It SHALL open a WinSCP session link in the `winscp-sftp:` form without `//`, carrying the account, the daemon host key fingerprint, the instance name as the site name, the host and the port. The link SHALL contain nothing a browser rewrites when the link is clicked.
+While the caller has an SFTP password, the dialog SHALL offer an "Open in WinSCP" button with no text beside it. It SHALL open a WinSCP session link in the `winscp-sftp:` form without `//` for the site named `<account>@<host>:<port>`. The link SHALL contain nothing a browser rewrites when the link is clicked.
 
-#### Scenario: Host key is checked from the link
-- **WHEN** the server presents a host key whose fingerprint differs from the one in the link
+#### Scenario: Host key is checked from the saving link
+- **WHEN** the password is displayed and the server presents a host key whose fingerprint differs from the one in the link
 - **THEN** WinSCP refuses the connection without sending the password
 
 #### Scenario: Browser does not alter the link
@@ -357,16 +361,24 @@ While the caller has an SFTP password, the dialog SHALL offer an "Open in WinSCP
 - **WHEN** the user has no SFTP password
 - **THEN** no "Open in WinSCP" button is shown
 
-### Requirement: WinSCP Save Or Connect
-While the password is displayed, the WinSCP link SHALL also carry the password and SHALL make WinSCP save the site. Once the password is no longer displayed, the link SHALL carry no password and SHALL make WinSCP connect directly without saving, so a site the user saved is never overwritten.
+### Requirement: WinSCP Save Or Open
+While the password is displayed, the WinSCP link SHALL carry the password and the daemon host key fingerprint and SHALL make WinSCP save the site under the name `<account>@<host>:<port>`. Once the password is no longer displayed, the link SHALL be `winscp-sftp:<account>@<host>:<port>/`, so WinSCP opens the saved site of that name when one exists and otherwise connects directly and asks for the password. That link SHALL never save or overwrite a site.
 
 #### Scenario: Right after generation the site is saved
-- **WHEN** a user clicks "Open in WinSCP" right after generating or resetting the password for instance `Survival`
-- **THEN** WinSCP offers to save a site named `Survival` with the account, password, host, port and host key filled in, and the saved site connects without a host-key trust prompt
+- **WHEN** a user clicks "Open in WinSCP" right after generating or resetting the password for account `a1b2c3d4` on `sftp.example.com` port 24446
+- **THEN** WinSCP offers to save a site named `a1b2c3d4@sftp.example.com:24446` with the account, password, host, port and host key filled in, and the saved site connects without a host-key trust prompt
 
-#### Scenario: After the password is hidden the link connects directly
-- **WHEN** a user clicks "Open in WinSCP" after reopening the dialog
-- **THEN** WinSCP connects directly without a host-key trust prompt, asks for the password, and leaves saved sites unchanged
+#### Scenario: The saved site is opened
+- **WHEN** the user saved that site together with its password and clicks "Open in WinSCP" after reopening the dialog
+- **THEN** WinSCP opens the saved site and logs in without asking for the password
+
+#### Scenario: A saved site without its password
+- **WHEN** the user saved that site without its password and clicks "Open in WinSCP" after reopening the dialog
+- **THEN** WinSCP opens the saved site and asks for the password
+
+#### Scenario: Without a saved site the link connects directly
+- **WHEN** no WinSCP site of that name exists and the user clicks "Open in WinSCP" after reopening the dialog
+- **THEN** WinSCP connects directly, asks for the password and saves no site
 
 ### Requirement: Node SFTP Settings UI
 The node advanced settings SHALL contain "SFTP address" and "SFTP port" side by side, each with a one-line hint consistent with neighboring fields: the address hint states that empty disables SFTP; the port hint states the default 24446.

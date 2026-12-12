@@ -333,7 +333,6 @@ export interface SftpDetails {
   host: string;
   port: number;
   account: string;
-  instanceName: string;
   // Daemon host key fingerprint ("SHA256:..."), used only inside the WinSCP link
   fingerprint: string;
   // Bind failure of the node's SFTP listener (e.g. port in use); empty when fine

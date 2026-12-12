@@ -2,7 +2,6 @@ import crypto from "crypto";
 import { ROLE, type User } from "../../entity/user";
 import { $t } from "../../i18n";
 import { systemConfig } from "../../setting";
-import { getInstanceNameSafely } from "../instance_name_service";
 import RemoteRequest, { RemoteRequestTimeoutError } from "../remote_command";
 import RemoteServiceSubsystem from "../remote_service";
 import userSystem from "../user_service";
@@ -91,15 +90,11 @@ function sftpPasswordState(user: User) {
 
 export async function getSftpDetails(user: User, daemonId: string, instanceUuid: string) {
   const service = assertSftpAccess(user, daemonId, instanceUuid);
-  const [info, instanceName] = await Promise.all([
-    daemonRequest<SftpDaemonInfo>(daemonId, "sftp/info"),
-    getInstanceNameSafely(daemonId, instanceUuid)
-  ]);
+  const info = await daemonRequest<SftpDaemonInfo>(daemonId, "sftp/info");
   return {
     host: service.config.sftpAddress,
     port: info.port,
     account: instanceUuid.slice(0, SFTP_ACCOUNT_LENGTH),
-    instanceName: instanceName || "",
     fingerprint: info.fingerprint,
     // Bind failure of the node's SFTP listener (e.g. port in use), shown by the dialog.
     listenError: info.error || "",

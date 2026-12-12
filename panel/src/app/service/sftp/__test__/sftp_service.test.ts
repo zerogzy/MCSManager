@@ -32,9 +32,6 @@ vi.mock("../../remote_command", () => {
 vi.mock("../../remote_service", () => ({
   default: { services, getInstance: (id: string) => services.get(id) }
 }));
-vi.mock("../../instance_name_service", () => ({
-  getInstanceNameSafely: vi.fn(async () => "生存服")
-}));
 vi.mock("../../../setting", () => ({ systemConfig: cfg }));
 vi.mock("../sync", () => sync);
 const users = vi.hoisted(() => ({
@@ -127,13 +124,12 @@ describe("assertSftpAccess", () => {
 });
 
 describe("connection details", () => {
-  it("carry host, port, account, instance name, fingerprint and password state, never the hash", async () => {
+  it("carry host, port, account, fingerprint and password state, never the hash", async () => {
     const details = await getSftpDetails(user(1, [[NODE, INST]], HASH), NODE, INST);
     expect(details).toEqual({
       host: "sftp.example.com",
       port: 24446,
       account: "a1b2c3d4",
-      instanceName: "生存服",
       fingerprint: "SHA256:host",
       listenError: "",
       password: { active: true, createdAt: 1700000000000 }
@@ -203,9 +199,7 @@ describe("SFTP password generate / reset / disable", () => {
 
   it("refuses disabling for regular users without SFTP access; administrators may", async () => {
     cfg.canSftp = false;
-    await expect(disableSftpPassword(user(1, undefined, HASH))).rejects.toThrow(
-      SftpForbiddenError
-    );
+    await expect(disableSftpPassword(user(1, undefined, HASH))).rejects.toThrow(SftpForbiddenError);
     expect(users.setSftpPassword).not.toHaveBeenCalled();
     expect(sync.syncSftpNow).not.toHaveBeenCalled();
     await expect(disableSftpPassword(user(10, [], HASH))).resolves.toBe(true);

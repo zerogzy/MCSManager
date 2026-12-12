@@ -57,10 +57,13 @@ describe("winscpFingerprint", () => {
 });
 
 describe("winscpSiteName", () => {
-  it("replaces the WinSCP folder separator and drops control characters", () => {
-    expect(winscpSiteName("生存服/测试")).toBe("生存服-测试");
-    expect(winscpSiteName(" a\u0007b\n ")).toBe("ab");
-    expect(winscpSiteName("生存 服 [1.20] #2")).toBe("生存 服 [1.20] #2");
+  it("is account@host:port, with IPv6 hosts bracketed", () => {
+    expect(winscpSiteName({ account: "a1b2c3d4", host: "sftp.example.com", port: 24446 })).toBe(
+      "a1b2c3d4@sftp.example.com:24446"
+    );
+    expect(winscpSiteName({ account: "a1b2c3d4", host: "2001:db8::1", port: 24446 })).toBe(
+      "a1b2c3d4@[2001:db8::1]:24446"
+    );
   });
 });
 
@@ -69,48 +72,46 @@ describe("WinSCP link", () => {
     host: "sftp.example.com",
     port: 24446,
     account: "a1b2c3d4",
-    fingerprint: "SHA256:8l391R2yhe1Ttx4d4+QAZh9j5MjMgG3eQpSwr9P9nGs",
-    instanceName: "生存服"
+    fingerprint: "SHA256:8l391R2yhe1Ttx4d4+QAZh9j5MjMgG3eQpSwr9P9nGs"
   };
+  const v6 = { ...base, host: "2001:db8::1" };
   const FP = "ssh-ed25519-8l391R2yhe1Ttx4d4-QAZh9j5MjMgG3eQpSwr9P9nGs";
-  const NAME = "%E7%94%9F%E5%AD%98%E6%9C%8D";
   const password = "Pw24charsAbcdefgh23456789";
 
-  it("with the password: saves a site named after the instance", () => {
+  it("with the password: saves the site account@host:port", () => {
     expect(buildWinscpLink({ ...base, password })).toBe(
-      `winscp-sftp:a1b2c3d4:${password};fingerprint=${FP};x-name=${NAME}@sftp.example.com:24446/;save`
+      `winscp-sftp:a1b2c3d4:${password};fingerprint=${FP};x-name=a1b2c3d4%40sftp.example.com%3A24446@sftp.example.com:24446/;save`
+    );
+    expect(buildWinscpLink({ ...v6, password })).toBe(
+      `winscp-sftp:a1b2c3d4:${password};fingerprint=${FP};x-name=a1b2c3d4%40%5B2001%3Adb8%3A%3A1%5D%3A24446@[2001:db8::1]:24446/;save`
     );
   });
 
-  it("without the password: connects directly and never saves", () => {
-    expect(buildWinscpLink(base)).toBe(
-      `winscp-sftp:a1b2c3d4;fingerprint=${FP};x-name=${NAME}@sftp.example.com:24446/`
-    );
+  it("without the password: names the saved site and carries no parameters", () => {
+    expect(buildWinscpLink(base)).toBe("winscp-sftp:a1b2c3d4@sftp.example.com:24446/");
+    expect(buildWinscpLink(v6)).toBe("winscp-sftp:a1b2c3d4@[2001:db8::1]:24446/");
+    expect(buildWinscpLink(base)).not.toMatch(/[;?#]/);
   });
 
-  it("omits the site name when the instance name is empty", () => {
-    expect(buildWinscpLink({ ...base, instanceName: " " })).toBe(
-      `winscp-sftp:a1b2c3d4;fingerprint=${FP}@sftp.example.com:24446/`
-    );
-  });
-
-  it("brackets IPv6 hosts", () => {
-    expect(buildWinscpLink({ ...base, host: "2001:db8::1" })).toContain("@[2001:db8::1]:24446/");
+  it("names the site the saving link saved", () => {
+    const saving = buildWinscpLink({ ...base, password });
+    const name = decodeURIComponent(saving.match(/;x-name=([^@;]+)/)![1]);
+    expect(buildWinscpLink(base)).toBe(`winscp-sftp:${name}/`);
   });
 
   it("is not rewritten when a browser normalizes it (WHATWG URL rules)", () => {
     const links = [
       buildWinscpLink({ ...base, password }),
       buildWinscpLink(base),
-      buildWinscpLink({ ...base, instanceName: "生存 服 [1.20] #2", password }),
-      buildWinscpLink({ ...base, host: "2001:db8::1", instanceName: "a/b c" })
+      buildWinscpLink({ ...v6, password }),
+      buildWinscpLink(v6)
     ];
     for (const link of links) {
       expect(new URL(link).href).toBe(link);
     }
     // Why "//" is not used: browsers percent-encode ";" and "=" in the userinfo,
     // so WinSCP would read the parameters as part of the user name / password.
-    const withSlashes = `winscp-sftp://a1b2c3d4:${password};x-name=${NAME}@sftp.example.com:24446/;save`;
+    const withSlashes = `winscp-sftp://a1b2c3d4:${password};x-name=a@sftp.example.com:24446/;save`;
     expect(new URL(withSlashes).href).not.toBe(withSlashes);
   });
 });

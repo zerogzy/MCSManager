@@ -24,6 +24,17 @@ export function canShowSftpButton(
   return settings.canFileManager === true && settings.canSftp === true;
 }
 
+/**
+ * Position a confirmation over the SFTP dialog: its top at the top of the dialog
+ * body (design D3). Both are horizontally centered, so only `top` is set. Without
+ * the element the confirmation keeps its default position.
+ */
+export function confirmOverDialog(anchor?: HTMLElement | null) {
+  if (!anchor) return {};
+  const top = Math.max(0, Math.round(anchor.getBoundingClientRect().top));
+  return { style: { top: `${top}px` } };
+}
+
 /** SFTP dialog state and actions for one instance; the password belongs to the user. */
 export function useSftp(instanceId: string, daemonId: string) {
   const params = { daemonId, uuid: instanceId };
@@ -99,8 +110,9 @@ export function useSftp(instanceId: string, daemonId: string) {
 
   const generatePassword = () => generate("TXT_CODE_sftp.passwordGenerated");
 
-  const resetPassword = () =>
+  const resetPassword = (anchor?: HTMLElement | null) =>
     Modal.confirm({
+      ...confirmOverDialog(anchor),
       title: t("TXT_CODE_sftp.resetTitle"),
       content: t("TXT_CODE_sftp.resetContent"),
       okText: t("TXT_CODE_sftp.reset"),
@@ -108,8 +120,9 @@ export function useSftp(instanceId: string, daemonId: string) {
       onOk: () => generate("TXT_CODE_sftp.passwordReset")
     });
 
-  const disablePassword = () =>
+  const disablePassword = (anchor?: HTMLElement | null) =>
     Modal.confirm({
+      ...confirmOverDialog(anchor),
       title: t("TXT_CODE_sftp.disableTitle"),
       content: t("TXT_CODE_sftp.disableContent"),
       okText: t("TXT_CODE_sftp.disable"),

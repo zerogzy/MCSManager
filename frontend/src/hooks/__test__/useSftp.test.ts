@@ -31,13 +31,12 @@ vi.mock("@/services/apis/user", () => ({
   disableSftpPassword: () => ({ execute: api.disable })
 }));
 
-import { canShowSftpButton, useSftp } from "../useSftp";
+import { canShowSftpButton, confirmOverDialog, useSftp } from "../useSftp";
 
 const DETAILS = (password = { active: false, createdAt: 0 }, listenError = "") => ({
   host: "sftp.example.com",
   port: 24446,
   account: "a1b2c3d4",
-  instanceName: "Survival",
   fingerprint: "SHA256:x",
   listenError,
   password
@@ -145,5 +144,44 @@ describe("useSftp", () => {
     expect(sftp.state.password).toBe("");
     expect(sftp.state.details?.password).toEqual({ active: false, createdAt: 0 });
     expect(ui.success).toHaveBeenCalledWith("TXT_CODE_sftp.passwordDisabled");
+  });
+});
+
+describe("confirmation position", () => {
+  const anchorAt = (top: number) => {
+    const el = document.createElement("div");
+    el.getBoundingClientRect = () => ({ top }) as DOMRect;
+    return el;
+  };
+
+  it("opens at the top of the dialog body", () => {
+    expect(confirmOverDialog(anchorAt(212.6))).toEqual({ style: { top: "213px" } });
+    expect(confirmOverDialog(anchorAt(-5))).toEqual({ style: { top: "0px" } });
+  });
+
+  it("keeps the default position without the element", () => {
+    expect(confirmOverDialog(null)).toEqual({});
+    expect(confirmOverDialog()).toEqual({});
+  });
+
+  it("reset and disable pass the offset and keep their texts and buttons", async () => {
+    const sftp = useSftp("inst", "node");
+    await sftp.openDialog();
+    sftp.resetPassword(anchorAt(180));
+    sftp.disablePassword(anchorAt(180));
+    const [reset, disable] = ui.confirm.mock.calls.map((c) => c[0]);
+    expect(reset).toMatchObject({
+      style: { top: "180px" },
+      title: "TXT_CODE_sftp.resetTitle",
+      okText: "TXT_CODE_sftp.reset"
+    });
+    expect(disable).toMatchObject({
+      style: { top: "180px" },
+      title: "TXT_CODE_sftp.disableTitle",
+      okText: "TXT_CODE_sftp.disable",
+      okType: "danger"
+    });
+    sftp.resetPassword();
+    expect(ui.confirm.mock.calls[2][0].style).toBeUndefined();
   });
 });

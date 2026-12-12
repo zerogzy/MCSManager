@@ -102,6 +102,22 @@ describe("SftpCredentialStore", () => {
     expect(store.verifyPassword("a1b2c3d4", "user-pw")).toBeUndefined();
   });
 
+  it("one user disabling leaves other users' sessions, logins and the listener alone", () => {
+    const store = newStore();
+    sync(store);
+    const userSession = fakeSession(store, store.verifyPassword("a1b2c3d4", "user-pw")!);
+    const adminOnA = fakeSession(store, store.verifyPassword("a1b2c3d4", "admin-pw")!);
+    const adminOnB = fakeSession(store, store.verifyPassword("bbbbbbbb", "admin-pw")!);
+    sync(store, { admin: "admin-pw" });
+    expect(userSession).toHaveBeenCalledWith("password changed");
+    expect(adminOnA).not.toHaveBeenCalled();
+    expect(adminOnB).not.toHaveBeenCalled();
+    expect(store.verifyPassword("a1b2c3d4", "user-pw")).toBeUndefined();
+    expect(store.verifyPassword("a1b2c3d4", "admin-pw")?.userUuid).toBe(ADMIN);
+    expect(store.verifyPassword("bbbbbbbb", "admin-pw")?.userUuid).toBe(ADMIN);
+    expect(store.hasUsableCredential()).toBe(true);
+  });
+
   it("an unchanged password keeps its sessions across syncs", () => {
     const store = newStore();
     sync(store);

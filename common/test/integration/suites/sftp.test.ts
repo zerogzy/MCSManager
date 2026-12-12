@@ -179,7 +179,7 @@ describe("sftp: SFTP access to instance workspaces (real daemon + panel + ssh2 c
       listenError: "",
       password: { active: false, createdAt: 0 }
     });
-    expect(typeof d.data.instanceName).toBe("string");
+    expect(d.data).not.toHaveProperty("instanceName");
     expect(d.data.fingerprint).toMatch(/^SHA256:/);
 
     const p = await generatePassword(u1());
@@ -301,12 +301,22 @@ describe("sftp: SFTP access to instance workspaces (real daemon + panel + ssh2 c
     ok.client.end();
   });
 
-  it("disable cuts the session and refuses the password", async () => {
+  it("disable cuts the session and refuses the password; the administrator is unaffected", async () => {
+    const a = await generatePassword(adm());
+    expect(a.httpStatus, JSON.stringify(a.raw).slice(0, 200)).toBe(200);
+    state.adminPassword = remember(a.data.password);
     const s = await connect({ password: state.userPassword });
+    const adminSession = await connect({ password: state.adminPassword });
     const r = await disablePassword(u1());
     expect(r.httpStatus).toBe(200);
     expect(await closedWithin(s)).toBe(true);
     expect(await refused({ password: state.userPassword })).toBe(true);
+    // Same shared port: the administrator's session and logins keep working.
+    expect(await closedWithin(adminSession, 1500)).toBe(false);
+    expect(await readdir(adminSession, "/")).toContain("test.mjs");
+    adminSession.client.end();
+    const again = await connect({ password: state.adminPassword });
+    again.client.end();
     expect(readUserFile(world.u1.uuid!).sftpPasswordHash).toBe("");
     const d = await details(u1());
     expect(d.data.password).toEqual({ active: false, createdAt: 0 });

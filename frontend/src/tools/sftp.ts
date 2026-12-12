@@ -62,49 +62,39 @@ export function winscpFingerprint(fingerprint: string) {
   return hash ? `ssh-ed25519-${hash}` : "";
 }
 
-/**
- * WinSCP site name from the instance name: "/" separates site folders in WinSCP,
- * control characters are dropped. Empty when nothing usable remains.
- */
-export function winscpSiteName(name: string) {
-  return Array.from(String(name ?? ""))
-    .filter((ch) => {
-      const code = ch.codePointAt(0) ?? 0;
-      return code >= 0x20 && code !== 0x7f;
-    })
-    .join("")
-    .replace(/\//g, "-")
-    .trim();
-}
-
 export interface WinscpLinkOptions {
   host: string;
   port: number;
   account: string;
   fingerprint: string;
-  instanceName: string;
   // Present only while the dialog still shows the password.
   password?: string;
 }
 
+/** WinSCP site name for an account on a node: "<account>@<host>:<port>". */
+export function winscpSiteName(options: Pick<WinscpLinkOptions, "host" | "port" | "account">) {
+  return `${options.account}@${urlHost(options.host)}:${options.port}`;
+}
+
 /**
  * WinSCP session link (design D11):
- *   with password:     winscp-sftp:account:password;fingerprint=..;x-name=..@host:port/;save
- *   without password:  winscp-sftp:account;fingerprint=..;x-name=..@host:port/
+ *   with password:     winscp-sftp:account:password;fingerprint=..;x-name=<site>@host:port/;save
+ *   without password:  winscp-sftp:<site>/
+ * where <site> is "<account>@<host>:<port>".
  *
  * No "//": browsers then treat the rest as an opaque path and do not percent-encode
- * ";" and "=", so WinSCP receives the parameters intact. The name is pre-encoded,
- * leaving the browser nothing to rewrite. The password form saves a site named
- * after the instance; the other form only connects, so a saved site (and the
- * password saved in it) is never overwritten.
+ * ";" and "=", so WinSCP receives the parameters intact. The password form saves
+ * the site. The other form names that site: WinSCP opens the saved site (with the
+ * password stored in it) when one has this name, and otherwise reads the same text
+ * as account@host:port and connects, asking for the password. It never saves.
  */
 export function buildWinscpLink(options: WinscpLinkOptions) {
-  let userInfo = encodeURIComponent(options.account);
-  if (options.password) userInfo += `:${encodeURIComponent(options.password)}`;
+  const account = encodeURIComponent(options.account);
+  const address = `${urlHost(options.host)}:${options.port}`;
+  if (!options.password) return `winscp-sftp:${account}@${address}/`;
+  let userInfo = `${account}:${encodeURIComponent(options.password)}`;
   const fingerprint = winscpFingerprint(options.fingerprint);
   if (fingerprint) userInfo += `;fingerprint=${fingerprint}`;
-  const siteName = winscpSiteName(options.instanceName);
-  if (siteName) userInfo += `;x-name=${encodeURIComponent(siteName)}`;
-  const save = options.password ? ";save" : "";
-  return `winscp-sftp:${userInfo}@${urlHost(options.host)}:${options.port}/${save}`;
+  userInfo += `;x-name=${encodeURIComponent(winscpSiteName(options))}`;
+  return `winscp-sftp:${userInfo}@${address}/;save`;
 }
