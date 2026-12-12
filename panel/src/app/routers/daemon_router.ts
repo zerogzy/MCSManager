@@ -6,8 +6,16 @@ import validator from "../middleware/validator";
 import { getOperationLoggerOperator, operationLogger } from "../service/operation_logger";
 import RemoteRequest from "../service/remote_command";
 import RemoteServiceSubsystem from "../service/remote_service";
+import {
+  listInstanceTrends,
+  normalizeTrendListPage,
+  TrendListNode
+} from "../service/instance_trend_service";
 
 const router = new Router({ prefix: "/service" });
+
+// A node slower than this is left out of one instance trend list response.
+const TREND_LIST_NODE_TIMEOUT = 5000;
 
 // [Top-level Permission]
 // Get the list of remote services
@@ -105,6 +113,39 @@ router.get(
     ctx.body = result;
   }
 );
+
+// [Top-level Permission]
+// Instance trend list: instances of all online nodes (or one node) merged into one
+// list ordered by node, then status, then name, and paginated globally.
+router.get("/instance_trend_list", permission({ level: ROLE.ADMIN }), async (ctx) => {
+  const { page, pageSize } = normalizeTrendListPage(ctx.query.page, ctx.query.page_size);
+  const daemonId = String(ctx.query.daemonId ?? "all");
+  const instanceName = ctx.query.instance_name ? String(ctx.query.instance_name) : undefined;
+  const status = ctx.query.status ? String(ctx.query.status) : undefined;
+
+  const nodes: TrendListNode[] = [];
+  for (const remoteService of RemoteServiceSubsystem.services.values()) {
+    if (daemonId !== "all" && remoteService.uuid !== daemonId) continue;
+    nodes.push({
+      uuid: remoteService.uuid,
+      name:
+        remoteService.config.remarks || `${remoteService.config.ip}:${remoteService.config.port}`,
+      available: remoteService.available,
+      supportsTrend: remoteService.supportsTrend,
+      select: (p, size, condition) =>
+        new RemoteRequest(remoteService).request(
+          "instance/select",
+          { page: p, pageSize: size, condition },
+          TREND_LIST_NODE_TIMEOUT
+        )
+    });
+  }
+  ctx.body = await listInstanceTrends(nodes, {
+    page,
+    pageSize,
+    condition: { instanceName, status }
+  });
+});
 
 // [Top-level Permission]
 // Get remote server system information

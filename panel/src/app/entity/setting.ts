@@ -84,6 +84,10 @@ export default class SystemConfig {
   // Whether to allow users to edit the start & update command of Docker instances
   allowChangeCmd = false;
 
+  // Whether regular users may view the resource history (trend charts) of the
+  // instances assigned to them. Administrators can always view it.
+  allowUserInstanceTrend = false;
+
   // This option determines whether the entire panel can use an API key.
   // If set to fail, even if the user has already generated an API key,
   // they will no longer be able to use it.

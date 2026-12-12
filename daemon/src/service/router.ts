@@ -15,6 +15,7 @@ import "../routers/file_router";
 import "../routers/info_router";
 import "../routers/instance_event_router";
 import "../routers/Instance_router";
+import "../routers/instance_trend_router";
 import "../routers/java_manager_router";
 import "../routers/passport_router";
 import "../routers/schedule_router";

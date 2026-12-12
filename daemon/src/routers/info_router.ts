@@ -10,6 +10,7 @@ import { LOCAL_PRESET_LANG_PATH } from "../const";
 import { globalConfiguration } from "../entity/config";
 import { $t } from "../i18n";
 import { DockerManager } from "../service/docker_service";
+import { daemonFeatures } from "../service/instance_trend";
 import logger from "../service/log";
 import VisualDataSubsystem from "../service/system_visual_data";
 import { getVersion } from "../service/version";
@@ -59,7 +60,8 @@ routerApp.on("info/overview", async (ctx) => {
       softShutdownSkipDocker: globalConfiguration.config.softShutdownSkipDocker,
       softShutdownWaitSeconds: globalConfiguration.config.softShutdownWaitSeconds
     },
-    dockerPlatforms
+    dockerPlatforms,
+    features: daemonFeatures()
   };
   protocol.response(ctx, info);
 });

@@ -12,32 +12,127 @@ function getRandomId() {
   return v4();
 }
 
+// Ids of the layout migrations already applied to the saved layout (design.md §8)
+const LAYOUT_MIGRATIONS_NAME = "layout_migrations.json";
+
+const INSTANCE_TREND_LIST_CARD = "InstanceTrendList";
+const INSTANCE_TREND_PAGE = "/overview/instance_trend";
+
+function instanceTrendListCard(): ILayoutCard {
+  return {
+    id: getRandomId(),
+    meta: {},
+    type: INSTANCE_TREND_LIST_CARD,
+    title: t("TXT_CODE_instanceTrend.listTitle"),
+    width: 12,
+    description: t("TXT_CODE_instanceTrend.listDescription"),
+    height: LayoutCardHeight.AUTO
+  };
+}
+
+function instanceTrendPage(): IPageLayoutConfig {
+  return {
+    page: INSTANCE_TREND_PAGE,
+    items: [
+      {
+        id: getRandomId(),
+        meta: {},
+        type: "InstanceTrend",
+        title: t("TXT_CODE_instanceTrend.pageTitle"),
+        width: 12,
+        height: LayoutCardHeight.AUTO,
+        disableDelete: true
+      },
+      {
+        id: getRandomId(),
+        meta: {},
+        type: "EmptyCard",
+        title: "",
+        width: 12,
+        height: LayoutCardHeight.MINI
+      }
+    ]
+  };
+}
+
+/**
+ * One-time changes to a saved layout, independent of `versionChange`. Each runs
+ * once per installation; a layout saved by an administrator marks all of them
+ * applied, so a card the administrator removed never comes back.
+ */
+const LAYOUT_MIGRATIONS: { id: string; apply: (layout: IPageLayoutConfig[]) => void }[] = [
+  {
+    id: "overview-instance-trend-card",
+    apply: (layout) => {
+      const overview = layout.find((p) => p.page === "/overview");
+      if (overview && !overview.items.some((card) => card.type === INSTANCE_TREND_LIST_CARD)) {
+        overview.items.push(instanceTrendListCard());
+      }
+    }
+  },
+  {
+    id: "overview-instance-trend-page",
+    apply: (layout) => {
+      if (!layout.some((p) => p.page === INSTANCE_TREND_PAGE)) layout.push(instanceTrendPage());
+    }
+  }
+];
+
+function readAppliedMigrations(): string[] {
+  try {
+    if (!storage.fileExists(LAYOUT_MIGRATIONS_NAME)) return [];
+    const ids = JSON.parse(storage.readFile(LAYOUT_MIGRATIONS_NAME));
+    return Array.isArray(ids) ? ids.map(String) : [];
+  } catch {
+    return [];
+  }
+}
+
+function markAllMigrationsApplied() {
+  const ids = LAYOUT_MIGRATIONS.map((m) => m.id);
+  storage.writeFile(LAYOUT_MIGRATIONS_NAME, JSON.stringify(ids, null, 2));
+}
+
 export function getFrontendLayoutConfig(): string {
   let layoutConfig: string = "";
   if (storage.fileExists(LAYOUT_CONFIG_NAME)) {
     layoutConfig = storage.readFile(LAYOUT_CONFIG_NAME);
   }
-  if (layoutConfig) {
-    if (GlobalVariable.get("versionChange")) {
-      const latestLayoutConfig = getDefaultFrontendLayoutConfig();
-      const currentLayoutConfig = JSON.parse(layoutConfig) as IPageLayoutConfig[];
-      for (const page of latestLayoutConfig) {
-        if (!currentLayoutConfig.find((item) => item.page === page.page)) {
-          currentLayoutConfig.push(page);
-        }
-      }
-      GlobalVariable.set("versionChange", null);
-      setFrontendLayoutConfig(currentLayoutConfig);
-      return JSON.stringify(currentLayoutConfig);
-    }
-    return layoutConfig as string;
-  } else {
+  if (!layoutConfig) {
     return JSON.stringify(getDefaultFrontendLayoutConfig());
   }
+
+  let changed = false;
+  let currentLayoutConfig: IPageLayoutConfig[] | null = null;
+  const parsed = () => (currentLayoutConfig ??= JSON.parse(layoutConfig) as IPageLayoutConfig[]);
+
+  const applied = readAppliedMigrations();
+  for (const migration of LAYOUT_MIGRATIONS) {
+    if (applied.includes(migration.id)) continue;
+    migration.apply(parsed());
+    changed = true;
+  }
+
+  if (GlobalVariable.get("versionChange")) {
+    const latestLayoutConfig = getDefaultFrontendLayoutConfig();
+    for (const page of latestLayoutConfig) {
+      if (!parsed().find((item) => item.page === page.page)) {
+        parsed().push(page);
+      }
+    }
+    GlobalVariable.set("versionChange", null);
+    changed = true;
+  }
+
+  if (!changed) return layoutConfig as string;
+  setFrontendLayoutConfig(parsed());
+  return JSON.stringify(parsed());
 }
 
 export function setFrontendLayoutConfig(config: IPageLayoutConfig[]) {
   storage.writeFile(LAYOUT_CONFIG_NAME, JSON.stringify(config, null, 2));
+  // The saved layout reflects the administrator's choices from here on.
+  markAllMigrationsApplied();
 }
 
 export function resetFrontendLayoutConfig() {
@@ -162,9 +257,11 @@ function getDefaultFrontendLayoutConfig(): IPageLayoutConfig[] {
           width: 6,
           description: t("TXT_CODE_55ade942"),
           height: LayoutCardHeight.SMALL
-        }
+        },
+        instanceTrendListCard()
       ]
     },
+    instanceTrendPage(),
     {
       page: "/market",
       items: [

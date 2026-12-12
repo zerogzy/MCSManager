@@ -107,6 +107,8 @@ cd <deploy-dir>\web;    node --enable-source-maps --max-old-space-size=8192 app.
   - `web/data/User/*.json` — apiKey, password hash, 2FA secret;
   - `web/data/RemoteServiceConfig/*.json` — node apiKey.
 - `daemon/data/InstanceConfig/global0001.json` (`__MCSM_GLOBAL_INSTANCE__`) is the global instance settings template and is **not counted as an instance** (the log `All 0 instances` is normal).
+- `daemon/data/InstanceTrend/trend.db` (plus `trend.db-wal` / `trend.db-shm` while running) — SQLite database (Node's built-in `node:sqlite`, nothing to install) with the per-minute resource history of Docker instances: one row per running Docker instance per minute (average CPU and memory, traffic in that minute, the cumulative network counters and short container id it was computed from), kept 30 days, deleted with the instance. A `meta` table holds `recording_started_at`. About 6 MB per Docker instance at full retention. Not sensitive. Created on first daemon start; an unreadable file is moved aside as `trend.db.corrupt-<timestamp>` and a fresh one is created. Deleting the folder only loses the history.
+- `web/data/layout_migrations.json` — ids of the one-time layout migrations already applied to the saved `layout.json` (for example `overview-instance-trend-card`, which appends the Instance Trends card to the Data Monitor page once). Saving the layout marks all of them applied, so a removed card is never re-added. Deleting the file lets the migrations run once more on the next layout read. Not sensitive.
 
 ## 7. FAQ
 

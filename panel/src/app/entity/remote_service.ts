@@ -6,12 +6,17 @@ import { InstanceStreamListener, removeTrail } from "mcsmanager-common";
 import { systemConfig } from "../setting";
 import { $t, i18next } from "../i18n";
 
+/** Capability the daemon reports in `info/overview` when it records resource history. */
+export const INSTANCE_TREND_FEATURE = "instance-trend";
+
 export default class RemoteService {
   public static readonly STATUS_OK = 200;
   public static readonly STATUS_ERR = 500;
 
   public uuid: string = "";
   public available: boolean = false;
+  // Whether the node reports the "instance-trend" feature; cleared on disconnect
+  public supportsTrend: boolean = false;
   public socket?: Socket;
   public readonly instanceStream = new InstanceStreamListener();
   public config: RemoteServiceConfig;
@@ -94,6 +99,7 @@ export default class RemoteService {
       if (res === true) {
         this.available = true;
         await this.setLanguage();
+        await this.refreshFeatures();
         logger.info($t("TXT_CODE_daemonInfo.authSuccess", { v: daemonInfo }));
         return true;
       }
@@ -107,12 +113,26 @@ export default class RemoteService {
     }
   }
 
+  // Reads the node's optional features once per authenticated connection
+  // (design.md §5). A node that does not report them is treated as outdated.
+  public async refreshFeatures() {
+    try {
+      const info = await new RemoteRequest(this).request("info/overview", undefined, 10000);
+      const features: unknown = info?.features;
+      this.supportsTrend = Array.isArray(features) && features.includes(INSTANCE_TREND_FEATURE);
+    } catch (error: any) {
+      this.supportsTrend = false;
+      logger.warn(`Cannot read the features of node ${this.getDaemonInfo()}: ${error?.message}`);
+    }
+  }
+
   public emit(event: string, data?: any) {
     return this.socket?.emit(event, data);
   }
 
   private async onDisconnect() {
     this.available = false;
+    this.supportsTrend = false;
   }
 
   private async onConnect() {
@@ -131,6 +151,7 @@ export default class RemoteService {
     }
     this.socket = undefined;
     this.available = false;
+    this.supportsTrend = false;
   }
 
   refreshReconnect() {

@@ -15,6 +15,7 @@ const SUITES = [
   "auth",
   "user",
   "instance",
+  "instance_trend",
   "files",
   "streams",
   "dataplane",

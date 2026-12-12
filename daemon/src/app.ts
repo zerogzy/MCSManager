@@ -15,6 +15,7 @@ import logger from "./service/log";
 import * as protocol from "./service/protocol";
 import * as router from "./service/router";
 import { printStartupBanner } from "./service/startup_banner";
+import { defaultTrendDatabasePath, instanceTrendService } from "./service/instance_trend";
 import InstanceSubsystem from "./service/system_instance";
 import "./service/system_visual_data";
 import uploadManager from "./service/upload_manager";
@@ -102,6 +103,9 @@ const io = new Server(httpServer, {
   maxHttpBufferSize: 1e7
 });
 
+// Open the resource history before instances load, so re-attached containers are recorded
+instanceTrendService.start(defaultTrendDatabasePath(), logger);
+
 // Initialize application instance system
 try {
   InstanceSubsystem.loadInstances();
@@ -160,6 +164,7 @@ async function listenExitSig(signal: string, isForce = true) {
       logger.info($t("TXT_CODE_app.forcedShutdown"));
       await InstanceSubsystem.exit(true); // Force close all instances
       await uploadManager.exit();
+      instanceTrendService.stop();
       logger.info($t("TXT_CODE_dff680b7"));
       process.exit(0);
     } else {
@@ -178,6 +183,7 @@ async function listenExitSig(signal: string, isForce = true) {
       }
 
       await uploadManager.exit();
+      instanceTrendService.stop();
       logger.info($t("TXT_CODE_dff680b7"));
       process.exit(0);
     }

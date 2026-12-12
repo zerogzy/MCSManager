@@ -1,0 +1,203 @@
+<script setup lang="ts">
+import { useInstanceTrend } from "@/hooks/useInstanceTrend";
+import { useTrendViewport, type TimeWindow, type ViewportLimit } from "@/hooks/useTrendViewport";
+import { t } from "@/lang/i18n";
+import type { InstanceTrendResponse } from "@/services/apis/instanceTrend";
+import dayjs from "dayjs";
+import { init, type ECharts } from "echarts";
+import { computed, onBeforeUnmount, onMounted, ref, toRef, watch } from "vue";
+import { buildTrendChartOption, type TrendChartKind } from "./trendChartOptions";
+
+const props = defineProps<{
+  kind: TrendChartKind;
+  title: string;
+  subtitle?: string;
+  daemonId: string;
+  instanceUuid: string;
+  /** The page's selected range. */
+  range: TimeWindow;
+  /** History of the whole range, shared by every chart that is not zoomed. */
+  rangeData?: InstanceTrendResponse;
+}>();
+
+const emit = defineEmits<{
+  (e: "range-move", range: TimeWindow): void;
+  (e: "zoom-change", zoomed: boolean): void;
+  (e: "drag-change", dragging: boolean): void;
+}>();
+
+/** Wait after the last wheel or drag step before loading finer data. */
+const ZOOM_FETCH_DELAY_MS = 250;
+
+const el = ref<HTMLDivElement>();
+let chart: ECharts | undefined;
+let unbind: (() => void) | undefined;
+let resizeObserver: ResizeObserver | undefined;
+
+const viewport = useTrendViewport({
+  range: toRef(props, "range"),
+  onRangeMove: (r) => emit("range-move", r)
+});
+const zoomData = useInstanceTrend(
+  () => props.daemonId,
+  () => props.instanceUuid
+);
+
+// A zoomed chart shows its own, finer data for its window.
+const shown = computed(() =>
+  viewport.zoomed.value ? zoomData.data.value ?? props.rangeData : props.rangeData
+);
+
+const zoomLabel = computed(() => {
+  if (!viewport.zoomed.value) return "";
+  const w = viewport.visible.value;
+  const fmt = (v: number) => dayjs(v).format("MM-DD HH:mm");
+  return t("TXT_CODE_instanceTrend.showing", { from: fmt(w.from), to: fmt(w.to) });
+});
+
+const noticeText: Record<ViewportLimit, string> = {
+  zoomIn: "TXT_CODE_instanceTrend.zoomInLimit",
+  zoomOut: "TXT_CODE_instanceTrend.zoomOutLimit",
+  historyStart: "TXT_CODE_instanceTrend.historyStartLimit",
+  now: "TXT_CODE_instanceTrend.nowLimit"
+};
+
+const render = () => {
+  if (!chart || !shown.value) return;
+  chart.setOption(buildTrendChartOption(props.kind, shown.value, viewport.visible.value), {
+    notMerge: true
+  });
+};
+
+let fetchTimer: ReturnType<typeof setTimeout> | undefined;
+const scheduleZoomFetch = () => {
+  if (fetchTimer) clearTimeout(fetchTimer);
+  if (!viewport.zoomed.value) return;
+  fetchTimer = setTimeout(() => {
+    const w = viewport.visible.value;
+    zoomData.load(w.from, w.to);
+  }, ZOOM_FETCH_DELAY_MS);
+};
+
+watch(
+  () => viewport.visible.value,
+  () => {
+    render();
+    scheduleZoomFetch();
+  }
+);
+watch(shown, render);
+watch(viewport.zoomed, (z) => {
+  if (!z) zoomData.data.value = undefined;
+  emit("zoom-change", z);
+});
+watch(viewport.dragging, (d) => emit("drag-change", d));
+
+/** Plot area of the chart in client pixels, from the axis scale. */
+const plotArea = () => {
+  const rect = el.value!.getBoundingClientRect();
+  const w = viewport.visible.value;
+  const left = Number(chart?.convertToPixel({ xAxisIndex: 0 }, w.from) ?? 0);
+  const right = Number(chart?.convertToPixel({ xAxisIndex: 0 }, w.to) ?? rect.width);
+  return { left: rect.left + left, width: Math.max(1, right - left) };
+};
+
+onMounted(() => {
+  chart = init(el.value!);
+  render();
+  unbind = viewport.bind(el.value!, plotArea);
+  resizeObserver = new ResizeObserver(() => chart?.resize());
+  resizeObserver.observe(el.value!);
+});
+
+onBeforeUnmount(() => {
+  if (fetchTimer) clearTimeout(fetchTimer);
+  unbind?.();
+  resizeObserver?.disconnect();
+  chart?.dispose();
+  chart = undefined;
+});
+
+defineExpose({ reset: viewport.reset, zoomed: viewport.zoomed, viewport });
+</script>
+
+<template>
+  <div class="trend-chart">
+    <header class="trend-chart-head">
+      <span class="trend-chart-title">{{ title }}</span>
+      <a-typography-text v-if="subtitle" type="secondary" class="trend-chart-sub">
+        {{ subtitle }}
+      </a-typography-text>
+      <a-typography-text v-if="zoomLabel" type="secondary" class="trend-chart-zoom">
+        {{ zoomLabel }}
+      </a-typography-text>
+    </header>
+    <div class="trend-chart-plot">
+      <div ref="el" class="trend-chart-canvas" :class="{ dragging: viewport.dragging.value }" />
+      <transition name="trend-notice">
+        <div v-if="viewport.notice.value" class="trend-notice">
+          {{ t(noticeText[viewport.notice.value]) }}
+        </div>
+      </transition>
+    </div>
+  </div>
+</template>
+
+<style lang="scss" scoped>
+.trend-chart {
+  position: relative;
+  min-width: 0;
+  padding: 10px 12px 6px;
+  border: 1px solid var(--color-gray-4);
+  border-radius: 8px;
+}
+.trend-chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  min-height: 22px;
+}
+.trend-chart-title {
+  font-weight: 600;
+}
+.trend-chart-sub,
+.trend-chart-zoom {
+  font-size: 12px;
+}
+.trend-chart-zoom {
+  margin-left: auto;
+}
+.trend-chart-plot {
+  position: relative;
+}
+.trend-chart-canvas {
+  height: 240px;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  &.dragging {
+    cursor: grabbing;
+  }
+}
+.trend-notice {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgba(23, 23, 23, 0.88);
+  color: #fff;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.trend-notice-leave-active {
+  transition: opacity 0.15s;
+}
+.trend-notice-leave-to {
+  opacity: 0;
+}
+</style>
