@@ -3335,6 +3335,7 @@
   "TXT_CODE_sftp.passwordGenerated": "비밀번호가 생성되었습니다",
   "TXT_CODE_sftp.passwordReset": "비밀번호가 재설정되었고 기존 비밀번호는 무효가 되었습니다",
   "TXT_CODE_sftp.passwordDisabled": "SFTP 비밀번호 사용이 중지되었습니다",
+  "TXT_CODE_sftp.unsyncedNodes": "다음 노드는 현재 패널에 연결되어 있지 않습니다. 다시 연결되면 이 변경 사항이 적용됩니다: {nodes}",
   "TXT_CODE_sftp.listenError": "노드가 SFTP 포트 {port}에서 수신할 수 없습니다. 관리자에게 문의하세요.",
   "TXT_CODE_sftp.logPasswordTitle": "SFTP 비밀번호",
   "TXT_CODE_sftp.logPasswordGenerate": "사용자 <<operator_name>>님이 SFTP 비밀번호를 생성했습니다",

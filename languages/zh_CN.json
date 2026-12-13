@@ -3335,6 +3335,7 @@
   "TXT_CODE_sftp.passwordGenerated": "密码已生成",
   "TXT_CODE_sftp.passwordReset": "密码已重置，旧密码已失效",
   "TXT_CODE_sftp.passwordDisabled": "SFTP 密码已停用",
+  "TXT_CODE_sftp.unsyncedNodes": "以下节点暂时未连接面板，此次更改将在它们重新连接后生效：{nodes}",
   "TXT_CODE_sftp.listenError": "节点的 SFTP 端口 {port} 无法监听，请联系管理员",
   "TXT_CODE_sftp.logPasswordTitle": "SFTP 密码",
   "TXT_CODE_sftp.logPasswordGenerate": "用户 <<operator_name>> 生成了 SFTP 密码",

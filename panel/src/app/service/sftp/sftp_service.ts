@@ -11,7 +11,7 @@ import {
   regularUsersMayUseSftp,
   userMayUseSftp
 } from "./entitlements";
-import { syncSftpNow, type SftpDaemonInfo } from "./sync";
+import { sftpNodeName, syncSftpNow, type SftpDaemonInfo, type SftpSyncOutcome } from "./sync";
 
 // Panel-side SFTP operations (design D3, D10): connection details for one
 // (user, instance), and the user's one SFTP password (generate / reset / disable).
@@ -103,6 +103,25 @@ export async function getSftpDetails(user: User, daemonId: string, instanceUuid:
 }
 
 /**
+ * Nodes where this user's SFTP password matters (an SFTP address and, for regular
+ * users, an assigned instance) that the last push did not reach
+ * (harden-sftp-server design D7). The change takes effect there once the node
+ * reconnects to the panel and is synced.
+ */
+export function unsyncedNodesFor(user: User, outcomes: SftpSyncOutcome[]): string[] {
+  const assigned = new Set((user.instances || []).map((item) => item.daemonId));
+  const names: string[] = [];
+  for (const outcome of outcomes) {
+    if (outcome.ok) continue;
+    const service = RemoteServiceSubsystem.getInstance(outcome.daemonId);
+    if (!service || !String(service.config.sftpAddress || "").trim()) continue;
+    if (user.permission < ROLE.ADMIN && !assigned.has(outcome.daemonId)) continue;
+    names.push(sftpNodeName(service));
+  }
+  return names;
+}
+
+/**
  * Generate the user's SFTP password, or reset it when one exists. The password
  * is returned once; only its hash is stored. Resolves after every available node
  * has the new hash (and listens), so the password works as soon as it is shown.
@@ -114,8 +133,8 @@ export async function generateSftpPasswordFor(user: User) {
   const createdAt = Date.now();
   await userSystem.setSftpPassword(user.uuid, { hash: hashSftpPassword(password), createdAt });
   // Sessions opened with the old password are closed by the daemons once this lands.
-  await syncSftpNow();
-  return { action, password, createdAt };
+  const unsyncedNodes = unsyncedNodesFor(user, await syncSftpNow());
+  return { action, password, createdAt, unsyncedNodes };
 }
 
 /** Disable the user's SFTP password (same SFTP access gate as generation). */
@@ -123,6 +142,6 @@ export async function disableSftpPassword(user: User) {
   if (!userMayUseSftp(user, switches())) throw new SftpForbiddenError($t("TXT_CODE_sftp.off"));
   const existed = !!user.sftpPasswordHash;
   await userSystem.setSftpPassword(user.uuid, null);
-  await syncSftpNow();
-  return existed;
+  const unsyncedNodes = unsyncedNodesFor(user, await syncSftpNow());
+  return { existed, unsyncedNodes };
 }

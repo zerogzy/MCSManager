@@ -7,6 +7,7 @@ import { Packet } from "../protocol";
 import InstanceSubsystem from "../system_instance";
 import { SftpCredentialStore } from "./credential_store";
 import { getSftpHostKey } from "./host_key";
+import { SftpPanelPresence } from "./panel_presence";
 import { SftpServer } from "./sftp_server";
 import type { SftpSessionSummary } from "./session_stats";
 
@@ -18,8 +19,9 @@ const SESSION_SUMMARY_EVENT = "sftp/session_summary";
 class SftpService {
   public readonly store: SftpCredentialStore;
   public readonly server: SftpServer;
-  // Authenticated panel sockets that have sent a sync; summaries go to these.
-  private readonly panelSockets = new Set<Socket>();
+  // Authenticated panel sockets that have sent a sync; summaries go to these, and
+  // SFTP stops when all of them have been gone for the grace period (design D6).
+  private readonly panels = new SftpPanelPresence<Socket>(() => this.stopWithoutPanel());
 
   constructor() {
     this.store = new SftpCredentialStore(() =>
@@ -56,22 +58,26 @@ class SftpService {
   }
 
   rememberPanelSocket(socket: Socket) {
-    if (this.panelSockets.has(socket)) return;
-    this.panelSockets.add(socket);
-    socket.once("disconnect", () => this.panelSockets.delete(socket));
+    this.panels.synced(socket);
+  }
+
+  private stopWithoutPanel() {
+    if (!this.store.isEnabled()) return;
+    logger.warn(
+      "SFTP stopped: no panel has been connected for 3 minutes; it resumes when a panel syncs again"
+    );
+    this.store.applySync({ enabled: false, entitlements: [] });
+    this.reconcile().catch(() => {});
   }
 
   private emitSummary(summary: SftpSessionSummary) {
-    for (const socket of this.panelSockets) {
-      if (!socket.connected) {
-        this.panelSockets.delete(socket);
-        continue;
-      }
+    for (const socket of this.panels.connected()) {
       socket.emit(SESSION_SUMMARY_EVENT, new Packet(null, 200, SESSION_SUMMARY_EVENT, summary));
     }
   }
 
   async shutdown() {
+    this.panels.stop();
     this.store.clear();
     await this.server.shutdown();
   }

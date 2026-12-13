@@ -133,6 +133,36 @@ describe("useSftp", () => {
     expect(ui.success).toHaveBeenCalledWith("TXT_CODE_sftp.passwordReset");
   });
 
+  it("warns about nodes the change has not reached yet", async () => {
+    api.generate.mockImplementation(async () => ({
+      value: { password: "Pw-1", createdAt: 123, unsyncedNodes: ["Survival", "10.0.0.2:24444"] }
+    }));
+    api.disable.mockImplementation(async () => ({ value: { unsyncedNodes: ["Survival"] } }));
+    const sftp = useSftp("inst", "node");
+    await sftp.openDialog();
+    await sftp.generatePassword();
+    expect(ui.warning).toHaveBeenCalledWith(
+      'TXT_CODE_sftp.unsyncedNodes {"nodes":"Survival, 10.0.0.2:24444"}',
+      8
+    );
+    sftp.disablePassword();
+    await ui.confirm.mock.calls[0][0].onOk();
+    expect(ui.warning).toHaveBeenLastCalledWith(
+      'TXT_CODE_sftp.unsyncedNodes {"nodes":"Survival"}',
+      8
+    );
+  });
+
+  it("shows no warning when every node was reached", async () => {
+    api.generate.mockImplementation(async () => ({
+      value: { password: "Pw-1", createdAt: 123, unsyncedNodes: [] }
+    }));
+    const sftp = useSftp("inst", "node");
+    await sftp.openDialog();
+    await sftp.generatePassword();
+    expect(ui.warning).not.toHaveBeenCalled();
+  });
+
   it("disable asks first, then clears the password", async () => {
     const sftp = useSftp("inst", "node");
     await sftp.openDialog();

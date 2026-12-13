@@ -1,3 +1,4 @@
+import { execFileSync } from "child_process";
 import fs from "fs-extra";
 import path from "path";
 import { utils } from "ssh2";
@@ -154,6 +155,35 @@ describe("SFTP handler: basic operations", () => {
     );
     expect(fs.existsSync(local("link.txt"))).toBe(false);
   });
+
+  it("creates a directory only when its parent exists", async () => {
+    expect(await codeOf(p.mkdir(sftp, "/nope/deeper"))).toBe(STATUS_CODE.NO_SUCH_FILE);
+    expect(fs.existsSync(local("nope"))).toBe(false);
+  });
+
+  it("refuses set-stat on the workspace root", async () => {
+    const before = fs.statSync(fx.dir()).mode;
+    expect(await codeOf(p.setstat(sftp, "/", { mode: 0o700 }))).toBe(STATUS_CODE.PERMISSION_DENIED);
+    expect(fs.statSync(fx.dir()).mode).toBe(before);
+  });
+
+  it.skipIf(process.platform === "win32")("never applies the world-write bit", async () => {
+    fs.writeFileSync(local("ww.txt"), "x");
+    await p.setstat(sftp, "/ww.txt", { mode: 0o777 });
+    expect(fs.statSync(local("ww.txt")).mode & 0o7777).toBe(0o775);
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "refuses to open a FIFO at once and keeps serving",
+    async () => {
+      execFileSync("mkfifo", [local("pipe")]);
+      const started = Date.now();
+      expect(await codeOf(p.open(sftp, "/pipe", "r"))).toBe(STATUS_CODE.FAILURE);
+      expect(await codeOf(p.open(sftp, "/pipe", "r+"))).toBe(STATUS_CODE.FAILURE);
+      expect(Date.now() - started).toBeLessThan(2000);
+      expect((await p.stat(sftp, "/hello.txt")).size).toBeGreaterThan(0);
+    }
+  );
 });
 
 describe("SFTP handler: workspace confinement", () => {

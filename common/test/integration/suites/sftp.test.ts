@@ -337,6 +337,28 @@ describe("sftp: SFTP access to instance workspaces (real daemon + panel + ssh2 c
     });
   });
 
+  it("a ban has closed the session by the time the edit request returns", async () => {
+    const s = await connect({ password: state.userPassword });
+    const ban = await requestPanel({
+      method: "PUT",
+      path: "/auth",
+      key: world.key,
+      body: { uuid: world.u1.uuid, config: { permission: -1 } }
+    });
+    expect(ban.httpStatus).toBe(200);
+    // The edit waits for the sync; the old debounced push came >= 300 ms later.
+    expect(await closedWithin(s, 150)).toBe(true);
+    expect(await refused({ password: state.userPassword })).toBe(true);
+    const unban = await requestPanel({
+      method: "PUT",
+      path: "/auth",
+      key: world.key,
+      body: { uuid: world.u1.uuid, config: { permission: 1 } }
+    });
+    expect(unban.httpStatus).toBe(200);
+    expect(await refused({ password: state.userPassword })).toBe(false);
+  });
+
   it("switch off: regular user's session is closed, the administrator is unaffected", async () => {
     const p = await generatePassword(adm());
     expect(p.httpStatus, JSON.stringify(p.raw).slice(0, 200)).toBe(200);

@@ -3335,6 +3335,7 @@
   "TXT_CODE_sftp.passwordGenerated": "Passwort erzeugt",
   "TXT_CODE_sftp.passwordReset": "Passwort zurückgesetzt, das alte ist ungültig",
   "TXT_CODE_sftp.passwordDisabled": "SFTP-Passwort deaktiviert",
+  "TXT_CODE_sftp.unsyncedNodes": "Diese Knoten sind derzeit nicht mit dem Panel verbunden; die Änderung wird dort wirksam, sobald sie sich wieder verbinden: {nodes}",
   "TXT_CODE_sftp.listenError": "Der Knoten kann nicht auf SFTP-Port {port} lauschen. Bitte wenden Sie sich an den Administrator.",
   "TXT_CODE_sftp.logPasswordTitle": "SFTP-Passwort",
   "TXT_CODE_sftp.logPasswordGenerate": "Benutzer <<operator_name>> hat ein SFTP-Passwort erzeugt",

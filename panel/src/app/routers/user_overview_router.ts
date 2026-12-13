@@ -7,6 +7,7 @@ import { $t } from "../i18n";
 import permission from "../middleware/permission";
 import { getOperationLoggerOperator, operationLogger } from "../service/operation_logger";
 import userSystem from "../service/user_service";
+import { syncSftpNow } from "../service/sftp/sync";
 
 const router = new Router({ prefix: "/auth" });
 
@@ -38,6 +39,9 @@ router.put("/", permission({ level: ROLE.ADMIN }), async (ctx: Koa.Parameterized
 
     const userBefore = snapshotUserConfig(uuid);
     await userSystem.edit(uuid, config);
+    // A ban or unassignment must have reached the nodes before the admin sees
+    // success (harden-sftp-server design D7).
+    await syncSftpNow();
     const userAfter = snapshotUserConfig(uuid);
 
     const diff = diffConfig(userBefore, userAfter);

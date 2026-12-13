@@ -56,14 +56,21 @@ describe("SFTP sync", () => {
   });
 
   it("syncs a single node and returns its info", async () => {
-    const info = await syncSftpNow("n1");
+    const outcomes = await syncSftpNow("n1");
     expect(requests.map((r) => r.daemonId)).toEqual(["n1"]);
-    expect(info).toMatchObject({ port: 24446 });
+    expect(outcomes).toEqual([
+      { daemonId: "n1", ok: true, info: expect.objectContaining({ port: 24446 }) }
+    ]);
   });
 
-  it("tolerates nodes that do not support SFTP", async () => {
+  it("reports unavailable nodes and nodes that do not support SFTP as not synced", async () => {
     services.get("n1").fail = true;
-    await expect(syncSftpNow()).resolves.toBeUndefined();
+    const outcomes = await syncSftpNow();
+    expect(outcomes.map((o) => [o.daemonId, o.ok]).sort()).toEqual([
+      ["n1", false],
+      ["n2", true],
+      ["n3", false]
+    ]);
   });
 
   it("debounces bursts of changes into one sync per node", async () => {

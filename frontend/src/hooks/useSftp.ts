@@ -84,6 +84,12 @@ export function useSftp(instanceId: string, daemonId: string) {
     state.password = "";
   };
 
+  // Nodes the change could not be pushed to yet (harden-sftp-server design D7).
+  const reportUnsyncedNodes = (nodes?: string[]) => {
+    if (!Array.isArray(nodes) || nodes.length === 0) return;
+    message.warning(t("TXT_CODE_sftp.unsyncedNodes", { nodes: nodes.join(", ") }), 8);
+  };
+
   const generate = async (successText: string) => {
     state.loading = true;
     try {
@@ -94,6 +100,7 @@ export function useSftp(instanceId: string, daemonId: string) {
         state.details.password = { active: true, createdAt: result.value.createdAt };
       }
       message.success(t(successText));
+      reportUnsyncedNodes(result.value.unsyncedNodes);
       // A first password opens the node's listener: report a bind failure at once.
       try {
         await loadDetails();
@@ -130,10 +137,11 @@ export function useSftp(instanceId: string, daemonId: string) {
       cancelText: t("TXT_CODE_a0451c97"),
       onOk: async () => {
         try {
-          await disableSftpPassword().execute({ forceRequest: true });
+          const result = await disableSftpPassword().execute({ forceRequest: true });
           state.password = "";
           if (state.details) state.details.password = { active: false, createdAt: 0 };
           message.success(t("TXT_CODE_sftp.passwordDisabled"));
+          reportUnsyncedNodes(result.value?.unsyncedNodes);
         } catch (error: any) {
           reportErrorMsg(errorText(error));
         }

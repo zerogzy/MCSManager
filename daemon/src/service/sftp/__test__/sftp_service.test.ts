@@ -61,3 +61,55 @@ describe("sftp service: session summaries to panel sockets", () => {
     expect(d.emit).not.toHaveBeenCalled();
   });
 });
+
+describe("sftp service: no panel for the grace period (harden-sftp-server D6)", () => {
+  it("stops SFTP 3 minutes after the last panel socket is gone, unless a panel syncs", async () => {
+    vi.useFakeTimers();
+    try {
+      const { SftpPanelPresence, SFTP_PANEL_GRACE_MS } = await import("../panel_presence");
+      expect(SFTP_PANEL_GRACE_MS).toBe(3 * 60 * 1000);
+      const lost = vi.fn();
+      const presence = new SftpPanelPresence(lost);
+      const a = fakeSocket();
+      const b = fakeSocket();
+      presence.synced(a as any);
+      presence.synced(b as any);
+      a.disconnect();
+      vi.advanceTimersByTime(SFTP_PANEL_GRACE_MS + 1);
+      expect(lost).not.toHaveBeenCalled(); // b is still there
+      b.disconnect();
+      vi.advanceTimersByTime(SFTP_PANEL_GRACE_MS - 1000);
+      // A panel reconnects and syncs within the grace period: nothing happens.
+      const c = fakeSocket();
+      presence.synced(c as any);
+      vi.advanceTimersByTime(SFTP_PANEL_GRACE_MS * 2);
+      expect(lost).not.toHaveBeenCalled();
+      c.disconnect();
+      expect(presence.waiting()).toBe(true);
+      vi.advanceTimersByTime(SFTP_PANEL_GRACE_MS);
+      expect(lost).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("disables the store and closes sessions when the grace period ends", () => {
+    sftpService.store.applySync({
+      enabled: true,
+      entitlements: [{ userUuid: "u1", userName: "a", allInstances: true, instanceUuids: [] }]
+    });
+    const close = vi.fn();
+    sftpService.store.registerSession({
+      identity: {
+        userUuid: "u1",
+        userName: "a",
+        instanceUuid: "x",
+        passwordHash: Buffer.alloc(32)
+      },
+      close
+    });
+    (sftpService as any).stopWithoutPanel();
+    expect(sftpService.store.isEnabled()).toBe(false);
+    expect(close).toHaveBeenCalled();
+  });
+});

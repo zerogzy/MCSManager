@@ -7,6 +7,7 @@ import validator from "../middleware/validator";
 import { getOperationLoggerOperator, operationLogger } from "../service/operation_logger";
 import { register } from "../service/passport_service";
 import userSystem from "../service/user_service";
+import { syncSftpNow } from "../service/sftp/sync";
 
 const router = new Router({ prefix: "/auth" });
 
@@ -47,6 +48,9 @@ router.del("/", permission({ level: ROLE.ADMIN }), async (ctx: Koa.Parameterized
       );
       await userSystem.deleteInstance(iterator);
     }
+    // Deleted users' SFTP access must be gone before the admin sees success
+    // (harden-sftp-server design D7).
+    await syncSftpNow();
     ctx.body = true;
   } catch (error: any) {
     ctx.throw(500, $t("TXT_CODE_router.user.deleteFailure") as string);

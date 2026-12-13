@@ -3335,6 +3335,7 @@
   "TXT_CODE_sftp.passwordGenerated": "Senha gerada",
   "TXT_CODE_sftp.passwordReset": "Senha redefinida; a antiga não funciona mais",
   "TXT_CODE_sftp.passwordDisabled": "Senha SFTP desativada",
+  "TXT_CODE_sftp.unsyncedNodes": "Estes nós não estão conectados ao painel no momento; a alteração terá efeito neles quando se reconectarem: {nodes}",
   "TXT_CODE_sftp.listenError": "O nó não consegue escutar na porta SFTP {port}. Entre em contato com o administrador.",
   "TXT_CODE_sftp.logPasswordTitle": "Senha SFTP",
   "TXT_CODE_sftp.logPasswordGenerate": "O usuário <<operator_name>> gerou uma senha SFTP",

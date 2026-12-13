@@ -3335,6 +3335,7 @@
   "TXT_CODE_sftp.passwordGenerated": "Mot de passe généré",
   "TXT_CODE_sftp.passwordReset": "Mot de passe réinitialisé, l'ancien ne fonctionne plus",
   "TXT_CODE_sftp.passwordDisabled": "Mot de passe SFTP désactivé",
+  "TXT_CODE_sftp.unsyncedNodes": "Ces nœuds ne sont pas connectés au panneau pour le moment ; la modification y prendra effet dès qu'ils se reconnecteront : {nodes}",
   "TXT_CODE_sftp.listenError": "Le nœud ne peut pas écouter sur le port SFTP {port}. Veuillez contacter l'administrateur.",
   "TXT_CODE_sftp.logPasswordTitle": "Mot de passe SFTP",
   "TXT_CODE_sftp.logPasswordGenerate": "L'utilisateur <<operator_name>> a généré un mot de passe SFTP",

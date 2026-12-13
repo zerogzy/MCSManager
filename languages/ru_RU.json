@@ -3335,6 +3335,7 @@
   "TXT_CODE_sftp.passwordGenerated": "Пароль создан",
   "TXT_CODE_sftp.passwordReset": "Пароль сброшен, старый больше не действует",
   "TXT_CODE_sftp.passwordDisabled": "Пароль SFTP отключён",
+  "TXT_CODE_sftp.unsyncedNodes": "Эти узлы сейчас не подключены к панели; изменение вступит в силу на них после повторного подключения: {nodes}",
   "TXT_CODE_sftp.listenError": "Узел не может прослушивать порт SFTP {port}. Обратитесь к администратору.",
   "TXT_CODE_sftp.logPasswordTitle": "Пароль SFTP",
   "TXT_CODE_sftp.logPasswordGenerate": "Пользователь <<operator_name>> создал пароль SFTP",

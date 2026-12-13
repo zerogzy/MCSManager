@@ -3,8 +3,15 @@ import net from "net";
 // Connection limits and transfer throttling for the SFTP server (design D7).
 
 export const SFTP_LIMITS = {
+  // Until authenticated (OpenSSH LoginGraceTime).
   handshakeTimeoutMs: 2 * 60 * 1000,
+  // Until the SSH handshake (version exchange + key exchange) has completed.
+  sshHandshakeTimeoutMs: 20 * 1000,
   maxUnauthenticated: 128,
+  // Above this many unauthenticated connections new ones are dropped at random,
+  // with a probability rising linearly to 100 % at maxUnauthenticated (like
+  // OpenSSH MaxStartups 32:0:128).
+  earlyDropStart: 32,
   maxUnauthenticatedPerAddress: 16,
   maxSessionsPerUserInstance: 32,
   idleTimeoutMs: 30 * 60 * 1000,
@@ -60,7 +67,18 @@ export class SftpConnectionLimiter {
   private readonly unauthenticatedByGroup = new Map<string, number>();
   private readonly sessionsByKey = new Map<string, number>();
 
-  constructor(private readonly limits = SFTP_LIMITS) {}
+  constructor(
+    private readonly limits = SFTP_LIMITS,
+    private readonly random: () => number = Math.random
+  ) {}
+
+  /** Probability of dropping a new unauthenticated connection right now. */
+  dropProbability() {
+    const start = this.limits.earlyDropStart;
+    const max = this.limits.maxUnauthenticated;
+    if (this.unauthenticatedTotal <= start || max <= start) return 0;
+    return Math.min(1, (this.unauthenticatedTotal - start) / (max - start));
+  }
 
   /** Reserve an unauthenticated slot; returns a release function or undefined when full. */
   acquireUnauthenticated(address: string | undefined) {
@@ -68,6 +86,8 @@ export class SftpConnectionLimiter {
     const current = this.unauthenticatedByGroup.get(group) ?? 0;
     if (this.unauthenticatedTotal >= this.limits.maxUnauthenticated) return undefined;
     if (current >= this.limits.maxUnauthenticatedPerAddress) return undefined;
+    const drop = this.dropProbability();
+    if (drop > 0 && this.random() < drop) return undefined;
     this.unauthenticatedTotal++;
     this.unauthenticatedByGroup.set(group, current + 1);
     let released = false;

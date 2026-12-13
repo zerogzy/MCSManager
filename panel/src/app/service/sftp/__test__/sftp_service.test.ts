@@ -4,7 +4,11 @@ import { User } from "../../../entity/user";
 const calls = vi.hoisted(() => [] as any[]);
 const cfg = vi.hoisted(() => ({ canSftp: true, canFileManager: true }) as any);
 const services = vi.hoisted(() => new Map<string, any>());
-const sync = vi.hoisted(() => ({ syncSftpNow: vi.fn(async () => undefined) }));
+const sync = vi.hoisted(() => ({
+  syncSftpNow: vi.fn(async () => [] as any[]),
+  sftpNodeName: (service: any) =>
+    String(service.config.remarks || "").trim() || `${service.config.ip}:${service.config.port}`
+}));
 const daemon = vi.hoisted(() => ({ error: "" }));
 
 vi.mock("../../remote_command", () => {
@@ -47,6 +51,7 @@ import {
   disableSftpPassword,
   generateSftpPassword,
   generateSftpPasswordFor,
+  unsyncedNodesFor,
   getSftpDetails,
   hashSftpPassword,
   SFTP_ADDRESS_NOT_SET,
@@ -191,10 +196,13 @@ describe("SFTP password generate / reset / disable", () => {
   });
 
   it("disables: clears the fields and syncs", async () => {
-    expect(await disableSftpPassword(user(1, undefined, HASH))).toBe(true);
+    expect(await disableSftpPassword(user(1, undefined, HASH))).toEqual({
+      existed: true,
+      unsyncedNodes: []
+    });
     expect(users.stored).toEqual({ uuid: "user-uuid", value: null });
     expect(sync.syncSftpNow).toHaveBeenCalled();
-    expect(await disableSftpPassword(user(1))).toBe(false);
+    expect((await disableSftpPassword(user(1))).existed).toBe(false);
   });
 
   it("refuses disabling for regular users without SFTP access; administrators may", async () => {
@@ -202,6 +210,43 @@ describe("SFTP password generate / reset / disable", () => {
     await expect(disableSftpPassword(user(1, undefined, HASH))).rejects.toThrow(SftpForbiddenError);
     expect(users.setSftpPassword).not.toHaveBeenCalled();
     expect(sync.syncSftpNow).not.toHaveBeenCalled();
-    await expect(disableSftpPassword(user(10, [], HASH))).resolves.toBe(true);
+    await expect(disableSftpPassword(user(10, [], HASH))).resolves.toMatchObject({
+      existed: true
+    });
+  });
+});
+
+describe("nodes the password change did not reach (harden-sftp-server D7)", () => {
+  beforeEach(() => {
+    services.set("node-2", {
+      uuid: "node-2",
+      available: false,
+      config: { sftpAddress: "b.example.com", remarks: "", ip: "10.0.0.2", port: 24444 }
+    });
+    services.set("node-3", {
+      uuid: "node-3",
+      available: true,
+      config: { sftpAddress: "", remarks: "No SFTP" }
+    });
+    services.get(NODE).config.remarks = "Survival";
+  });
+  const failed = (...ids: string[]) => ids.map((daemonId) => ({ daemonId, ok: false }));
+
+  it("lists only failed nodes that matter to the user", () => {
+    const outcomes = [...failed(NODE, "node-2", "node-3"), { daemonId: "ok", ok: true }];
+    // Administrators: every failed node with an SFTP address.
+    expect(unsyncedNodesFor(user(10, []), outcomes)).toEqual(["Survival", "10.0.0.2:24444"]);
+    // Regular users: only nodes where they have an instance.
+    expect(unsyncedNodesFor(user(1), outcomes)).toEqual(["Survival"]);
+    expect(unsyncedNodesFor(user(1), [{ daemonId: NODE, ok: true }])).toEqual([]);
+  });
+
+  it("generate, reset and disable return them", async () => {
+    sync.syncSftpNow.mockResolvedValue(failed(NODE));
+    expect((await generateSftpPasswordFor(user(1))).unsyncedNodes).toEqual(["Survival"]);
+    expect((await disableSftpPassword(user(1, undefined, HASH))).unsyncedNodes).toEqual([
+      "Survival"
+    ]);
+    sync.syncSftpNow.mockResolvedValue([]);
   });
 });

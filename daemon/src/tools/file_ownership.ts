@@ -3,6 +3,7 @@ import { constants as fsConstants } from "fs";
 import path from "path";
 import type Instance from "../entity/instance/instance";
 import { $t } from "../i18n";
+import { descriptorPath, procFdAvailable } from "./fd_path";
 import { getLinuxSystemId } from "./system_user";
 
 export interface FileOwnership {
@@ -87,6 +88,12 @@ export async function syncPathOwnershipWithinRoot(
     const openedInfo = await fs.fstat(fd);
     if (openedInfo.dev !== targetInfo.dev || openedInfo.ino !== targetInfo.ino) {
       throw new Error($t("TXT_CODE_file_ownership.targetChanged"));
+    }
+    // A parent directory swapped for a link after the checks above would make the
+    // lstat and the open agree on a file outside the workspace; the kernel's path
+    // of the descriptor is authoritative (harden-sftp-server design D1).
+    if (procFdAvailable() && !isInside(rootRealPath, await descriptorPath(fd))) {
+      throw new Error($t("TXT_CODE_file_ownership.outsideWorkspace"));
     }
     await fs.fchown(fd, ownership.uid, ownership.gid);
   } finally {

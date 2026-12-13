@@ -29,28 +29,43 @@ function buildSftpSyncPayload(daemonId: string): SftpSyncPayload {
   });
 }
 
-async function syncOne(service: RemoteService): Promise<SftpDaemonInfo | undefined> {
-  if (!service.available) return undefined;
+/** Result of pushing the entitlements to one node (harden-sftp-server design D7). */
+export interface SftpSyncOutcome {
+  daemonId: string;
+  ok: boolean;
+  info?: SftpDaemonInfo;
+}
+
+async function syncOne(service: RemoteService): Promise<SftpSyncOutcome> {
+  const daemonId = service.uuid;
+  if (!service.available) return { daemonId, ok: false };
   try {
-    return await new RemoteRequest(service).request<SftpDaemonInfo>(
+    const info = await new RemoteRequest(service).request<SftpDaemonInfo>(
       "sftp/sync",
-      buildSftpSyncPayload(service.uuid),
+      buildSftpSyncPayload(daemonId),
       SYNC_TIMEOUT_MS
     );
+    return { daemonId, ok: true, info };
   } catch (error: any) {
     // Older daemons do not know sftp/*; they simply offer no SFTP.
-    logger.warn(`SFTP sync to node ${service.uuid} failed: ${error?.message ?? error}`);
-    return undefined;
+    logger.warn(`SFTP sync to node ${daemonId} failed: ${error?.message ?? error}`);
+    return { daemonId, ok: false };
   }
 }
 
-/** Sync now and wait; one node when daemonId is given, otherwise every available node. */
-export async function syncSftpNow(daemonId?: string) {
+/** Sync now and wait; one node when daemonId is given, otherwise every node. */
+export async function syncSftpNow(daemonId?: string): Promise<SftpSyncOutcome[]> {
   const services = daemonId
     ? [RemoteServiceSubsystem.getInstance(daemonId)].filter((s): s is RemoteService => !!s)
     : Array.from(RemoteServiceSubsystem.services.values());
-  const results = await Promise.all(services.map((service) => syncOne(service)));
-  return results[0];
+  return Promise.all(services.map((service) => syncOne(service)));
+}
+
+/** Name of a node as the panel shows it: its remarks, else its address. */
+export function sftpNodeName(service: RemoteService) {
+  return (
+    String(service.config.remarks || "").trim() || `${service.config.ip}:${service.config.port}`
+  );
 }
 
 let timer: NodeJS.Timeout | undefined;

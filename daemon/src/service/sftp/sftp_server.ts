@@ -39,16 +39,24 @@ export interface SftpServerOptions {
   syncOwnership: (instance: Instance, absPath: string) => Promise<void>;
   log: { info: (msg: string) => void; warn: (msg: string) => void };
   onSessionEnd?: (summary: SftpSessionSummary) => void;
-  limits?: typeof SFTP_LIMITS;
+  limits?: Partial<typeof SFTP_LIMITS>;
+  // Early-drop random source (tests).
+  random?: () => number;
 }
+
+// Grace for the client to close the connection after the SFTP channel was closed
+// at its end of input (harden-sftp-server design D5).
+const END_OF_INPUT_GRACE_MS = 10 * 1000;
 
 // One accepted TCP connection.
 interface RawConnection {
   socket: net.Socket;
   port: number;
   authenticated: boolean;
+  handshaked: boolean;
   release?: () => void;
   timer?: NodeJS.Timeout;
+  handshakeTimer?: NodeJS.Timeout;
   client?: Connection;
 }
 
@@ -65,8 +73,8 @@ export class SftpServer {
   private readonly limits: typeof SFTP_LIMITS;
 
   constructor(private readonly options: SftpServerOptions) {
-    this.limits = options.limits ?? SFTP_LIMITS;
-    this.limiter = new SftpConnectionLimiter(this.limits);
+    this.limits = { ...SFTP_LIMITS, ...options.limits };
+    this.limiter = new SftpConnectionLimiter(this.limits, options.random);
   }
 
   isListening() {
@@ -208,15 +216,27 @@ export class SftpServer {
       return;
     }
     const key = `${address}:${socket.remotePort}`;
-    const conn: RawConnection = { socket, port, authenticated: false, release };
+    const conn: RawConnection = {
+      socket,
+      port,
+      authenticated: false,
+      handshaked: false,
+      release
+    };
     conn.timer = setTimeout(() => {
       if (conn.authenticated) return;
       this.options.log.warn(`SFTP connection from ${address} closed: authentication timeout`);
       socket.destroy();
     }, this.limits.handshakeTimeoutMs);
+    // A connection that does not even finish the SSH handshake frees its slot early.
+    conn.handshakeTimer = setTimeout(() => {
+      if (conn.handshaked) return;
+      socket.destroy();
+    }, this.limits.sshHandshakeTimeoutMs);
     this.connections.set(key, conn);
     socket.once("close", () => {
       clearTimeout(conn.timer);
+      clearTimeout(conn.handshakeTimer);
       conn.release?.();
       conn.release = undefined;
       if (this.connections.get(key) === conn) this.connections.delete(key);
@@ -236,6 +256,10 @@ export class SftpServer {
       return;
     }
     conn.client = client;
+    client.once("handshake", () => {
+      conn.handshaked = true;
+      clearTimeout(conn.handshakeTimer);
+    });
     const { store, log } = this.options;
     let identity: SftpIdentity | undefined;
     let releaseSession: (() => void) | undefined;
@@ -373,9 +397,25 @@ export class SftpServer {
           ? log.warn(`${prefix} ${detail}`)
           : log.info(`${prefix} ${action} ${detail}`),
       syncOwnership: (absPath) => this.options.syncOwnership(instance, absPath),
-      maxHandles: this.limits.maxHandles
+      maxHandles: this.limits.maxHandles,
+      closeSession: (reason) => {
+        log.warn(`${prefix} session closed: ${reason}`);
+        end();
+      }
     });
     sftp.on("error", () => end());
+    // End of input (the client sent EOF, e.g. OpenSSH sftp at the end of a batch):
+    // close the channel so the client can exit, and the connection if the client
+    // does not (design D5).
+    sftp.once("end", () => {
+      try {
+        sftp.end();
+      } catch {
+        // already closed
+      }
+      // Ending an already closed connection is harmless.
+      setTimeout(end, END_OF_INPUT_GRACE_MS).unref?.();
+    });
     return handler.closeAll;
   }
 }

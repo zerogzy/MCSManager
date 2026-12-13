@@ -23,7 +23,9 @@ describe("limits defaults", () => {
   it("match the spec", () => {
     expect(SFTP_LIMITS).toMatchObject({
       handshakeTimeoutMs: 120000,
+      sshHandshakeTimeoutMs: 20000,
       maxUnauthenticated: 128,
+      earlyDropStart: 32,
       maxUnauthenticatedPerAddress: 16,
       maxSessionsPerUserInstance: 32,
       idleTimeoutMs: 30 * 60 * 1000,
@@ -71,6 +73,31 @@ describe("SftpConnectionLimiter", () => {
     expect(limiter.acquireUnauthenticated("2001:db8::1")).toBeDefined();
     expect(limiter.acquireUnauthenticated("2001:db8::2")).toBeUndefined();
     expect(limiter.acquireUnauthenticated("2001:db8:0:1::1")).toBeDefined();
+  });
+
+  it("drops new connections at random above 32, rising linearly to 100 % at 128", () => {
+    let roll = 0;
+    const limiter = new SftpConnectionLimiter(SFTP_LIMITS, () => roll);
+    const held: Array<() => void> = [];
+    // Distinct addresses, so only the total matters.
+    const take = (i: number) => limiter.acquireUnauthenticated(`10.0.${i >> 8}.${i & 255}`);
+    for (let i = 0; i < 32; i++) held.push(take(i)!);
+    expect(limiter.dropProbability()).toBe(0);
+    roll = 0;
+    held.push(take(32)!); // 32 held: never dropped
+    for (let i = 33; i < 80; i++) {
+      roll = 0.999;
+      held.push(take(i)!);
+    }
+    expect(limiter.dropProbability()).toBeCloseTo((80 - 32) / 96);
+    roll = 0.49;
+    expect(take(1000)).toBeUndefined();
+    roll = 0.51;
+    const accepted = take(1001);
+    expect(accepted).toBeDefined();
+    held.push(accepted!);
+    held.forEach((release) => release());
+    expect(limiter.dropProbability()).toBe(0);
   });
 
   it("caps sessions per user and instance", () => {
@@ -160,6 +187,21 @@ describe("connection limits on a real server", () => {
     expect(await closedWithin(a, 200)).toBe(false);
     a.destroy();
     b.destroy();
+  });
+
+  it("closes connections that do not finish the SSH handshake in time", async () => {
+    fx = createSftpFixture({ limits: { sshHandshakeTimeoutMs: 300 } });
+    fx.entitle();
+    await fx.issuePassword();
+    const silent = await rawConnect(fx.port());
+    expect(await closedWithin(silent, 3000)).toBe(true);
+    // A client that completes the handshake is not affected by this timer.
+    const password = await fx.issuePassword();
+    const client = await fx.connect({ password });
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    const sftp = await fx.openSftp(client);
+    expect(await p.realpath(sftp, ".")).toBe("/");
+    client.end();
   });
 
   it("closes connections that do not authenticate in time", async () => {

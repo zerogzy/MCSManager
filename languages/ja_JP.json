@@ -3335,6 +3335,7 @@
   "TXT_CODE_sftp.passwordGenerated": "パスワードを生成しました",
   "TXT_CODE_sftp.passwordReset": "パスワードをリセットしました。古いパスワードは無効です",
   "TXT_CODE_sftp.passwordDisabled": "SFTP パスワードを無効にしました",
+  "TXT_CODE_sftp.unsyncedNodes": "次のノードは現在パネルに接続されていません。再接続後にこの変更が反映されます: {nodes}",
   "TXT_CODE_sftp.listenError": "ノードが SFTP ポート {port} で待ち受けできません。管理者に連絡してください。",
   "TXT_CODE_sftp.logPasswordTitle": "SFTP パスワード",
   "TXT_CODE_sftp.logPasswordGenerate": "ユーザー <<operator_name>> が SFTP パスワードを生成しました",

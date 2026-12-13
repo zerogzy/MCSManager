@@ -3335,6 +3335,7 @@
   "TXT_CODE_sftp.passwordGenerated": "Password generated",
   "TXT_CODE_sftp.passwordReset": "Password reset; the old password no longer works",
   "TXT_CODE_sftp.passwordDisabled": "SFTP password disabled",
+  "TXT_CODE_sftp.unsyncedNodes": "These nodes are not connected to the panel right now; the change takes effect there once they reconnect: {nodes}",
   "TXT_CODE_sftp.listenError": "The node cannot listen on SFTP port {port}. Please contact the administrator.",
   "TXT_CODE_sftp.logPasswordTitle": "SFTP password",
   "TXT_CODE_sftp.logPasswordGenerate": "User <<operator_name>> generated an SFTP password",

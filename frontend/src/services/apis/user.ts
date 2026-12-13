@@ -43,12 +43,17 @@ export const confirm2FA = useDefineApi<
 });
 
 // The caller's SFTP password: generated (or reset when one exists) and returned once.
-export const generateSftpPassword = useDefineApi<any, { password: string; createdAt: number }>({
+// unsyncedNodes: nodes the change could not be pushed to yet; it takes effect
+// there once they reconnect to the panel.
+export const generateSftpPassword = useDefineApi<
+  any,
+  { password: string; createdAt: number; unsyncedNodes?: string[] }
+>({
   url: "/api/auth/sftp_password",
   method: "POST"
 });
 
-export const disableSftpPassword = useDefineApi<any, boolean>({
+export const disableSftpPassword = useDefineApi<any, { unsyncedNodes?: string[] }>({
   url: "/api/auth/sftp_password",
   method: "DELETE"
 });

@@ -3335,6 +3335,7 @@
   "TXT_CODE_sftp.passwordGenerated": "Parola oluşturuldu",
   "TXT_CODE_sftp.passwordReset": "Parola sıfırlandı; eski parola artık geçersiz",
   "TXT_CODE_sftp.passwordDisabled": "SFTP parolası devre dışı bırakıldı",
+  "TXT_CODE_sftp.unsyncedNodes": "Bu düğümler şu anda panele bağlı değil; değişiklik yeniden bağlandıklarında geçerli olacak: {nodes}",
   "TXT_CODE_sftp.listenError": "Düğüm SFTP bağlantı noktası {port} üzerinde dinleyemiyor. Lütfen yöneticiyle iletişime geçin.",
   "TXT_CODE_sftp.logPasswordTitle": "SFTP parolası",
   "TXT_CODE_sftp.logPasswordGenerate": "<<operator_name>> kullanıcısı bir SFTP parolası oluşturdu",

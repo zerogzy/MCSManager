@@ -3335,6 +3335,7 @@
   "TXT_CODE_sftp.passwordGenerated": "Contraseña generada",
   "TXT_CODE_sftp.passwordReset": "Contraseña restablecida; la anterior ya no funciona",
   "TXT_CODE_sftp.passwordDisabled": "Contraseña SFTP desactivada",
+  "TXT_CODE_sftp.unsyncedNodes": "Estos nodos no están conectados al panel ahora mismo; el cambio se aplicará en ellos cuando se vuelvan a conectar: {nodes}",
   "TXT_CODE_sftp.listenError": "El nodo no puede escuchar en el puerto SFTP {port}. Póngase en contacto con el administrador.",
   "TXT_CODE_sftp.logPasswordTitle": "Contraseña SFTP",
   "TXT_CODE_sftp.logPasswordGenerate": "El usuario <<operator_name>> generó una contraseña SFTP",

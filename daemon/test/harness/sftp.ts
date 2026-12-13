@@ -108,7 +108,15 @@ export function createSftpFixture(opts: { limits?: Partial<typeof SFTP_LIMITS> }
     return new Promise((resolve, reject) => {
       const client = new Client();
       client
-        .on("ready", () => resolve(client))
+        .on("ready", () => {
+          // Real clients turn Nagle off (OpenSSH logs "setting TCP_NODELAY" for SFTP
+          // sessions; PuTTY-based clients such as WinSCP default to it). Without it,
+          // each request/reply round trip of this ssh2 client waited ~45 ms for a
+          // delayed ACK on Linux (2026-12-13: 64 open+close took 5.7 s, while OpenSSH
+          // did 64 downloads in ~200 ms against the same server).
+          (client as any)._sock?.setNoDelay?.(true);
+          resolve(client);
+        })
         .on("error", reject)
         .on("close", () => reject(new Error("connection closed")))
         .connect({

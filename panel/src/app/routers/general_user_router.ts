@@ -144,7 +144,11 @@ router.post(
         },
         "warning"
       );
-      ctx.body = { password: result.password, createdAt: result.createdAt };
+      ctx.body = {
+        password: result.password,
+        createdAt: result.createdAt,
+        unsyncedNodes: result.unsyncedNodes
+      };
     } catch (error: any) {
       if (error instanceof SftpForbiddenError) {
         ctx.status = 403;
@@ -164,8 +168,9 @@ router.delete(
     const user = getUserFromCtx(ctx);
     if (!user) throw new Error($t("TXT_CODE_permission.forbidden"));
     let existed: boolean;
+    let unsyncedNodes: string[];
     try {
-      existed = await disableSftpPassword(user);
+      ({ existed, unsyncedNodes } = await disableSftpPassword(user));
     } catch (error: any) {
       if (error instanceof SftpForbiddenError) {
         ctx.status = 403;
@@ -185,7 +190,7 @@ router.delete(
         "warning"
       );
     }
-    ctx.body = true;
+    ctx.body = { unsyncedNodes };
   }
 );
 

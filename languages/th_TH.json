@@ -3335,6 +3335,7 @@
   "TXT_CODE_sftp.passwordGenerated": "สร้างรหัสผ่านแล้ว",
   "TXT_CODE_sftp.passwordReset": "รีเซ็ตรหัสผ่านแล้ว รหัสผ่านเดิมใช้ไม่ได้อีก",
   "TXT_CODE_sftp.passwordDisabled": "ปิดใช้งานรหัสผ่าน SFTP แล้ว",
+  "TXT_CODE_sftp.unsyncedNodes": "โหนดต่อไปนี้ยังไม่ได้เชื่อมต่อกับแผงควบคุมในขณะนี้ การเปลี่ยนแปลงจะมีผลเมื่อโหนดเชื่อมต่อใหม่: {nodes}",
   "TXT_CODE_sftp.listenError": "โหนดไม่สามารถรอรับการเชื่อมต่อที่พอร์ต SFTP {port} ได้ โปรดติดต่อผู้ดูแลระบบ",
   "TXT_CODE_sftp.logPasswordTitle": "รหัสผ่าน SFTP",
   "TXT_CODE_sftp.logPasswordGenerate": "ผู้ใช้ <<operator_name>> สร้างรหัสผ่าน SFTP",
