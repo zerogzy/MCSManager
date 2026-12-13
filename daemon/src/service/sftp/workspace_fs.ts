@@ -33,6 +33,7 @@ function errorWithCode(code: string, message: string) {
 const outsideError = () =>
   Object.assign(errorWithCode("EACCES", "Path outside the workspace"), { outsideWorkspace: true });
 const notRegularError = () => errorWithCode("ENOTREG", "Not a regular file");
+const changedError = () => errorWithCode("EAGAIN", "The entry changed during the operation");
 
 export interface OpenedFile {
   fd: number;
@@ -44,8 +45,17 @@ export interface OpenedFile {
 /** A verified directory: `dir` addresses it race-free until `close()`. */
 export interface OpenedDir {
   dir: string;
+  // Descriptor of the directory when /proc is used (metadata changes).
+  fd?: number;
   close: () => Promise<void>;
 }
+
+export interface WorkspaceFsHooks {
+  // Replaces rename(2), e.g. to force EXDEV in tests of the cross-file-system move.
+  rename?: (from: string, to: string) => Promise<void>;
+}
+
+const COPY_CHUNK = 1024 * 1024;
 
 export class WorkspaceFs {
   /** Real path of the workspace root, fixed for the lifetime of this object. */
@@ -53,7 +63,8 @@ export class WorkspaceFs {
 
   constructor(
     workspaceRoot: string,
-    private readonly useProc: boolean = procFdAvailable()
+    private readonly useProc: boolean = procFdAvailable(),
+    private readonly hooks: WorkspaceFsHooks = {}
   ) {
     this.root = fs.realpathSync(workspaceRoot);
   }
@@ -100,11 +111,40 @@ export class WorkspaceFs {
         await this.closeQuietly(fd);
         throw error;
       }
-      return { dir: `/proc/self/fd/${fd}`, close: () => this.closeQuietly(fd) };
+      return { dir: `/proc/self/fd/${fd}`, fd, close: () => this.closeQuietly(fd) };
     }
     const real = await fs.realpath(absPath);
     if (!isInsideRoot(this.root, real)) throw outsideError();
     if (!(await fs.stat(real)).isDirectory()) throw errorWithCode("ENOTDIR", "Not a directory");
+    return { dir: real, close: async () => undefined };
+  }
+
+  /**
+   * Open a directory entry addressed through a verified parent, without following
+   * a link at the entry itself, and verify it. `expected` (from lstat) must match.
+   */
+  private async openDirEntry(entry: string, expected?: fs.Stats): Promise<OpenedDir> {
+    if (this.useProc) {
+      const fd = await fs.open(entry, C.O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_NONBLOCK);
+      try {
+        await this.verifyFd(fd, entry);
+        if (expected) {
+          const opened = await fs.fstat(fd);
+          if (opened.dev !== expected.dev || opened.ino !== expected.ino) throw changedError();
+        }
+      } catch (error) {
+        await this.closeQuietly(fd);
+        throw error;
+      }
+      return { dir: `/proc/self/fd/${fd}`, fd, close: () => this.closeQuietly(fd) };
+    }
+    const info = await fs.lstat(entry);
+    if (info.isSymbolicLink() || !info.isDirectory()) {
+      throw errorWithCode("ENOTDIR", "Not a directory");
+    }
+    if (expected && (info.dev !== expected.dev || info.ino !== expected.ino)) throw changedError();
+    const real = await fs.realpath(entry);
+    if (!isInsideRoot(this.root, real)) throw outsideError();
     return { dir: real, close: async () => undefined };
   }
 
@@ -236,21 +276,155 @@ export class WorkspaceFs {
     await this.withParent(absPath, (entry) => fs.rmdir(entry));
   }
 
-  /** Rename without overwriting an existing target. */
+  /**
+   * Rename without overwriting an existing target. Across file systems inside the
+   * workspace (EXDEV) the entry is copied and then removed, through verified
+   * descriptors, and the copy is rolled back on failure (design D12).
+   */
   async rename(fromAbs: string, toAbs: string) {
     await this.withParent(fromAbs, (from) =>
       this.withParent(toAbs, async (to) => {
-        if (
-          await fs.lstat(to).then(
-            () => true,
-            () => false
-          )
-        ) {
-          throw errorWithCode("EEXIST", "File already exists");
+        if (await exists(to)) throw errorWithCode("EEXIST", "File already exists");
+        const source = await fs.lstat(from);
+        try {
+          await (this.hooks.rename ?? fs.rename)(from, to);
+        } catch (error: any) {
+          if (error?.code !== "EXDEV") throw error;
+          // `from` and `to` stay valid: both parents are held open by withParent.
+          await this.copyEntry(from, to, source);
+          await this.removeEntry(from, source);
         }
-        await fs.lstat(from);
-        await fs.rename(from, to);
       })
     );
   }
+
+  // ---- cross-file-system move (design D12) ----------------------------------
+
+  /**
+   * Copy one entry. On failure everything this call created is removed before
+   * the error propagates, while the descriptors that address it are still open.
+   */
+  private async copyEntry(src: string, dst: string, source: fs.Stats): Promise<void> {
+    if (source.isSymbolicLink()) {
+      // Recreated as is, never followed (like rename would keep it).
+      await fs.symlink(await fs.readlink(src), dst);
+      return;
+    }
+    if (source.isFile()) {
+      await this.copyFile(src, dst, source);
+      return;
+    }
+    if (!source.isDirectory()) {
+      throw errorWithCode("ENOTREG", "Cannot move special files across file systems");
+    }
+    await fs.mkdir(dst, { mode: 0o700 });
+    try {
+      const from = await this.openDirEntry(src, source);
+      try {
+        const to = await this.openDirEntry(dst);
+        try {
+          try {
+            for (const name of await fs.readdir(from.dir)) {
+              const child = await fs.lstat(path.join(from.dir, name));
+              await this.copyEntry(path.join(from.dir, name), path.join(to.dir, name), child);
+            }
+          } catch (error) {
+            await this.removeChildren(to.dir);
+            throw error;
+          }
+          await this.copyMetadata(to, source);
+        } finally {
+          await to.close();
+        }
+      } finally {
+        await from.close();
+      }
+    } catch (error) {
+      await fs.rmdir(dst).catch(() => {});
+      throw error;
+    }
+  }
+
+  private async copyFile(src: string, dst: string, source: fs.Stats) {
+    const input = await fs.open(src, C.O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+    try {
+      await this.verifyFd(input, src);
+      const opened = await fs.fstat(input);
+      if (!opened.isFile() || opened.dev !== source.dev || opened.ino !== source.ino) {
+        throw changedError();
+      }
+      const output = await fs.open(dst, C.O_WRONLY | C.O_CREAT | C.O_EXCL | O_NOFOLLOW, 0o600);
+      let done = false;
+      try {
+        await this.verifyFd(output, dst);
+        const buffer = Buffer.allocUnsafe(COPY_CHUNK);
+        let position = 0;
+        for (;;) {
+          const { bytesRead } = await fs.read(input, buffer, 0, COPY_CHUNK, position);
+          if (bytesRead === 0) break;
+          let written = 0;
+          while (written < bytesRead) {
+            const { bytesWritten } = await fs.write(
+              output,
+              buffer,
+              written,
+              bytesRead - written,
+              position + written
+            );
+            written += bytesWritten;
+          }
+          position += bytesRead;
+        }
+        await this.copyMetadata({ dir: dst, fd: output, close: async () => undefined }, opened);
+        done = true;
+      } finally {
+        await this.closeQuietly(output);
+        if (!done) await fs.unlink(dst).catch(() => {});
+      }
+    } finally {
+      await this.closeQuietly(input);
+    }
+  }
+
+  /** Permission bits, times and (when permitted) owner of the source. */
+  private async copyMetadata(target: OpenedDir, source: fs.Stats) {
+    const mode = source.mode & 0o777;
+    if (target.fd != null) {
+      await fs.fchmod(target.fd, mode);
+      await fs.futimes(target.fd, source.atime, source.mtime);
+      await fs.fchown(target.fd, source.uid, source.gid).catch(() => {});
+    } else {
+      await fs.chmod(target.dir, mode);
+      await fs.utimes(target.dir, source.atime, source.mtime);
+    }
+  }
+
+  /** Remove an entry (file, link or directory tree) addressed through a verified parent. */
+  private async removeEntry(entry: string, info: fs.Stats) {
+    if (!info.isDirectory()) {
+      await fs.unlink(entry);
+      return;
+    }
+    const dir = await this.openDirEntry(entry, info);
+    try {
+      await this.removeChildren(dir.dir);
+    } finally {
+      await dir.close();
+    }
+    await fs.rmdir(entry);
+  }
+
+  private async removeChildren(dir: string) {
+    for (const name of await fs.readdir(dir)) {
+      const child = path.join(dir, name);
+      await this.removeEntry(child, await fs.lstat(child));
+    }
+  }
+}
+
+async function exists(entry: string) {
+  return fs.lstat(entry).then(
+    () => true,
+    () => false
+  );
 }

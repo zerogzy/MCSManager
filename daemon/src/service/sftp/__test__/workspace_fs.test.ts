@@ -1,4 +1,5 @@
 import { execFileSync } from "child_process";
+import crypto from "crypto";
 import fs from "fs-extra";
 import os from "os";
 import path from "path";
@@ -163,5 +164,69 @@ describe.each(modes)("WorkspaceFs ($name)", ({ useProc }) => {
       code: expect.stringMatching(/^(ENOTREG|ENXIO)$/)
     });
     expect(Date.now() - started).toBeLessThan(2000);
+  });
+
+  describe("rename across file systems (forced EXDEV, design D12)", () => {
+    const exdev = async () => {
+      throw Object.assign(new Error("cross-device link not permitted"), { code: "EXDEV" });
+    };
+    const wfsX = () => new WorkspaceFs(ws, useProc, { rename: exdev });
+    const at = (...parts: string[]) => path.join(ws, ...parts);
+
+    it("moves a file by copying it, keeping contents, mode and times", async () => {
+      const data = crypto.randomBytes(3 * 1024 * 1024 + 123);
+      fs.mkdirsSync(at("src"));
+      fs.writeFileSync(at("src", "a.bin"), data);
+      if (!isWindows) fs.chmodSync(at("src", "a.bin"), 0o640);
+      fs.utimesSync(at("src", "a.bin"), 1_000_000, 1_000_000);
+      await wfsX().rename(at("src", "a.bin"), at("a.bin"));
+      expect(fs.existsSync(at("src", "a.bin"))).toBe(false);
+      expect(fs.readFileSync(at("a.bin")).equals(data)).toBe(true);
+      const st = fs.statSync(at("a.bin"));
+      expect(Math.floor(st.mtimeMs / 1000)).toBe(1_000_000);
+      if (!isWindows) expect(st.mode & 0o777).toBe(0o640);
+    });
+
+    it("moves a directory tree with nested directories and links", async () => {
+      fs.mkdirsSync(at("tree", "sub", "empty"));
+      fs.writeFileSync(at("tree", "f1.txt"), "one");
+      fs.writeFileSync(at("tree", "sub", "f2.txt"), "two");
+      const linked = tryLinkFile("f1.txt", at("tree", "link.txt"));
+      await wfsX().rename(at("tree"), at("dir", "moved"));
+      expect(fs.existsSync(at("tree"))).toBe(false);
+      expect(fs.readFileSync(at("dir", "moved", "f1.txt"), "utf8")).toBe("one");
+      expect(fs.readFileSync(at("dir", "moved", "sub", "f2.txt"), "utf8")).toBe("two");
+      expect(fs.statSync(at("dir", "moved", "sub", "empty")).isDirectory()).toBe(true);
+      if (linked) expect(fs.readlinkSync(at("dir", "moved", "link.txt"))).toBe("f1.txt");
+    });
+
+    it.skipIf(isWindows)("rolls back and keeps the source when the tree holds a FIFO", async () => {
+      fs.mkdirsSync(at("tree", "sub"));
+      fs.writeFileSync(at("tree", "f1.txt"), "one");
+      fs.writeFileSync(at("tree", "sub", "f2.txt"), "two");
+      execFileSync("mkfifo", [at("tree", "sub", "zz-pipe")]);
+      await expect(wfsX().rename(at("tree"), at("moved"))).rejects.toMatchObject({
+        code: "ENOTREG"
+      });
+      expect(fs.existsSync(at("moved"))).toBe(false);
+      expect(fs.readFileSync(at("tree", "f1.txt"), "utf8")).toBe("one");
+      expect(fs.readFileSync(at("tree", "sub", "f2.txt"), "utf8")).toBe("two");
+      expect(fs.readdirSync(at("tree", "sub")).sort()).toEqual(["f2.txt", "zz-pipe"]);
+    });
+
+    it("still refuses a target whose parent leads outside", async () => {
+      await expectRefused(wfsX().rename(at("ok.txt"), at("a", "moved.txt")));
+      outsideUnchanged();
+      expect(fs.existsSync(at("ok.txt"))).toBe(true);
+    });
+
+    it("never overwrites an existing target", async () => {
+      fs.writeFileSync(at("taken.txt"), "keep");
+      await expect(wfsX().rename(at("ok.txt"), at("taken.txt"))).rejects.toMatchObject({
+        code: "EEXIST"
+      });
+      expect(fs.readFileSync(at("taken.txt"), "utf8")).toBe("keep");
+      expect(fs.readFileSync(at("ok.txt"), "utf8")).toBe("inside");
+    });
   });
 });

@@ -60,7 +60,9 @@ On the SFTP object's `end` event (client sent EOF), the handler stops accepting 
 
 ### D7. Sync outcome reporting and awaited admin edits
 
-`syncSftpNow()` returns, per node, whether the push succeeded. Generate, reset and disable responses carry `unsyncedNodes` (the display names — remarks, else `ip:port` — of nodes that were unavailable or failed). The dialog shows a warning toast listing them (`TXT_CODE_sftp.unsyncedNodes`). The admin user edit (`PUT /auth` in `user_overview_router.ts`) and user deletion (`DELETE /auth` in `manage_user_router.ts`) await `syncSftpNow()` after the change; the debounced sync triggered by the change still runs and is idempotent.
+`syncSftpNow()` returns, per node, whether the push succeeded. Generate, reset and disable responses carry `unsyncedNodes` (the display names — remarks, else `ip:port` — of nodes that were unavailable or failed). The dialog shows a warning toast listing them (`TXT_CODE_sftp.unsyncedNodes`). The admin user edit (`PUT /auth` in `user_overview_router.ts`) awaits `syncSftpNow()` only when the edit changes the user's SFTP access key — permission level plus assigned instances, for a user with an SFTP password (`sftpAccessKey()` in `entitlements.ts`; empty for users without a password, who have no sessions to close). User deletion (`DELETE /auth` in `manage_user_router.ts`) awaits it only when a deleted user had an SFTP password. The debounced sync triggered by every change still runs and is idempotent.
+
+Why not await every edit: the push goes to every node in parallel and its cost is the slowest node's round trip, up to the 6-second request timeout for a connected node that does not answer; edits unrelated to SFTP (remarks, 2FA, password) would pay it for nothing. Measured 2026-12-13 on the test server (panel and node on the same host, from the server itself): edits took a median of 3.2–3.5 ms with the unconditional await and 2.4–2.5 ms without it; an awaited permission change took 3.4 ms (p90 6.3 ms). The push is cheap here because the node is local; the conditional await matters for remote and slow nodes (task 7.3).
 
 ### D8. Handshake timeout and early drop
 
@@ -69,6 +71,16 @@ The raw-socket timer closes a connection whose ssh2 `handshake` event has not fi
 ### D9. Quota accounting between measurements
 
 A per-instance counter (keyed by the instance object) holds the bytes SFTP added since the usage value it last saw; when `instance.info.storageUsage` changes (a new measurement), the counter resets. A WRITE adds `max(0, offset + length - knownSize)` where `knownSize` is the handle's size from `fstat` at open, kept up to date by writes and truncations; a size-extending set-stat adds the growth. The quota check refuses when `usage + counter + growth > limit`.
+
+### D12. Rename across file systems
+
+`rename` through verified parents fails with `EXDEV` when the source and target are on different file systems inside the workspace (a disk or bind mount on a subdirectory). The shipped handler moved through `FileManager.move` (fs-extra), which falls back to copy + delete; `WorkspaceFs.rename` keeps that behaviour without giving up D1:
+
+- **Copy.** Links are recreated with the same target (`readlink` / `symlink`, never followed). Regular files are opened with `O_NOFOLLOW` through the verified source parent and checked against the `lstat` result (device and inode), the target is created with `O_CREAT | O_EXCL | O_NOFOLLOW` through the verified target parent, both descriptors are verified, the data is copied, and mode, times and owner (`fchown`, best effort when the daemon is not root) are set on the target descriptor. Directories are created, then opened with `O_DIRECTORY | O_NOFOLLOW` and verified on both sides, and their entries are copied through those descriptors (`/proc/self/fd/<n>/<name>`), recursively. Anything else (FIFO, socket, device) aborts the move.
+- **Commit or roll back.** Only when the whole copy succeeded is the source removed, again through verified directory descriptors, files and links first, directories bottom-up. On any failure the created target entries are removed in reverse order and the source is untouched.
+- **Limits.** The copy runs inside the single RENAME request, like the shipped fs-extra fallback; very large trees keep the client waiting for the reply. Hard links in a copied tree become separate files (also as before). The quota counter is not charged: the instance's total stays the same once the source is removed.
+
+Alternative: refuse cross-file-system renames (the first hardened version) — a regression for workspaces that mount a data disk on a subdirectory, confirmed on the test server with a tmpfs mount on 2026-12-13.
 
 ### D10. Smaller fixes
 
@@ -83,7 +95,7 @@ The harness client calls `setNoDelay(true)` on its socket like OpenSSH (which lo
 - [ssh2 internals used for backpressure may change in a future ssh2] → ssh2 is locked; a unit test asserts the internals exist and that a stalled client is throttled.
 - [`/proc` not mounted in some containers] → Falls back to D1's realpath/inode verification and logs once that the strong check is unavailable.
 - [Fallback platforms keep a narrower race for directory-entry operations] → Documented; on Windows the instance has the daemon's own rights.
-- [Rename across mount points inside a workspace now fails instead of copying] → `rename` through verified parents returns `EXDEV`, reported as a failure; such layouts are rare and the browser file manager still moves across devices.
+- [A rename across file systems copies inside one request (D12)] → Same as the shipped fs-extra fallback; the copy rolls back on failure, so an interrupted move never loses the source.
 - [A node partitioned from the panel for 3 minutes drops SFTP sessions] → Intended (revocation guarantee); sessions resume on reconnect and sync.
 - [64 KiB read cap] → Clients split reads; throughput is unaffected for the common 32 KiB request size.
 - [Early drop can refuse a legitimate login during a flood] → Same trade-off as OpenSSH MaxStartups; normal load stays below 32 unauthenticated connections.

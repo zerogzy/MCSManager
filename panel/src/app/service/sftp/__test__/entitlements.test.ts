@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { User } from "../../../entity/user";
-import { computeSftpSync, isEntitled } from "../entitlements";
+import { computeSftpSync, isEntitled, sftpAccessKey } from "../entitlements";
 
 const NODE = "node-1";
 const OTHER = "node-2";
@@ -96,5 +96,36 @@ describe("isEntitled", () => {
     expect(isEntitled(u as User, daemonId as string, instanceUuid as string, switches as any)).toBe(
       expected
     );
+  });
+});
+
+describe("sftpAccessKey (harden-sftp-server D7)", () => {
+  const base = {
+    permission: 1,
+    instances: [
+      { daemonId: "n1", instanceUuid: "i1" },
+      { daemonId: "n2", instanceUuid: "i2" }
+    ],
+    sftpPasswordHash: "ab".repeat(32)
+  };
+
+  it("is empty for users without an SFTP password and for missing users", () => {
+    expect(sftpAccessKey({ ...base, sftpPasswordHash: "" })).toBe("");
+    expect(sftpAccessKey(undefined)).toBe("");
+    expect(sftpAccessKey(null)).toBe("");
+  });
+
+  it("changes with the permission level and the assigned instances", () => {
+    const key = sftpAccessKey(base);
+    expect(key).not.toBe("");
+    expect(sftpAccessKey({ ...base, permission: -1 })).not.toBe(key);
+    expect(sftpAccessKey({ ...base, permission: 10 })).not.toBe(key);
+    expect(sftpAccessKey({ ...base, instances: base.instances.slice(0, 1) })).not.toBe(key);
+  });
+
+  it("ignores instance order and fields that do not affect SFTP access", () => {
+    const key = sftpAccessKey(base);
+    expect(sftpAccessKey({ ...base, instances: [...base.instances].reverse() })).toBe(key);
+    expect(sftpAccessKey({ ...base, userName: "renamed", apiKey: "x" } as any)).toBe(key);
   });
 });

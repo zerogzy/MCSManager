@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from "child_process";
+import { execFileSync, spawn, spawnSync } from "child_process";
 import crypto from "crypto";
 import fs from "fs-extra";
 import os from "os";
@@ -268,4 +268,51 @@ describe("quota between measurements (D9)", () => {
     expect(fs.statSync(path.join(fx.dir(), "sparse.bin")).size).toBe(0);
     client.end();
   });
+});
+
+describe("rename across a real mount point (design D12, Linux as root)", () => {
+  const canMount =
+    process.platform === "linux" && typeof process.getuid === "function" && process.getuid() === 0;
+
+  it.skipIf(!canMount)(
+    "moves files and trees out of and into a mounted directory",
+    async () => {
+      const mnt = path.join(fx.dir(), "mnt");
+      fs.mkdirsSync(mnt);
+      execFileSync("mount", ["-t", "tmpfs", "-o", "size=16m", "tmpfs", mnt]);
+      try {
+        const data = crypto.randomBytes(2 * 1024 * 1024 + 7);
+        fs.writeFileSync(path.join(mnt, "a.bin"), data);
+        fs.chmodSync(path.join(mnt, "a.bin"), 0o640);
+        fs.chownSync(path.join(mnt, "a.bin"), 65534, 65534);
+        fs.utimesSync(path.join(mnt, "a.bin"), 1_000_000, 1_000_000);
+        fs.mkdirsSync(path.join(mnt, "tree", "sub"));
+        fs.writeFileSync(path.join(mnt, "tree", "sub", "f.txt"), "nested");
+        fs.symlinkSync("sub/f.txt", path.join(mnt, "tree", "link"));
+        const { client, sftp } = await session();
+
+        await p.rename(sftp, "/mnt/a.bin", "/a.bin");
+        const moved = fs.statSync(path.join(fx.dir(), "a.bin"));
+        expect(fs.readFileSync(path.join(fx.dir(), "a.bin")).equals(data)).toBe(true);
+        expect(moved.mode & 0o777).toBe(0o640);
+        expect([moved.uid, moved.gid]).toEqual([65534, 65534]);
+        expect(Math.floor(moved.mtimeMs / 1000)).toBe(1_000_000);
+        expect(fs.existsSync(path.join(mnt, "a.bin"))).toBe(false);
+
+        await p.rename(sftp, "/mnt/tree", "/tree");
+        expect(fs.readFileSync(path.join(fx.dir(), "tree", "sub", "f.txt"), "utf8")).toBe("nested");
+        expect(fs.readlinkSync(path.join(fx.dir(), "tree", "link"))).toBe("sub/f.txt");
+        expect(fs.existsSync(path.join(mnt, "tree"))).toBe(false);
+
+        // And back into the mount.
+        await p.rename(sftp, "/tree", "/mnt/back");
+        expect(fs.readFileSync(path.join(mnt, "back", "sub", "f.txt"), "utf8")).toBe("nested");
+        expect(fs.existsSync(path.join(fx.dir(), "tree"))).toBe(false);
+        client.end();
+      } finally {
+        execFileSync("umount", ["-l", mnt]);
+      }
+    },
+    30000
+  );
 });

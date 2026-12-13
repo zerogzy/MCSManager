@@ -37,6 +37,22 @@ export function userMayUseSftp(user: Pick<User, "permission">, switches: SftpSwi
   return user.permission >= ROLE.USER && regularUsersMayUseSftp(switches);
 }
 
+/**
+ * What an administrative edit can change about a user's SFTP access: the
+ * permission level and the assigned instances. Empty for a user without an SFTP
+ * password, who has no session that a change could close (harden-sftp-server
+ * design D7). An admin edit waits for the sync only when this value changes.
+ */
+export function sftpAccessKey(
+  user: Pick<User, "permission" | "instances" | "sftpPasswordHash"> | null | undefined
+) {
+  if (!user || !user.sftpPasswordHash) return "";
+  const instances = (user.instances ?? [])
+    .map((app) => `${app.daemonId}/${app.instanceUuid}`)
+    .sort();
+  return JSON.stringify([user.permission, instances]);
+}
+
 export function computeSftpSync(
   daemonId: string,
   sftpAddress: string | undefined,

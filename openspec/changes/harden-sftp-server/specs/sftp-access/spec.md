@@ -70,18 +70,33 @@ The daemon SHALL close a connection that has not completed the SSH handshake wit
 - **WHEN** a session sends 500 open requests without waiting for replies
 - **THEN** at most 64 of them succeed
 
-### Requirement: Entitlement Sync
-The panel SHALL push to each connected daemon the complete set of SFTP entitlements for that node, including each entitled user's SFTP password hash, after the daemon authenticates and after any change that can alter it: switches, node SFTP address, user creation, edit, ban or deletion, assignment changes, instance deletion, and SFTP password generation, reset or disable. Administrative user edits and deletions SHALL respond only after that push has completed or failed for every node.
+## ADDED Requirements
 
-#### Scenario: Daemon restart restores passwords
-- **WHEN** a daemon restarts and the panel reconnects to it
-- **THEN** SFTP passwords authenticate again for entitled users without any user action
+### Requirement: Admin Edits Wait For SFTP Revocation
+An administrative edit that changes the permission level or the assigned instances of a user who has an SFTP password, and a deletion of such a user, SHALL respond only after the entitlement push has completed or failed for every node. Other administrative edits SHALL NOT wait for the push.
 
 #### Scenario: Ban takes effect before the response
 - **WHEN** an administrator bans a user who has an SFTP session on a connected node
 - **THEN** the session has been closed by the time the ban request returns
 
-## ADDED Requirements
+#### Scenario: Unrelated edits do not wait
+- **WHEN** an administrator edits a user without changing the permission level or the assigned instances, or edits a user who has no SFTP password
+- **THEN** the response does not wait for the push to the nodes
+
+### Requirement: SFTP Rename Across File Systems
+A rename whose source and target lie on different file systems inside the workspace SHALL move the file, link or directory tree by copying it and then removing the source, keeping contents, permission bits, timestamps and ownership. If the copy fails, the partial target SHALL be removed and the source SHALL stay unchanged. A tree that contains anything other than regular files, directories and links SHALL be refused without change.
+
+#### Scenario: File moves out of a mounted directory
+- **WHEN** a session renames `/mnt/a.txt` to `/a.txt` and `/mnt` is a separate file system mounted inside the workspace
+- **THEN** `/a.txt` has the contents, mode and modification time of the old file and `/mnt/a.txt` no longer exists
+
+#### Scenario: Directory tree moves across file systems
+- **WHEN** a session renames a directory with nested files, directories and links from `/mnt` to the workspace root
+- **THEN** the whole tree exists at the target with the same contents and links, and the source tree is gone
+
+#### Scenario: Failed copy changes nothing
+- **WHEN** a tree being moved across file systems contains a named pipe
+- **THEN** the rename fails, no part of the tree exists at the target and the source tree is unchanged
 
 ### Requirement: SFTP Permission Restrictions
 The world-write permission bit SHALL never be applied by set-stat or by file creation over SFTP, and set-stat on the workspace root `/` SHALL be refused with a permission error.

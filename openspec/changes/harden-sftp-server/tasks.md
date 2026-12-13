@@ -45,6 +45,31 @@
   - OpenSSH 10.0 `sftp -b` on the server against the public address: put 3 MiB, get, `ls -l`, rm; the client exited with status 0 by itself (a hang would have ended with the 60 s timeout's 124); SHA-256 of upload and download identical. A second batch created a directory and a file: both owned by `nobody:nogroup` (modes 755 and 644).
   - Cleanup: the admin's SFTP password disabled (`unsyncedNodes: []`, the admin's user file has no hash, port 24446 closed), the test instance deleted, the local copies of the admin and SFTP passwords and the transfer files deleted; WinSCP ran with `/ini=nul`, so no site or host key was stored.
 
+## 7. Await the sync only when SFTP access changes (design D7)
+
+Decided with the user on 2026-12-13: admin user edits waited for the sync on every edit, also edits unrelated to SFTP.
+
+- [x] 7.1 Panel: `sftpAccessKey(user)` (permission level + assigned instances, empty without an SFTP password); the admin edit awaits `syncSftpNow()` only when the key changes, user deletion only when a deleted user had an SFTP password; unit tests for the key; finish with `cd panel && npm test`
+- [x] 7.2 Integration suite: the ban case still closes the session before the edit returns; rebuild panel and run the `sftp` suite on its own
+- [x] 7.3 Deploy to the remote test server and time admin edits (unrelated edit, ban / unban, delete) before and after the change on the server itself; record the numbers here and in design D7
+  - Results 2026-12-13, measured on the server itself against `127.0.0.1:23333` (panel and its only node on the same host), 20 rounds each, throwaway users created and deleted by the script:
+    - Before (every edit awaited the sync): edit without SFTP change median 3.5 ms (p90 4.4); ban / unban median 3.2 ms (p90 4.5); delete 4.9 ms.
+    - After, user without an SFTP password (nothing awaited): edit 2.5 ms (p90 3.3); ban / unban 2.5 ms (p90 3.6); delete 4.4 ms.
+    - After, administrator with an SFTP password: edit without SFTP change 2.4 ms (p90 2.8, not awaited); permission 10 <-> 1 median 3.4 ms (p90 6.3, awaited); delete 3.2 ms (awaited).
+    - The awaited push costs about 1 ms here because the node is local; with remote nodes it costs the slowest node's round trip, and up to the 6-second request timeout for a connected node that does not answer.
+  - Cleanup: no throwaway user and no SFTP password hash left on the server, port 24446 closed, the timing script removed.
+
+## 8. Rename across file systems (design D12)
+
+Decided with the user on 2026-12-13 after confirming on the test server (tmpfs mounted in a workspace) that the hardened rename failed with "Cannot rename across file systems" where the shipped `FileManager.move` succeeded.
+
+- [x] 8.1 `WorkspaceFs.rename` falls back to a verified copy + delete on `EXDEV` (files, links, directory trees; special files abort; rollback on failure); unit tests that force `EXDEV` (runs on every platform) for a file, a tree with nested directories and links, the FIFO rollback case and a target link leading outside; finish with `cd daemon && npm test`
+- [x] 8.2 On Linux as root, tests with a real tmpfs mounted in the workspace: SFTP rename of a file and of a tree out of the mount and into it keeps contents, mode, mtime and owner; run them on the Linux test server
+- [x] 8.3 Deploy to the remote test server, mount a tmpfs in a test instance's workspace and move a file and a directory out of it with WinSCP; clean up and record the results here
+  - Results 2026-12-13: tests of 8.1/8.2 on the Linux test server: 35 passed (forced EXDEV in both verification modes, real tmpfs mount as root); with the EXDEV fallback removed 7 of them fail, with the rollback removed 2 fail. Local Windows: daemon 402 passed + 11 skipped; root `knip` shows only the pre-existing operation-log types (`mount` / `umount` added to the daemon's `ignoreBinaries` for the mount test).
+  - Deployed with `build.bat` (Linux `daemon/lib` untouched; services active, web 200). In a temporary instance (run-as `nobody`, workspace on ext4) a tmpfs was mounted on `mnt/` holding a 3 MiB `a.bin` (mode 640, owner `nobody:nogroup`, mtime 2020-01-02 03:04:05) and a tree `tree/sub/f.txt` + link `tree/link -> sub/f.txt`. WinSCP 6.7.2 (`WinSCP.com`, public network): `mv /mnt/a.bin /a.bin` and `mv /mnt/tree /tree`, exit 0. Afterwards `a.bin` is on ext4 with the same SHA-256, mode 640, owner `nobody:nogroup` and mtime; the tree and the link (still `sub/f.txt`) are there; `mnt/` is empty.
+  - Cleanup: tmpfs unmounted, instance deleted, the admin's SFTP password disabled (no user has a hash, port 24446 closed), local password copies deleted, no WinSCP site stored.
+
 ## Workflow follow-up
 
 - Archive with `/openspec-archive-change` after review; merging `feat/sftp-support` into `master` only on the user's instruction.
