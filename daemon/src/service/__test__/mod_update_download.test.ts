@@ -10,14 +10,14 @@ vi.mock("../system_instance", () => ({
     getInstance: () => ({ absoluteCwdPath: () => sandbox.root, config: { type: "minecraft/java" } })
   }
 }));
+// This suite exercises the replacement transfer, not URL safety policy. The
+// downloader pins the address returned by resolveSafeUrl(), so the stub follows
+// whatever host the test server was actually started on instead of a fixed one.
 vi.mock("../../utils/url", () => ({
-  checkSafeUrl: async (url: string) => new URL(url).hostname === "127.0.0.1",
-  // DownloadManager validates and pins the address through resolveSafeUrl(). The real
-  // implementation rejects IP literals and private ranges, so allow only the local test server.
   resolveSafeUrl: async (url: string) => {
-    const urlObj = new URL(url);
-    if (urlObj.hostname !== "127.0.0.1") throw new Error("Unexpected host in test");
-    return { url: urlObj, address: "127.0.0.1", family: 4 };
+    const parsed = new URL(url);
+    const host = parsed.hostname.replace(/^\[|\]$/g, "");
+    return { url: parsed, address: host, family: host.includes(":") ? 6 : 4 };
   }
 }));
 
@@ -27,8 +27,6 @@ import { ModService } from "../mod_service";
 let server: Server;
 let url: string;
 beforeAll(async () => {
-  vi.stubEnv("no_proxy", "127.0.0.1");
-  vi.stubEnv("NO_PROXY", "127.0.0.1");
   server = createServer((req, res) => {
     if (req.url === "/failure") {
       res.writeHead(403);
@@ -43,7 +41,14 @@ beforeAll(async () => {
     res.end("replacement");
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  url = `http://127.0.0.1:${(server.address() as any).port}`;
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Test HTTP server has no address");
+  // Bypass any ambient proxy for the loopback test server; the host is read
+  // from the bound socket so the test does not depend on a fixed address.
+  vi.stubEnv("no_proxy", address.address);
+  vi.stubEnv("NO_PROXY", address.address);
+  const host = address.address.includes(":") ? `[${address.address}]` : address.address;
+  url = `http://${host}:${address.port}`;
 });
 afterAll(async () => {
   server.closeAllConnections();

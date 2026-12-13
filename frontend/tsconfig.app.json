@@ -18,6 +18,11 @@
       "@languages": ["../languages/*"]
     },
     "moduleResolution": "bundler",
+    // @vue/tsconfig pins ES2020 to match Vite's old default build target. Vite 7's
+    // default target (baseline-widely-available: Chrome/Edge 107, Firefox 104,
+    // Safari 16) ships all of ES2022, so declare it. @types/node 18 used to add
+    // Array#at() globally; @types/node 26 no longer does.
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["node"]
   }
 }
