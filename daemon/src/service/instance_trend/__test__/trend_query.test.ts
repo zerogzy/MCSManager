@@ -303,6 +303,19 @@ describe("queryTrend", () => {
       expect(bucketAt(RESUME)).toMatchObject({ rx: null, tx: null, seconds: 0 });
     });
 
+    it("asks the row before the range, not the first row's length", () => {
+      // Running without a stop, but without network statistics for five minutes.
+      store.upsertRows([
+        ...minutes(RESUME - 10 * MINUTE_MS, RESUME).map((r, i) =>
+          i < 5 ? r : { ...r, rx: null, tx: null }
+        ),
+        row(RESUME, { rx: 300 * MB, seconds: 360 })
+      ]);
+      const r = query(RESUME, RESUME + MINUTE_MS, 1);
+      expect(r.stoppedPeriods).toEqual([]);
+      expect(r.buckets[0]).toMatchObject({ rx: 300 * MB, seconds: 360 });
+    });
+
     it("counts the oldest row's traffic when its own length shows no stopped period", () => {
       for (const partial of [
         { seconds: 60 },
