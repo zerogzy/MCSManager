@@ -7,6 +7,8 @@ import validator from "../middleware/validator";
 import { getOperationLoggerOperator, operationLogger } from "../service/operation_logger";
 import { register } from "../service/passport_service";
 import userSystem from "../service/user_service";
+import { sftpAccessKey } from "../service/sftp/entitlements";
+import { syncSftpNow } from "../service/sftp/sync";
 
 const router = new Router({ prefix: "/auth" });
 
@@ -35,6 +37,10 @@ router.post(
 router.del("/", permission({ level: ROLE.ADMIN }), async (ctx: Koa.ParameterizedContext) => {
   const uuids = ctx.request.body;
   try {
+    // Only users with an SFTP password can have sessions to close.
+    const hadSftpAccess = (Array.isArray(uuids) ? uuids : []).some(
+      (uuid: string) => !!sftpAccessKey(userSystem.getUserByUuid(uuid))
+    );
     for (const iterator of uuids) {
       const user = userSystem.getUserByUuid(iterator);
       operationLogger.log(
@@ -47,6 +53,9 @@ router.del("/", permission({ level: ROLE.ADMIN }), async (ctx: Koa.Parameterized
       );
       await userSystem.deleteInstance(iterator);
     }
+    // Deleted users' SFTP access must be gone before the admin sees success
+    // (harden-sftp-server design D7).
+    if (hadSftpAccess) await syncSftpNow();
     ctx.body = true;
   } catch (error: any) {
     ctx.throw(500, $t("TXT_CODE_router.user.deleteFailure") as string);
@@ -82,6 +91,9 @@ router.get(
       v.secret = v.secret ? "__MCSM_SECRET_DATA__" : "";
       v.ssoSub = v.ssoSub ? "__MCSM_SECRET_DATA__" : "";
       v.apiKey = v.apiKey ? "__MCSM_SECRET_DATA__" : "";
+      // SFTP password hash never leaves the panel (spec: SFTP Password Exposure).
+      delete (v as Partial<typeof v>).sftpPasswordHash;
+      delete (v as Partial<typeof v>).sftpPasswordCreatedAt;
     });
     ctx.body = resultPage;
   }

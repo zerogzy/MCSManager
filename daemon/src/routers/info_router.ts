@@ -11,9 +11,14 @@ import { globalConfiguration } from "../entity/config";
 import { $t } from "../i18n";
 import { DockerManager } from "../service/docker_service";
 import { daemonFeatures } from "../service/instance_trend";
+import { sftpService } from "../service/sftp";
 import logger from "../service/log";
 import VisualDataSubsystem from "../service/system_visual_data";
 import { getVersion } from "../service/version";
+
+function isValidPort(port: number) {
+  return Number.isInteger(port) && port >= 1 && port <= 65535;
+}
 
 // Get the basic information of the daemon system
 routerApp.on("info/overview", async (ctx) => {
@@ -55,6 +60,7 @@ routerApp.on("info/overview", async (ctx) => {
       portRangeEnd: globalConfiguration.config.allocatablePortRange[1],
       portAssignInterval: globalConfiguration.config.portAssignInterval,
       port: globalConfiguration.config.port,
+      sftpPort: globalConfiguration.config.sftpPort,
       outputBufferSize: globalConfiguration.config.outputBufferSize,
       enableSoftShutdown: globalConfiguration.config.enableSoftShutdown,
       softShutdownSkipDocker: globalConfiguration.config.softShutdownSkipDocker,
@@ -79,6 +85,11 @@ routerApp.on("info/setting", async (ctx, data) => {
   const enableSoftShutdown = toBoolean(data.enableSoftShutdown);
   const softShutdownSkipDocker = toBoolean(data.softShutdownSkipDocker);
   const softShutdownWaitSeconds = toNumber(data.softShutdownWaitSeconds);
+  const sftpPort = data.sftpPort == null || data.sftpPort === "" ? null : Number(data.sftpPort);
+  // Reject before touching anything so an invalid SFTP port leaves the stored config unchanged.
+  if (sftpPort != null && !isValidPort(sftpPort)) {
+    return protocol.responseError(ctx, new Error($t("TXT_CODE_sftp.invalidPort")));
+  }
   if (language) {
     logger.warn($t("TXT_CODE_66e32091"), language);
     i18next.changeLanguage(language);
@@ -116,6 +127,14 @@ routerApp.on("info/setting", async (ctx, data) => {
   if (softShutdownWaitSeconds != null && softShutdownWaitSeconds >= 1 && softShutdownWaitSeconds <= 600) {
     globalConfiguration.config.softShutdownWaitSeconds = softShutdownWaitSeconds;
   }
+  const sftpPortChanged = sftpPort != null && sftpPort !== globalConfiguration.config.sftpPort;
+  if (sftpPort != null) {
+    globalConfiguration.config.sftpPort = sftpPort;
+  }
   globalConfiguration.store();
+  if (sftpPortChanged) {
+    // Rebind a running SFTP listener; a bind failure is logged and shown by sftp/info.
+    sftpService.reconcile().catch(() => {});
+  }
   protocol.response(ctx, true);
 });

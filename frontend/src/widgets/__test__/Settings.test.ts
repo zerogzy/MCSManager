@@ -393,3 +393,36 @@ describe("Settings.vue auto update tab", () => {
     expect(successSpy).not.toHaveBeenCalled();
   });
 });
+
+describe("Settings.vue security tab: SFTP switch", () => {
+  const openSecurityTab = async () => {
+    const menuItems = wrapper.findAll(".left-menu > div");
+    const target = menuItems.find((item) => item.text().includes("TXT_CODE_9c3ca8f"));
+    expect(target, "security menu entry exists").toBeTruthy();
+    await target!.trigger("click");
+    await flushPromises();
+  };
+
+  it("shows the SFTP switch right after the file manager switch", async () => {
+    await mountSettings();
+    await openSecurityTab();
+    const html = wrapper.html();
+    expect(html).toContain("TXT_CODE_sftp.switchTitle");
+    expect(html).toContain("TXT_CODE_sftp.switchHint");
+    expect(wrapper.find('[data-testid="setting-can-sftp"]').exists()).toBe(true);
+    expect(html.indexOf("TXT_CODE_adab942e")).toBeLessThan(html.indexOf("TXT_CODE_sftp.switchTitle"));
+  });
+
+  it("saves canSftp with the other security settings", async () => {
+    mocks.settingExecute.mockResolvedValue({ value: { ...settingsData(), canSftp: true } });
+    await mountSettings();
+    await openSecurityTab();
+    vi.spyOn(message, "success").mockImplementation((() => ({})) as any);
+    const saveButtons = wrapper.findAll("button").filter((b) => b.text().includes("TXT_CODE_abfe9512"));
+    expect(saveButtons.length).toBeGreaterThan(0);
+    await saveButtons[saveButtons.length - 1].trigger("click");
+    await flushPromises();
+    expect(mocks.submitExecute).toHaveBeenCalled();
+    expect(mocks.submitExecute.mock.calls[0][0].data.canSftp).toBe(true);
+  });
+});

@@ -1,7 +1,8 @@
+import { execFileSync } from "child_process";
 import fs from "fs-extra";
 import os from "os";
 import path from "path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { resolvePhysicalPath } from "../path_link_check";
 
@@ -120,5 +121,74 @@ describe("resolvePhysicalPath: kernel-style physical resolution", () => {
     const root = path.parse(sandbox.root).root;
     const rawBeyondRoot = root + ".." + path.sep + "marker.txt";
     expect(resolvePhysicalPath(rawBeyondRoot)).toBe(path.join(root, "marker.txt"));
+  });
+
+  it("still sees a link after leaving a missing directory with '..'", () => {
+    if (!linkOk) return;
+    expect(resolvePhysicalPath(raw("nope", "deep", "..", "..", "link", "secret.txt"))).toBe(
+      path.join(sandbox.outside, "secret.txt")
+    );
+    // Deeper than the missing directory was.
+    const type = process.platform === "win32" ? "junction" : "dir";
+    fs.symlinkSync(sandbox.outside, path.join(sandbox.ws, "sub", "inner"), type);
+    expect(resolvePhysicalPath(raw("nope", "..", "sub", "inner", "secret.txt"))).toBe(
+      path.join(sandbox.outside, "secret.txt")
+    );
+  });
+
+  it.skipIf(process.platform !== "linux")(
+    "refuses a link that lies beyond the longest path the system can look up",
+    () => {
+      // <ws>/deep/<200 bytes>/... 25 times, built step by step: 5,000 bytes.
+      const cwd = process.cwd();
+      const name = "d".repeat(200);
+      try {
+        fs.mkdirSync(path.join(sandbox.ws, "deep"));
+        process.chdir(path.join(sandbox.ws, "deep"));
+        for (let i = 0; i < 25; i++) {
+          fs.mkdirSync(name);
+          process.chdir(name);
+        }
+        fs.symlinkSync(sandbox.outside, "out");
+      } finally {
+        process.chdir(cwd);
+      }
+      const half = (n: number) => new Array(n).fill(name).join(path.sep);
+      // deep/…(12)/mid leads to the first half, mid/…(13)/out to the link.
+      fs.symlinkSync(path.join(sandbox.ws, "deep", half(12)), path.join(sandbox.ws, "mid"), "dir");
+      const short = raw("mid", half(13), "out");
+      expect(fs.readFileSync(path.join(short, "secret.txt"), "utf8")).toBe("OUTSIDE");
+      expect(resolvePhysicalPath(path.join(short, "secret.txt"))).toBeNull();
+      // Node cannot remove paths this long.
+      execFileSync("rm", ["-rf", path.join(sandbox.ws, "deep")]);
+    }
+  );
+
+  it("walks a chain of absolute links without rebuilding the path each time", () => {
+    if (!relLinkOk) return;
+    for (let i = 0; i < 38; i++) {
+      fs.symlinkSync(raw(i === 37 ? "gone" : `k${i + 1}`), path.join(sandbox.ws, `k${i}`), "dir");
+    }
+    const join = vi.spyOn(path, "join");
+    expect(resolvePhysicalPath(raw("k0", "x"))).toBe([sandbox.ws, "gone", "x"].join(path.sep));
+    expect(join).toHaveBeenCalledTimes(1);
+    join.mockRestore();
+  });
+
+  it("looks nothing up below a missing directory", () => {
+    const lstat = vi.spyOn(fs, "lstatSync");
+    const missing = raw("nope", ...new Array(500).fill("a"));
+    expect(resolvePhysicalPath(missing)).toBe(missing);
+    expect(lstat.mock.calls.length).toBeLessThan(30);
+    lstat.mockRestore();
+  });
+
+  it("returns null beyond 1,000 components, expanded links included (fail closed)", () => {
+    expect(resolvePhysicalPath(raw(...new Array(1001).fill("a")))).toBeNull();
+    if (!relLinkOk) return;
+    const target = new Array(150).fill("sub" + path.sep + "..").join(path.sep);
+    fs.symlinkSync(target, path.join(sandbox.ws, "wider"), "dir");
+    expect(resolvePhysicalPath(raw("wider", "plain.txt"))).toBe(raw("plain.txt"));
+    expect(resolvePhysicalPath(raw("wider", "wider", "wider", "wider", "plain.txt"))).toBeNull();
   });
 });

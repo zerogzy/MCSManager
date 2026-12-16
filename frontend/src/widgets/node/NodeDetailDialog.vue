@@ -3,8 +3,10 @@ import NodeRemoteMappingEdit from "@/components/NodeRemoteMappingEdit.vue";
 import type { ComputedNodeInfo } from "@/hooks/useOverviewInfo";
 import { useRemoteNode } from "@/hooks/useRemoteNode";
 import { t } from "@/lang/i18n";
+import { SFTP_DEFAULT_PORT, sftpAddressError, sftpPortError } from "@/tools/sftp";
 import { getValidatorErrorMsg, isLocalNetworkIP, reportErrorMsg } from "@/tools/validator";
 import { message, type FormInstance } from "ant-design-vue";
+import type { Rule } from "ant-design-vue/es/form";
 import _ from "lodash";
 import { computed, reactive, ref } from "vue";
 
@@ -12,6 +14,7 @@ const { addNode, deleteNode, updateNode } = useRemoteNode();
 
 const editMode = ref(false);
 const formRef = ref<FormInstance>();
+const advancedFormRef = ref<FormInstance>();
 const activeTabKey = ref("basic");
 const daemonInfo = ref<ComputedNodeInfo | null>(null);
 
@@ -33,7 +36,22 @@ const DEFAULT_CONFIG = {
   outputBufferSize: 256,
   enableSoftShutdown: true,
   softShutdownSkipDocker: true,
-  softShutdownWaitSeconds: 10
+  softShutdownWaitSeconds: 10,
+  sftpAddress: "",
+  sftpPort: SFTP_DEFAULT_PORT
+};
+
+const toRule = (check: (value: unknown) => string | undefined): Rule => ({
+  validator: async (_rule: Rule, value: unknown) => {
+    const error = check(value);
+    if (error) throw new Error(t(error));
+  },
+  trigger: "change"
+});
+
+const SFTP_RULES: Record<string, Rule[]> = {
+  sftpAddress: [toRule(sftpAddressError)],
+  sftpPort: [toRule(sftpPortError)]
 };
 
 const SPEED_RATE_OPTIONS = [
@@ -102,7 +120,9 @@ const openDialog = (data?: ComputedNodeInfo, uuid?: string) => {
       port: data.port, // connection port
       daemonPort: data.config?.port ?? 24444, // listen port
       apiKey: "",
-      remoteMappings: data.remoteMappings ?? []
+      remoteMappings: data.remoteMappings ?? [],
+      sftpAddress: data.sftpAddress ?? "",
+      sftpPort: data.config?.sftpPort ?? SFTP_DEFAULT_PORT
     };
   } else {
     editMode.value = false;
@@ -120,6 +140,7 @@ const dialog = reactive({
 
   check: async () => {
     await formRef.value?.validate();
+    await advancedFormRef.value?.validate();
   },
   close: () => {
     dialog.clear();
@@ -239,7 +260,7 @@ defineExpose({ openDialog });
 
       <!-- 高级配置标签页 -->
       <a-tab-pane v-if="daemonInfo?.available" key="advanced" :tab="t('TXT_CODE_31a1d824')">
-        <a-form :model="dialog.data" layout="vertical">
+        <a-form ref="advancedFormRef" :model="dialog.data" :rules="SFTP_RULES" layout="vertical">
           <a-row :gutter="16">
             <a-col :span="12">
               <a-form-item :label="t('TXT_CODE_fde31068')" name="uploadSpeedRate">
@@ -275,6 +296,30 @@ defineExpose({ openDialog });
                     {{ item.label }}
                   </a-select-option>
                 </a-select>
+              </a-form-item>
+            </a-col>
+            <a-col :span="12">
+              <a-form-item :label="t('TXT_CODE_sftp.address')" name="sftpAddress">
+                <a-typography-paragraph>
+                  <a-typography-text type="secondary">
+                    {{ t("TXT_CODE_sftp.addressHint") }}
+                  </a-typography-text>
+                </a-typography-paragraph>
+                <a-input
+                  v-model:value="dialog.data.sftpAddress"
+                  :placeholder="t('TXT_CODE_sftp.addressPlaceholder')"
+                  data-testid="node-sftp-address"
+                />
+              </a-form-item>
+            </a-col>
+            <a-col :span="12">
+              <a-form-item :label="t('TXT_CODE_sftp.port')" name="sftpPort">
+                <a-typography-paragraph>
+                  <a-typography-text type="secondary">
+                    {{ t("TXT_CODE_sftp.portHint") }}
+                  </a-typography-text>
+                </a-typography-paragraph>
+                <a-input v-model:value="dialog.data.sftpPort" data-testid="node-sftp-port" />
               </a-form-item>
             </a-col>
             <a-col :span="12">

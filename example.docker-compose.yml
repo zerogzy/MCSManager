@@ -17,6 +17,7 @@ services:
     network_mode: host # if you want run instance in daemon container
     # ports:
     #   - "24444:24444"
+    #   - "24446:24446" # SFTP
     environment:
       - MCSM_DOCKER_WORKSPACE_PATH=<CHANGE_ME_TO_INSTALL_PATH>/daemon/data/InstanceData
       # Rootless Docker (Linux): set DOCKER_HOST to your user socket path

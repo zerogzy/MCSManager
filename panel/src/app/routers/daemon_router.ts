@@ -11,6 +11,8 @@ import {
   normalizeTrendListPage,
   TrendListNode
 } from "../service/instance_trend_service";
+import { normalizeSftpAddress } from "../service/sftp/address";
+import { syncSftpNow } from "../service/sftp/sync";
 
 const router = new Router({ prefix: "/service" });
 
@@ -30,7 +32,8 @@ router.get("/remote_services_list", permission({ level: ROLE.ADMIN }), async (ct
       port: remoteService.config.port,
       prefix: remoteService.config.prefix,
       available: remoteService.available,
-      remarks: remoteService.config.remarks
+      remarks: remoteService.config.remarks,
+      sftpAddress: remoteService.config.sftpAddress
     });
   }
   ctx.body = result;
@@ -184,6 +187,7 @@ router.get("/remote_services", permission({ level: ROLE.ADMIN }), async (ctx) =>
       prefix: remoteService.config.prefix,
       available: remoteService.available,
       remarks: remoteService.config.remarks,
+      sftpAddress: remoteService.config.sftpAddress,
       instances: instancesInfo
     });
   }
@@ -227,6 +231,9 @@ router.put(
     const parameter = ctx.request.body || {};
     const daemonSetting = parameter?.setting || {};
     const daemon = RemoteServiceSubsystem.getInstance(uuid);
+    // Validate before anything is changed on the daemon or the panel.
+    const sftpAddress =
+      parameter.sftpAddress === undefined ? undefined : normalizeSftpAddress(parameter.sftpAddress);
 
     if (daemonSetting && daemon?.available) {
       await new RemoteRequest(daemon).request("info/setting", {
@@ -245,6 +252,7 @@ router.put(
         ip: config.ip,
         prefix: config.prefix,
         remarks: config.remarks,
+        sftpAddress: config.sftpAddress,
         remoteMappings: JSON.parse(JSON.stringify(config.remoteMappings ?? []))
       };
     };
@@ -256,9 +264,12 @@ router.put(
       prefix: parameter.prefix ?? "",
       apiKey: parameter.apiKey,
       remarks: parameter.remarks,
-      remoteMappings: parameter.remoteMappings ?? []
+      remoteMappings: parameter.remoteMappings ?? [],
+      sftpAddress
     });
     const configAfter = snapshotDaemonConfig(uuid);
+    // The SFTP address decides whether this node offers SFTP at all.
+    if (configBefore?.sftpAddress !== configAfter?.sftpAddress) await syncSftpNow(uuid);
 
     const diff = diffConfig(configBefore, configAfter);
     if (diff) {

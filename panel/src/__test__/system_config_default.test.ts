@@ -137,3 +137,22 @@ describe("SystemConfig.updateSourceUrlFallback �?legacy backup default", () =>
     expect(loaded.updateSourceUrlFallback).toBe("");
   });
 });
+
+describe("SystemConfig.canSftp - SFTP access switch for regular users", () => {
+  it("class-level default is disabled", () => {
+    expect(new SystemConfig().canSftp).toBe(false);
+  });
+
+  it("upgrade: a persisted config with no canSftp key loads as disabled", () => {
+    writeConfig({ httpPort: 23333, canFileManager: true });
+    const loaded = StorageSystem.load(CATEGORY, SystemConfig, "config");
+    expect(loaded.canSftp).toBe(false);
+    expect(loaded.canFileManager).toBe(true);
+  });
+
+  it("upgrade: an explicit enabled value is preserved", () => {
+    writeConfig({ canSftp: true });
+    const loaded = StorageSystem.load(CATEGORY, SystemConfig, "config");
+    expect(loaded.canSftp).toBe(true);
+  });
+});

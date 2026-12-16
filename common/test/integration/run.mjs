@@ -17,6 +17,7 @@ const SUITES = [
   "instance",
   "instance_trend",
   "files",
+  "sftp",
   "streams",
   "dataplane",
   "proxy_advanced",

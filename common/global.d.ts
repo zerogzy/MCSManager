@@ -172,6 +172,8 @@ declare global {
     remoteMappings: IPanelOverviewRemoteMappingResponse[];
     available: boolean;
     remarks: string;
+    // Host name or IP users connect to for SFTP; empty = the node offers no SFTP.
+    sftpAddress?: string;
     config: {
       language: string;
       uploadSpeedRate: number;
@@ -185,6 +187,8 @@ declare global {
       enableSoftShutdown: boolean;
       softShutdownSkipDocker: boolean;
       softShutdownWaitSeconds: number;
+      // Absent on daemons that predate SFTP support.
+      sftpPort?: number;
     };
     dockerPlatforms?: string[];
   }

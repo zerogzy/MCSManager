@@ -27,6 +27,11 @@ export class User implements IUser {
   open2FA = false;
   ssoSub = "";
   ssoBound = false;
+  // SFTP password: sha256 hex of the panel-generated password and when it was
+  // generated (the password itself is returned once, never stored). Written only
+  // by UserSubsystem.setSftpPassword(); edit() and self-service updates ignore them.
+  sftpPasswordHash = "";
+  sftpPasswordCreatedAt = 0;
 }
 
 export enum ROLE {

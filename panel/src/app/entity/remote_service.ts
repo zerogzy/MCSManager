@@ -1,3 +1,4 @@
+import { EventEmitter } from "events";
 import { io, Socket, SocketOptions, ManagerOptions } from "socket.io-client";
 import { RemoteServiceConfig } from "./entity_interface";
 import { logger } from "../service/log";
@@ -12,6 +13,9 @@ export const INSTANCE_TREND_FEATURE = "instance-trend";
 export default class RemoteService {
   public static readonly STATUS_OK = 200;
   public static readonly STATUS_ERR = 500;
+  // "socket" (service, socket): a new daemon socket was created (register daemon -> panel events).
+  // "authenticated" (service): the daemon accepted the panel key.
+  public static readonly events = new EventEmitter();
 
   public uuid: string = "";
   public available: boolean = false;
@@ -61,6 +65,7 @@ export default class RemoteService {
       ...this.config.connectOpts,
       path: removeTrail(this.config.prefix, "/") + "/socket.io"
     });
+    RemoteService.events.emit("socket", this, this.socket);
 
     // register built-in events
     this.socket.on("connect", async () => {
@@ -99,8 +104,10 @@ export default class RemoteService {
       if (res === true) {
         this.available = true;
         await this.setLanguage();
-        await this.refreshFeatures();
         logger.info($t("TXT_CODE_daemonInfo.authSuccess", { v: daemonInfo }));
+        RemoteService.events.emit("authenticated", this);
+        // After the event: this request can take seconds and must not delay the SFTP sync.
+        await this.refreshFeatures();
         return true;
       }
       this.available = false;

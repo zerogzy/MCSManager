@@ -6,8 +6,10 @@ import { useLayoutCardTools } from "@/hooks/useCardTools";
 import { useFileManager } from "@/hooks/useFileManager";
 import { useRightClickMenu } from "@/hooks/useRightClickMenu";
 import { useScreen } from "@/hooks/useScreen";
+import { canShowSftpButton } from "@/hooks/useSftp";
 import { getCurrentLang, t } from "@/lang/i18n";
 import uploadService from "@/services/uploadService";
+import { useAppStateStore } from "@/stores/useAppStateStore";
 import { arrayFilter } from "@/tools/array";
 import { filterFileName, getFileExtName, getFileIcon, isCompressFile } from "@/tools/fileManager";
 import { convertFileSize } from "@/tools/fileSize";
@@ -15,6 +17,7 @@ import type { LayoutCard } from "@/types";
 import type { AntColumnsType } from "@/types/ant";
 import type { DataType } from "@/types/fileManager";
 import {
+  ApiOutlined,
   CaretRightOutlined,
   CloseOutlined,
   CopyOutlined,
@@ -38,6 +41,7 @@ import { Modal, type ItemType, type UploadChangeParam, type UploadProps } from "
 import dayjs from "dayjs";
 import { computed, h, nextTick, onMounted, onUnmounted, ref, type CSSProperties } from "vue";
 import FileEditor from "./dialogs/FileEditor.vue";
+import SftpDialog from "./dialogs/SftpDialog.vue";
 
 const props = defineProps<{
   card: LayoutCard;
@@ -48,6 +52,13 @@ const instanceId = getMetaOrRouteValue("instanceId");
 const daemonId = getMetaOrRouteValue("daemonId");
 
 const { isPhone } = useScreen();
+const { state: appState, isAdmin } = useAppStateStore();
+const sftpDialog = ref<InstanceType<typeof SftpDialog>>();
+const showSftpButton = computed(
+  () =>
+    canShowSftpButton(isAdmin.value, appState.settings, instanceId) &&
+    !fileStatus.value?.isGlobalInstance
+);
 
 const {
   dialog,
@@ -458,7 +469,7 @@ onUnmounted(() => {
   <div style="height: 100%" class="container">
     <a-row :gutter="[24, 24]" style="height: 100%">
       <a-col :span="24">
-        <BetweenMenus>
+        <BetweenMenus class="file-manager-toolbar">
           <template v-if="!isPhone" #left>
             <a-typography-title class="mb-0" :level="4">
               {{ card.title }}
@@ -508,6 +519,17 @@ onUnmounted(() => {
                 {{ t("TXT_CODE_e00c858c") }}
               </a-button>
             </a-dropdown>
+
+            <a-button
+              v-if="showSftpButton"
+              type="dashed"
+              :loading="sftpDialog?.loading"
+              data-testid="file-manager-sftp"
+              @click="sftpDialog?.open()"
+            >
+              <api-outlined />
+              {{ t("TXT_CODE_sftp.button") }}
+            </a-button>
 
             <input
               ref="folderInputRef"
@@ -911,9 +933,26 @@ onUnmounted(() => {
     :instance-id="instanceId"
     @save="getFileList"
   />
+
+  <SftpDialog
+    v-if="daemonId && instanceId && showSftpButton"
+    ref="sftpDialog"
+    :daemon-id="daemonId"
+    :instance-id="instanceId"
+  />
 </template>
 
 <style lang="scss" scoped>
+// The right-hand action group sizes to its buttons so they stay on one line;
+// the search area in the middle takes whatever width is left.
+.file-manager-toolbar :deep(.menus-item-right) {
+  flex: 0 1 auto;
+}
+.file-manager-toolbar .search-input {
+  width: 100%;
+  max-width: 360px;
+}
+
 .search-input {
   transition: all 0.4s;
   text-align: center;
