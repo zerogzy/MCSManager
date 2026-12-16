@@ -5,7 +5,7 @@ export interface TrendBucket {
   t: number;
   /** Minutes with data in the bucket. */
   minutes: number;
-  /** Bytes received / sent; null when the bucket has no network statistics. */
+  /** Bytes received / sent; null when the bucket has no countable network statistics. */
   rx: number | null;
   tx: number | null;
   /** Seconds covered by the minutes with traffic, for the average speed. */
@@ -14,6 +14,9 @@ export interface TrendBucket {
   cpu: number;
   /** Average memory usage in percent. */
   mem: number;
+  /** Average memory amount and the memory limit, in bytes. */
+  memBytes: number;
+  memLimit: number;
 }
 
 export interface TrendPeriod {

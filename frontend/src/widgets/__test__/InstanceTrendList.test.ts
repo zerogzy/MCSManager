@@ -46,8 +46,8 @@ const entry = (partial: object) => ({
   processType: "docker",
   networkMode: "bridge",
   cpuUsage: 123,
-  memoryUsage: 1e9,
-  memoryLimit: 4e9,
+  memoryUsage: 1024 ** 3,
+  memoryLimit: 4 * 1024 ** 3,
   memoryUsagePercent: 25,
   rxRate: 2_500_000,
   txRate: 500,
@@ -119,7 +119,7 @@ describe("InstanceTrendList.vue", () => {
       .map((td) => td.text());
     expect(cells[1]).toContain("running");
     expect(cells[3]).toBe("123%");
-    expect(cells[4]).toBe("25% / 4.00 GB");
+    expect(cells[4]).toBe("25% / 4 GB");
     expect(cells[5]).toBe("↓ 2.50 MB/s  ↑ 500 B/s");
     expect(cells[6]).toBe("Node One");
   });

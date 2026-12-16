@@ -1,134 +1,106 @@
 import { t } from "@/lang/i18n";
-import type { InstanceTrendResponse, TrendPeriod } from "@/services/apis/instanceTrend";
+import type { InstanceTrendResponse, TrendBucket } from "@/services/apis/instanceTrend";
 import {
   cpuAxisMax,
   formatBytes,
   formatBytesTick,
+  formatMemory,
   formatPercent,
   formatRate,
   formatRateTick
 } from "@/tools/trendFormat";
 import dayjs from "dayjs";
+import {
+  helperTimes,
+  hoverBands,
+  runningSpans,
+  totalLine,
+  valueLine,
+  type HoverBand,
+  type LineGeometry
+} from "./trendGeometry";
 
 export type TrendChartKind = "traffic" | "speed" | "cpu" | "mem";
 export const TREND_CHART_KINDS: TrendChartKind[] = ["traffic", "speed", "cpu", "mem"];
 
-export const TREND_COLORS = ["#257de0", "#f47230"];
-const MINUTE_MS = 60_000;
+export const TREND_COLORS = {
+  download: "#257de0",
+  upload: "#f47230",
+  cpu: "#13a8a8",
+  mem: "#8b5cf6"
+};
 
-type Point = [number, number | null];
+/** Series id of the invisible points inside stopped periods (design D4). */
+const HELPER_ID = "stopped";
+/** A narrower stopped period is drawn without its label. */
+const MIN_LABEL_PX = 48;
+/** About what the axis labels and the grid's margins take from the chart's width. */
+const PLOT_MARGIN_PX = 80;
+/** Traffic and speed axes reach at least 1 KB, so a nearly idle one has distinct ticks. */
+const MIN_BYTES_AXIS = 1000;
+const TOOLTIP_GAP_PX = 16;
 
-interface LineSpec {
+const LIGHT_THEME = {
+  text: "#595959",
+  axisLine: "#bfbfbf",
+  tooltipBackground: "#ffffff",
+  tooltipBorder: "#d9d9d9",
+  tooltipText: "#262626"
+};
+const DARK_THEME: typeof LIGHT_THEME = {
+  text: "#bfbfbf",
+  axisLine: "#595959",
+  tooltipBackground: "#262626",
+  tooltipBorder: "#434343",
+  tooltipText: "#d9d9d9"
+};
+
+interface ChartLine extends LineGeometry {
   name: string;
-  /** Main line; `null` values break it at stopped periods. */
-  data: Point[];
-  /** Dotted lines across stopped periods, from the last point before to the first after. */
-  bridges: Point[][];
+  color: string;
 }
 
-export interface TrendChartData {
-  lines: LineSpec[];
-  stopped: TrendPeriod[];
-  /** Start of recorded history inside the window, when the window starts earlier. */
-  unrecordedUntil: number | null;
-  yMax?: number;
+/** What the chart needs to know about its surroundings. */
+export interface TrendChartView {
+  dark: boolean;
+  /** Width of the chart element in pixels. */
+  width: number;
+  /** Last pointer position inside the chart; the tooltip is placed next to it. */
+  pointer?: () => [number, number] | undefined;
 }
 
-const inPeriod = (time: number, periods: TrendPeriod[]) =>
-  periods.some((p) => time >= p.from && time < p.to);
-
-/**
- * Puts per-bucket values on the time axis: one point per bucket at its
- * middle, the line broken at stopped periods and bridged with a dotted line.
- */
-function plotted(
-  res: InstanceTrendResponse,
-  value: (b: InstanceTrendResponse["buckets"][number]) => number | null
-): { data: Point[]; bridges: Point[][] } {
-  const half = (res.bucketMinutes * MINUTE_MS) / 2;
-  const data: Point[] = [];
-  const bridges: Point[][] = [];
-  let last: Point | null = null;
-  for (const b of res.buckets) {
-    const point: Point = [b.t + half, value(b)];
-    if (last && res.stoppedPeriods.some((p) => p.from >= last![0] && p.to <= point[0])) {
-      data.push([(last[0] + point[0]) / 2, null]);
-      if (last[1] !== null && point[1] !== null) bridges.push([last, point]);
-    }
-    data.push(point);
-    last = point;
-  }
-  return { data, bridges };
-}
-
-/**
- * Cumulative bytes from the start of the window (spec "Cumulative traffic"):
- * zero at the left edge, the total at the right end, flat across stops.
- */
-function cumulative(res: InstanceTrendResponse, key: "rx" | "tx"): Point[] {
-  const bucketMs = res.bucketMinutes * MINUTE_MS;
-  const start = Math.max(res.from, res.recordingSince);
-  const data: Point[] = [[start, 0]];
-  let sum = 0;
-  let lastTime = start;
-  const stops = [...res.stoppedPeriods].sort((a, b) => a.from - b.from);
-  for (const b of res.buckets) {
-    // Nothing is transferred while stopped: hold the total flat across the band.
-    for (const p of stops) {
-      if (p.to > lastTime && p.to <= b.t) {
-        data.push([Math.max(lastTime, p.from), sum], [p.to, sum]);
-        lastTime = p.to;
-      }
-    }
-    sum += b[key] ?? 0;
-    lastTime = Math.min(b.t + bucketMs, res.to);
-    data.push([lastTime, sum]);
-  }
-  if (data[data.length - 1][0] < res.to) data.push([res.to, sum]);
-  return data;
-}
-
-/** Series data of one chart, before styling. */
-export function buildTrendChartData(
-  kind: TrendChartKind,
-  res: InstanceTrendResponse
-): TrendChartData {
-  const down = t("TXT_CODE_instanceTrend.download");
-  const up = t("TXT_CODE_instanceTrend.upload");
-  const unrecordedUntil =
-    res.recordingSince > res.from ? Math.min(res.recordingSince, res.to) : null;
-  const base = { stopped: res.stoppedPeriods, unrecordedUntil };
-
+function chartLines(kind: TrendChartKind, res: InstanceTrendResponse): ChartLine[] {
+  const spans = runningSpans(res);
+  const download = { name: t("TXT_CODE_instanceTrend.download"), color: TREND_COLORS.download };
+  const upload = { name: t("TXT_CODE_instanceTrend.upload"), color: TREND_COLORS.upload };
   if (kind === "traffic") {
-    return {
-      ...base,
-      lines: [
-        { name: down, data: cumulative(res, "rx"), bridges: [] },
-        { name: up, data: cumulative(res, "tx"), bridges: [] }
-      ]
-    };
+    return [
+      { ...download, ...totalLine(res, spans, (b) => b.rx) },
+      { ...upload, ...totalLine(res, spans, (b) => b.tx) }
+    ];
   }
   if (kind === "speed") {
-    const rate = (k: "rx" | "tx") => (b: InstanceTrendResponse["buckets"][number]) =>
-      b[k] === null || b.seconds <= 0 ? null : (b[k] as number) / b.seconds;
-    return {
-      ...base,
-      lines: [
-        { name: down, ...plotted(res, rate("rx")) },
-        { name: up, ...plotted(res, rate("tx")) }
-      ]
-    };
+    const rate = (bytes: number | null, b: TrendBucket) =>
+      bytes === null || b.seconds <= 0 ? null : bytes / b.seconds;
+    return [
+      { ...download, ...valueLine(res, spans, (b) => rate(b.rx, b)) },
+      { ...upload, ...valueLine(res, spans, (b) => rate(b.tx, b)) }
+    ];
   }
   if (kind === "cpu") {
-    const line = { name: "CPU", ...plotted(res, (b) => b.cpu) };
-    const visibleMax = Math.max(0, ...line.data.map((p) => p[1] ?? 0));
-    return { ...base, lines: [line], yMax: cpuAxisMax(res.cpuLimit, visibleMax) };
+    return [{ name: "CPU", color: TREND_COLORS.cpu, ...valueLine(res, spans, (b) => b.cpu) }];
   }
-  return {
-    ...base,
-    lines: [{ name: t("TXT_CODE_instanceTrend.colMemory"), ...plotted(res, (b) => b.mem) }],
-    yMax: 100
-  };
+  const name = t("TXT_CODE_instanceTrend.colMemory");
+  return [{ name, color: TREND_COLORS.mem, ...valueLine(res, spans, (b) => b.mem) }];
+}
+
+function axisMax(kind: TrendChartKind, res: InstanceTrendResponse, lines: ChartLine[]) {
+  if (kind === "mem") return 100;
+  if (kind === "cpu") {
+    const visibleMax = lines[0].data.reduce((max, p) => Math.max(max, p[1] ?? 0), 0);
+    return cpuAxisMax(res.cpuLimit, visibleMax);
+  }
+  return (extent: { max: number }) => (extent.max < MIN_BYTES_AXIS ? MIN_BYTES_AXIS : null);
 }
 
 function formatValue(kind: TrendChartKind, v: number) {
@@ -147,63 +119,102 @@ export function formatTooltipTime(time: number) {
   return dayjs(time).format("YYYY-MM-DD HH:mm");
 }
 
-/** Tooltip HTML for one chart; inside a stopped period it says so. */
-export function trendTooltip(
+/**
+ * Tooltip HTML for the points the chart snapped to. Only i18n texts, formatted
+ * numbers and constant colours go in here: never add user input such as the
+ * instance name without escaping it.
+ */
+function tooltipHtml(
   kind: TrendChartKind,
-  time: number,
-  values: { name: string; color: string; value: number | null }[],
-  stopped: TrendPeriod[]
+  res: InstanceTrendResponse,
+  lines: ChartLine[],
+  params: any
 ) {
-  const head = `<div style="font-size:12px;opacity:.7;margin-bottom:4px">${formatTooltipTime(
-    time
-  )}</div>`;
-  if (inPeriod(time, stopped)) {
-    return `${head}<div>${t("TXT_CODE_instanceTrend.notRunningTip")}</div>`;
+  const all = (Array.isArray(params) ? params : [params]).filter(Boolean);
+  const head = (time: number) =>
+    `<div style="font-size:12px;opacity:.7;margin-bottom:4px">${formatTooltipTime(time)}</div>`;
+
+  const stopped = all.find((p) => p.seriesId === HELPER_ID);
+  if (stopped) {
+    return `${head(stopped.value[0])}<div>${t("TXT_CODE_instanceTrend.notRunningTip")}</div>`;
   }
-  const rows = values
-    .filter((v) => v.value !== null && v.value !== undefined)
-    .map(
-      (v) =>
-        `<div style="display:flex;gap:16px;align-items:center"><span>` +
-        `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${v.color};margin-right:6px"></span>` +
-        `${
-          v.name
-        }</span><b style="margin-left:auto;font-variant-numeric:tabular-nums">${formatValue(
-          kind,
-          v.value as number
-        )}</b></div>`
+  const rows = lines.flatMap((line, i) => {
+    // The edge of a stopped period holds a value and the break after it.
+    const p = all.find((x) => x.seriesId === `line-${i}` && typeof x.value?.[1] === "number");
+    return p ? [{ line, value: p.value as [number, number, number] }] : [];
+  });
+  if (!rows.length) {
+    const time = Number(all[0]?.axisValue);
+    return `${Number.isFinite(time) ? head(time) : ""}<div>${t(
+      "TXT_CODE_instanceTrend.noData"
+    )}</div>`;
+  }
+  const body = rows.map(({ line, value }) => {
+    let text = `<b style="font-variant-numeric:tabular-nums">${formatValue(kind, value[1])}</b>`;
+    const bucket = kind === "mem" ? res.buckets[value[2]] : undefined;
+    if (bucket && bucket.memLimit > 0) {
+      const amount = `${formatMemory(bucket.memBytes)} / ${formatMemory(bucket.memLimit)}`;
+      text =
+        `<b style="font-variant-numeric:tabular-nums">${amount}</b>` +
+        `<span style="margin-left:10px;opacity:.7">${formatPercent(value[1])}</span>`;
+    }
+    return (
+      `<div style="display:flex;gap:16px;align-items:center;white-space:nowrap"><span>` +
+      `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${line.color};margin-right:6px"></span>` +
+      `${line.name}</span><span style="margin-left:auto">${text}</span></div>`
     );
-  return head + (rows.length ? rows.join("") : `<div>${t("TXT_CODE_instanceTrend.noData")}</div>`);
+  });
+  return head(rows[0].value[0]) + body.join("");
+}
+
+/** Next to the pointer, on its other side where the chart ends. */
+export function tooltipPosition(
+  pointer: [number, number],
+  size: { contentSize: [number, number]; viewSize: [number, number] }
+): [number, number] {
+  const [x, y] = pointer;
+  const [width, height] = size.contentSize;
+  const [viewWidth, viewHeight] = size.viewSize;
+  const right = x + TOOLTIP_GAP_PX;
+  const left = right + width > viewWidth ? x - TOOLTIP_GAP_PX - width : right;
+  return [Math.max(0, left), Math.max(0, Math.min(y + TOOLTIP_GAP_PX, viewHeight - height))];
 }
 
 /**
- * The full ECharts option of one chart (design.md §7): time axis, smooth
- * curves that never overshoot, grey "not running" bands with dotted bridges,
- * a blank "no record before this" area and a per-chart tooltip.
+ * One chart (design D3 to D5): the full ECharts option, and the stopped periods
+ * the hover rules need. Lines stop exactly at a grey "not running" band, which a
+ * pale line crosses; time before recording began stays blank.
  */
-export function buildTrendChartOption(
+export function buildTrendChart(
   kind: TrendChartKind,
   res: InstanceTrendResponse,
-  window: { from: number; to: number }
-) {
-  const data = buildTrendChartData(kind, res);
-  const markAreas: unknown[] = data.stopped.map((p) => [
+  window: { from: number; to: number },
+  view: TrendChartView
+): { option: any; bands: HoverBand[] } {
+  const theme = view.dark ? DARK_THEME : LIGHT_THEME;
+  // Queries use whole milliseconds. The axis must not begin after the data's first point.
+  const visible = { from: Math.floor(window.from), to: Math.floor(window.to) };
+  const lines = chartLines(kind, res);
+  const bands = hoverBands(res.stoppedPeriods, lines, visible);
+  const pxPerMs = Math.max(0, view.width - PLOT_MARGIN_PX) / (visible.to - visible.from);
+
+  const markAreas: unknown[] = bands.map((b) => [
     {
-      xAxis: p.from,
+      xAxis: b.from,
       itemStyle: { color: "rgba(136,136,136,0.14)" },
       label: {
-        show: true,
+        show: (b.to - b.from) * pxPerMs >= MIN_LABEL_PX,
         position: "insideTop",
         color: "#888",
         formatter: t("TXT_CODE_instanceTrend.notRunning")
       }
     },
-    { xAxis: p.to }
+    { xAxis: b.to }
   ]);
-  if (data.unrecordedUntil !== null) {
+  if (res.recordingSince > res.from) {
     markAreas.push([
       {
-        xAxis: Math.max(window.from, res.from),
+        xAxis: Math.max(visible.from, res.from),
         itemStyle: { color: "rgba(0,0,0,0)" },
         label: {
           show: true,
@@ -212,18 +223,17 @@ export function buildTrendChartOption(
           formatter: t("TXT_CODE_instanceTrend.noRecord")
         }
       },
-      { xAxis: data.unrecordedUntil }
+      { xAxis: Math.min(res.recordingSince, res.to) }
     ]);
   }
 
   const series: unknown[] = [];
-  data.lines.forEach((line, i) => {
-    const color = TREND_COLORS[i % TREND_COLORS.length];
+  lines.forEach(({ name, color, data, crossings }, i) => {
     series.push({
       id: `line-${i}`,
-      name: line.name,
+      name,
       type: "line",
-      data: line.data,
+      data,
       smooth: true,
       smoothMonotone: "x",
       showSymbol: false,
@@ -234,69 +244,82 @@ export function buildTrendChartOption(
       emphasis: { disabled: true },
       markArea: i === 0 && markAreas.length ? { silent: true, data: markAreas } : undefined
     });
-    line.bridges.forEach((bridge, j) => {
+    crossings.forEach((crossing, j) => {
       series.push({
-        id: `bridge-${i}-${j}`,
-        name: line.name,
+        id: `crossing-${i}-${j}`,
+        name,
         type: "line",
-        data: bridge,
+        data: crossing,
         showSymbol: false,
         silent: true,
         tooltip: { show: false },
-        lineStyle: { width: 1.5, type: [1, 5], color, opacity: 0.75 },
+        lineStyle: { width: 2, type: "solid", color, opacity: 0.35 },
         emphasis: { disabled: true }
       });
     });
   });
+  const helpers = helperTimes(bands, visible);
+  if (helpers.length) {
+    series.push({
+      id: HELPER_ID,
+      type: "line",
+      data: helpers.map((time) => [time, 0]),
+      symbol: "none",
+      silent: true,
+      lineStyle: { opacity: 0 },
+      emphasis: { disabled: true }
+    });
+  }
 
-  return {
+  const option = {
     animation: false,
-    color: TREND_COLORS,
+    color: lines.map((l) => l.color),
     grid: { left: 8, right: 16, top: 28, bottom: 8, containLabel: true },
     legend: {
-      show: data.lines.length > 1,
+      show: lines.length > 1,
       top: 0,
       right: 0,
       icon: "rect",
       itemWidth: 14,
       itemHeight: 2,
-      data: data.lines.map((l) => l.name)
+      textStyle: { color: theme.text },
+      data: lines.map((l) => l.name)
     },
     tooltip: {
       trigger: "axis",
+      // TrendChart.vue shows it: near the edge of a stopped period it must show
+      // the edge, not the point under the pointer.
+      triggerOn: "none",
       confine: true,
-      axisPointer: { type: "line", snap: false },
-      formatter: (params: any) => {
-        const list = (Array.isArray(params) ? params : [params]).filter((p: any) =>
-          String(p.seriesId ?? "").startsWith("line-")
-        );
-        const time = Number(list[0]?.axisValue ?? params?.[0]?.axisValue ?? 0);
-        return trendTooltip(
-          kind,
-          time,
-          list.map((p: any) => ({
-            name: p.seriesName,
-            color: p.color,
-            value: p.value?.[1] ?? null
-          })),
-          data.stopped
-        );
-      }
+      axisPointer: { type: "line" },
+      backgroundColor: theme.tooltipBackground,
+      borderColor: theme.tooltipBorder,
+      textStyle: { color: theme.tooltipText },
+      position: (
+        point: [number, number],
+        _params: unknown,
+        _el: unknown,
+        _rect: unknown,
+        size: { contentSize: [number, number]; viewSize: [number, number] }
+      ) => tooltipPosition(view.pointer?.() ?? point, size),
+      formatter: (params: any) => tooltipHtml(kind, res, lines, params)
     },
     xAxis: {
       type: "time",
-      min: window.from,
-      max: window.to,
-      axisLabel: { hideOverlap: true },
+      min: visible.from,
+      max: visible.to,
+      axisLabel: { hideOverlap: true, color: theme.text },
+      axisLine: { lineStyle: { color: theme.axisLine } },
       splitLine: { show: false }
     },
     yAxis: {
       type: "value",
       min: 0,
-      max: data.yMax,
-      axisLabel: { formatter: (v: number) => formatTick(kind, v) },
+      max: axisMax(kind, res, lines),
+      axisLabel: { color: theme.text, formatter: (v: number) => formatTick(kind, v) },
       splitLine: { lineStyle: { color: "rgba(128,128,128,0.15)" } }
     },
     series
   };
+  return { option, bands };
 }

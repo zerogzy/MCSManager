@@ -1,7 +1,8 @@
 // Units for the instance trend charts (spec "Chart Axes and Units").
-// Decimal units: 1 KB = 1000 B. Deliberately separate from the terminal page's formatter.
+// Traffic and speed are decimal: 1 KB = 1000 B. Deliberately separate from the terminal page's formatter.
 
 const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB", "PB"];
+const MEMORY_UNITS = ["B", "KB", "MB", "GB", "TB"];
 const RATE_UNITS = ["B/s", "KB/s", "MB/s", "GB/s"];
 
 function scale(value: number, units: string[]) {
@@ -41,6 +42,20 @@ export function formatRateTick(bytesPerSecond: number): string {
 export function formatBytesTick(bytes: number): string {
   const { v, unit } = scale(bytes, BYTE_UNITS);
   return `${compact(v)} ${unit}`;
+}
+
+/**
+ * Memory amounts, 1024-based: "4 GB", "2.04 GB", "506 MB". A 4 GiB limit is what
+ * users configure as 4 GB, so it must not read "4.29 GB".
+ */
+export function formatMemory(bytes: number): string {
+  let v = Number.isFinite(bytes) && bytes > 0 ? bytes : 0;
+  let i = 0;
+  while (i < MEMORY_UNITS.length - 1 && Number(v.toFixed(i === 0 ? 0 : 2)) >= 1024) {
+    v /= 1024;
+    i++;
+  }
+  return `${i === 0 ? Math.round(v) : compact(v)} ${MEMORY_UNITS[i]}`;
 }
 
 /** CPU and memory percentages: "230%", "12.5%". */

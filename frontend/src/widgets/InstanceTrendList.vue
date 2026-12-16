@@ -8,7 +8,7 @@ import {
   type InstanceTrendListEntry,
   type InstanceTrendListResponse
 } from "@/services/apis/instanceTrend";
-import { formatBytes, formatPercent, formatRate } from "@/tools/trendFormat";
+import { formatMemory, formatPercent, formatRate } from "@/tools/trendFormat";
 import { reportErrorMsg } from "@/tools/validator";
 import type { LayoutCard } from "@/types";
 import { INSTANCE_STATUS, INSTANCE_STATUS_CODE } from "@/types/const";
@@ -82,7 +82,7 @@ const liveText = (row: Partial<InstanceTrendListEntry>, key: string) => {
   if (!hasLive(row)) return "—";
   if (key === "cpu" && row.cpuUsage != null) return formatPercent(row.cpuUsage, 0);
   if (key === "memory" && row.memoryUsagePercent != null) {
-    return `${formatPercent(row.memoryUsagePercent, 0)} / ${formatBytes(row.memoryLimit ?? 0)}`;
+    return `${formatPercent(row.memoryUsagePercent, 0)} / ${formatMemory(row.memoryLimit ?? 0)}`;
   }
   if (key === "speed" && row.rxRate != null) {
     return `↓ ${formatRate(row.rxRate)}  ↑ ${formatRate(row.txRate ?? 0)}`;

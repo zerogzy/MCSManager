@@ -3,10 +3,12 @@ import { useInstanceTrend } from "@/hooks/useInstanceTrend";
 import { useTrendViewport, type TimeWindow, type ViewportLimit } from "@/hooks/useTrendViewport";
 import { t } from "@/lang/i18n";
 import type { InstanceTrendResponse } from "@/services/apis/instanceTrend";
+import { useAppConfigStore } from "@/stores/useAppConfigStore";
 import dayjs from "dayjs";
 import { init, type ECharts } from "echarts";
 import { computed, onBeforeUnmount, onMounted, ref, toRef, watch } from "vue";
-import { buildTrendChartOption, type TrendChartKind } from "./trendChartOptions";
+import { buildTrendChart, type TrendChartKind } from "./trendChartOptions";
+import { hoverTime, type HoverBand } from "./trendGeometry";
 
 const props = defineProps<{
   kind: TrendChartKind;
@@ -28,6 +30,8 @@ const emit = defineEmits<{
 
 /** Wait after the last wheel or drag step before loading finer data. */
 const ZOOM_FETCH_DELAY_MS = 250;
+
+const { isDarkTheme } = useAppConfigStore();
 
 const el = ref<HTMLDivElement>();
 let chart: ECharts | undefined;
@@ -62,11 +66,62 @@ const noticeText: Record<ViewportLimit, string> = {
   now: "TXT_CODE_instanceTrend.nowLimit"
 };
 
+let bands: HoverBand[] = [];
+/** Where the pointer rests inside the chart, so the tooltip survives a render. */
+let pointer: [number, number] | undefined;
+
+const hideTooltip = () => {
+  chart?.dispatchAction({ type: "updateAxisPointer", currTrigger: "leave" });
+  chart?.dispatchAction({ type: "hideTip" });
+};
+
+/** Shows the moment the pointer refers to (design D4): near a stopped period's edge, that edge. */
+const showTooltip = () => {
+  if (!chart || !pointer || !shown.value) return;
+  const [x, y] = pointer;
+  if (!chart.containPixel({ gridIndex: 0 }, [x, y])) return hideTooltip();
+  const axis = { xAxisIndex: 0 };
+  const time = Number(chart.convertFromPixel(axis, x));
+  const msPerPixel = Number(chart.convertFromPixel(axis, x + 1)) - time;
+  const target = hoverTime(time, bands, msPerPixel);
+  chart.dispatchAction({
+    type: "showTip",
+    x: target === time ? x : Number(chart.convertToPixel(axis, target)),
+    y
+  });
+};
+
+const onPointerMove = (e: { offsetX: number; offsetY: number }) => {
+  pointer = [e.offsetX, e.offsetY];
+  showTooltip();
+};
+
+const onPointerOut = () => {
+  pointer = undefined;
+  hideTooltip();
+};
+
 const render = () => {
   if (!chart || !shown.value) return;
-  chart.setOption(buildTrendChartOption(props.kind, shown.value, viewport.visible.value), {
-    notMerge: true
+  const built = buildTrendChart(props.kind, shown.value, viewport.visible.value, {
+    dark: isDarkTheme.value,
+    width: chartWidth,
+    pointer: () => pointer
   });
+  bands = built.bands;
+  chart.setOption(built.option, { notMerge: true });
+  // With our own trigger, ECharts does not show the tooltip again by itself.
+  showTooltip();
+};
+
+/** The band labels depend on the width, so a new width needs a render. */
+let chartWidth = 0;
+const onResize = () => {
+  chart?.resize();
+  const width = el.value?.clientWidth ?? 0;
+  if (width === chartWidth) return;
+  chartWidth = width;
+  render();
 };
 
 let fetchTimer: ReturnType<typeof setTimeout> | undefined;
@@ -86,7 +141,7 @@ watch(
     scheduleZoomFetch();
   }
 );
-watch(shown, render);
+watch([shown, isDarkTheme], render);
 watch(viewport.zoomed, (z) => {
   if (!z) zoomData.data.value = undefined;
   emit("zoom-change", z);
@@ -104,9 +159,15 @@ const plotArea = () => {
 
 onMounted(() => {
   chart = init(el.value!);
+  chartWidth = el.value!.clientWidth;
+  // The chart's own events also cover touch.
+  const zr = chart.getZr();
+  zr.on("mousemove", onPointerMove);
+  zr.on("click", onPointerMove);
+  zr.on("globalout", onPointerOut);
   render();
   unbind = viewport.bind(el.value!, plotArea);
-  resizeObserver = new ResizeObserver(() => chart?.resize());
+  resizeObserver = new ResizeObserver(onResize);
   resizeObserver.observe(el.value!);
 });
 
@@ -114,6 +175,10 @@ onBeforeUnmount(() => {
   if (fetchTimer) clearTimeout(fetchTimer);
   unbind?.();
   resizeObserver?.disconnect();
+  const zr = chart?.getZr();
+  zr?.off("mousemove", onPointerMove);
+  zr?.off("click", onPointerMove);
+  zr?.off("globalout", onPointerOut);
   chart?.dispose();
   chart = undefined;
 });

@@ -3,6 +3,7 @@ import {
   cpuAxisMax,
   formatBytes,
   formatBytesTick,
+  formatMemory,
   formatPercent,
   formatRate,
   formatRateTick
@@ -51,6 +52,19 @@ describe("trendFormat", () => {
       "750 MB",
       "1.25 GB"
     ]);
+  });
+
+  it("formats memory amounts in 1024-based units without trailing zeros", () => {
+    const MIB = 1024 ** 2;
+    const GIB = 1024 ** 3;
+    expect(formatMemory(4 * GIB)).toBe("4 GB");
+    expect(formatMemory(2.04 * GIB)).toBe("2.04 GB");
+    expect(formatMemory(506 * MIB)).toBe("506 MB");
+    expect(formatMemory(1.5 * 1024 * GIB)).toBe("1.5 TB");
+    expect(formatMemory(GIB - 1)).toBe("1 GB");
+    expect(formatMemory(0)).toBe("0 B");
+    expect(formatMemory(1023.4)).toBe("1023 B");
+    expect(formatMemory(NaN)).toBe("0 B");
   });
 
   it("formats percentages", () => {
