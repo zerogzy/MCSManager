@@ -27,7 +27,8 @@ COPY --from=builder /src/production-code/daemon/ /opt/mcsmanager/daemon/
 
 RUN npm install --production
 
-EXPOSE 24444
+# 24444: daemon, 24446: SFTP
+EXPOSE 24444 24446
 
 ENV MCSM_INSTANCES_BASE_PATH=/opt/mcsmanager/daemon/data/InstanceData
 
