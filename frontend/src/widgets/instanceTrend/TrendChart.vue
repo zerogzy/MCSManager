@@ -5,7 +5,7 @@ import { t } from "@/lang/i18n";
 import type { InstanceTrendResponse } from "@/services/apis/instanceTrend";
 import { useAppConfigStore } from "@/stores/useAppConfigStore";
 import dayjs from "dayjs";
-import { init, type ECharts } from "echarts";
+import { format, init, type ECharts } from "echarts";
 import { computed, onBeforeUnmount, onMounted, ref, toRef, watch } from "vue";
 import { buildTrendChart, type TrendChartKind } from "./trendChartOptions";
 import { hoverTime, type HoverBand } from "./trendGeometry";
@@ -67,6 +67,12 @@ const noticeText: Record<ViewportLimit, string> = {
 };
 
 let bands: HoverBand[] = [];
+/** Every line is switched off in the legend, so there is no value to point at. */
+let linesHidden = false;
+const onLegendChange = (e: any) => {
+  linesHidden = Object.values(e.selected ?? {}).every((on) => !on);
+  showTooltip();
+};
 /** Where the pointer rests inside the chart, so the tooltip survives a render. */
 let pointer: [number, number] | undefined;
 
@@ -79,7 +85,7 @@ const hideTooltip = () => {
 const showTooltip = () => {
   if (!chart || !pointer || !shown.value) return;
   const [x, y] = pointer;
-  if (!chart.containPixel({ gridIndex: 0 }, [x, y])) return hideTooltip();
+  if (linesHidden || !chart.containPixel({ gridIndex: 0 }, [x, y])) return hideTooltip();
   const axis = { xAxisIndex: 0 };
   const time = Number(chart.convertFromPixel(axis, x));
   const msPerPixel = Number(chart.convertFromPixel(axis, x + 1)) - time;
@@ -106,10 +112,12 @@ const render = () => {
   const built = buildTrendChart(props.kind, shown.value, viewport.visible.value, {
     dark: isDarkTheme.value,
     width: chartWidth,
+    labelWidth: format.getTextRect(t("TXT_CODE_instanceTrend.notRunning")).width,
     pointer: () => pointer
   });
   bands = built.bands;
-  chart.setOption(built.option, { notMerge: true });
+  chart.setOption(built.option, { notMerge: true }); // also switches every line on again
+  linesHidden = false;
   // With our own trigger, ECharts does not show the tooltip again by itself.
   showTooltip();
 };
@@ -165,6 +173,7 @@ onMounted(() => {
   zr.on("mousemove", onPointerMove);
   zr.on("click", onPointerMove);
   zr.on("globalout", onPointerOut);
+  chart.on("legendselectchanged", onLegendChange);
   render();
   unbind = viewport.bind(el.value!, plotArea);
   resizeObserver = new ResizeObserver(onResize);
@@ -179,6 +188,7 @@ onBeforeUnmount(() => {
   zr?.off("mousemove", onPointerMove);
   zr?.off("click", onPointerMove);
   zr?.off("globalout", onPointerOut);
+  chart?.off("legendselectchanged", onLegendChange);
   chart?.dispose();
   chart = undefined;
 });

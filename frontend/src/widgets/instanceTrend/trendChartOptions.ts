@@ -36,6 +36,7 @@ const STOPPED_ID = "stopped";
 const BLANK_ID = "blank";
 /** A narrower stopped period is drawn without its label. */
 const MIN_LABEL_PX = 48;
+const LABEL_PADDING_PX = 4;
 /** About what the axis labels and the grid's margins take from the chart's width. */
 const PLOT_MARGIN_PX = 80;
 /** Traffic and speed axes reach at least 1 KB, so a nearly idle one has distinct ticks. */
@@ -67,6 +68,8 @@ export interface TrendChartView {
   dark: boolean;
   /** Width of the chart element in pixels. */
   width: number;
+  /** Width of the "not running" label in pixels; it differs a lot between languages. */
+  labelWidth?: number;
   /** Last pointer position inside the chart; the tooltip is placed next to it. */
   pointer?: () => [number, number] | undefined;
 }
@@ -205,12 +208,14 @@ export function buildTrendChart(
   const stopped = bands.filter((b) => b.kind === "stopped");
   const pxPerMs = Math.max(0, view.width - PLOT_MARGIN_PX) / (visible.to - visible.from);
 
+  const minLabelPx = Math.max(MIN_LABEL_PX, (view.labelWidth ?? 0) + 2 * LABEL_PADDING_PX);
+
   const markAreas: unknown[] = stopped.map((b) => [
     {
       xAxis: b.from,
       itemStyle: { color: "rgba(136,136,136,0.14)" },
       label: {
-        show: (b.to - b.from) * pxPerMs >= MIN_LABEL_PX,
+        show: (b.to - b.from) * pxPerMs >= minLabelPx,
         position: "insideTop",
         color: "#888",
         formatter: t("TXT_CODE_instanceTrend.notRunning")

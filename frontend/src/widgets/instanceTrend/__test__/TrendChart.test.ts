@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   execute: vi.fn(),
   setOption: vi.fn(),
   dispatchAction: vi.fn(),
+  labelWidth: 40,
   dark: undefined as any,
   resized: [] as (() => void)[],
   /** Listeners on the chart's own events. */
@@ -20,16 +21,17 @@ vi.mock("@/stores/useAppConfigStore", async () => {
   mocks.dark = ref(false);
   return { useAppConfigStore: () => ({ isDarkTheme: mocks.dark }) };
 });
-vi.mock("echarts", () => ({
-  init: () => ({
+vi.mock("echarts", () => {
+  const on = (name: string, fn: () => void) => {
+    if (!mocks.handlers.has(name)) mocks.handlers.set(name, new Set());
+    mocks.handlers.get(name)!.add(fn);
+  };
+  const off = (name: string, fn: () => void) => mocks.handlers.get(name)?.delete(fn);
+  const init = () => ({
+    on,
+    off,
     dispatchAction: mocks.dispatchAction,
-    getZr: () => ({
-      on: (name: string, fn: () => void) => {
-        if (!mocks.handlers.has(name)) mocks.handlers.set(name, new Set());
-        mocks.handlers.get(name)!.add(fn);
-      },
-      off: (name: string, fn: () => void) => mocks.handlers.get(name)?.delete(fn)
-    }),
+    getZr: () => ({ on, off }),
     containPixel: (_: unknown, [x, y]: [number, number]) => x >= 0 && x <= 600 && y >= 0,
     convertFromPixel: (_: unknown, x: number) => {
       const { min, max } = lastOption().xAxis;
@@ -44,8 +46,9 @@ vi.mock("echarts", () => ({
     },
     resize: vi.fn(),
     dispose: vi.fn()
-  })
-}));
+  });
+  return { init, format: { getTextRect: () => ({ width: mocks.labelWidth }) } };
+});
 vi.mock("@/services/apis/instanceTrend", () => ({
   instanceTrendHistory: () => ({ execute: mocks.execute })
 }));
@@ -243,6 +246,20 @@ describe("TrendChart hover", () => {
     expect(mocks.dispatchAction).not.toHaveBeenCalled();
   });
 
+  it("shows no tooltip while every line is switched off in the legend", async () => {
+    const w = await mountStopped();
+    const hidden = { type: "hideTip" };
+    move(200);
+    fire("legendselectchanged", { selected: { down: false, up: true } });
+    expect(lastAction()).toEqual({ type: "showTip", x: 200, y: 50 });
+    fire("legendselectchanged", { selected: { down: false, up: false } });
+    expect(lastAction()).toEqual(hidden);
+    move(210);
+    expect(lastAction()).toEqual(hidden);
+    await w.setProps({ rangeData: stopped() }); // a render switches the lines on again
+    expect(lastAction()).toEqual({ type: "showTip", x: 210, y: 50 });
+  });
+
   it("renders again when the theme changes", async () => {
     await mountStopped();
     const light = lastOption().tooltip.backgroundColor;
@@ -267,9 +284,9 @@ describe("TrendChart hover", () => {
 
   it("unmounting leaves no listener on the chart", async () => {
     const w = await mountStopped();
-    expect([...mocks.handlers.values()].map((s) => s.size)).toEqual([1, 1, 1]);
+    expect([...mocks.handlers.values()].map((s) => s.size)).toEqual([1, 1, 1, 1]);
     w.unmount();
-    expect([...mocks.handlers.values()].map((s) => s.size)).toEqual([0, 0, 0]);
+    expect([...mocks.handlers.values()].map((s) => s.size)).toEqual([0, 0, 0, 0]);
     mocks.setOption.mockClear();
     mocks.dark.value = true;
     await flushPromises();

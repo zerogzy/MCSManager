@@ -158,6 +158,14 @@ describe("trend chart options", () => {
     expect(label(80 + 3 * 48 - 3)).toBe(false);
   });
 
+  it("a longer label, as in English or Russian, needs a wider band", () => {
+    const label = (band: number) =>
+      mainSeries(option("speed", withStop(), { width: 80 + 3 * band, labelWidth: 70 }))[0].markArea
+        .data[0][0].label.show;
+    expect(label(59)).toBe(false);
+    expect(label(78)).toBe(true);
+  });
+
   it("every line breaks at the stop and crosses it with one pale solid line", () => {
     for (const kind of ["traffic", "speed", "cpu", "mem"]) {
       const o = option(kind, withStop());

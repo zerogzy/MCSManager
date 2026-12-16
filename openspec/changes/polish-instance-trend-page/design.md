@@ -91,7 +91,7 @@ Tooltip HTML contains only i18n texts, formatted numbers and constant colours. I
 
 - Download `#257de0`, upload `#f47230` (unchanged), CPU `#13a8a8`, memory `#8b5cf6`.
 - `buildTrendChartOption` gains a `dark` flag and the chart's width. `dark` sets legend, axis and tooltip colours. `TrendChart.vue` reads `isDarkTheme` from `useAppConfigStore` and renders again when it changes.
-- The band label shows only when the band is at least 48 px wide. The chart renders again when its width changes.
+- The band label shows only when the band is at least 48 px wide and has room for the label, whose width differs between languages (70 px in English). The chart renders again when its width changes.
 - For traffic and speed, `yAxis.max` is 1000 when the visible maximum is below 1000, otherwise automatic.
 
 ### D6. Page structure
