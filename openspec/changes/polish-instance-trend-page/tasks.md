@@ -49,6 +49,7 @@ Commit rule, set by the user: commit on `feat/instance-trend-charts` without ask
 ## 5. First independent review
 
 - [ ] 5.1 Check that the working tree is clean, record the current commit here as the reviewed commit, then start two fresh review agents in parallel under the contract in design D8: one for the daemon query and the data path, one for the frontend. Record every finding here with its severity and failure scenario
+  - Reviewed commit of the first round: `1a7ee8a5705eae4e77a309fccdee1f628695517b` (working tree clean).
 - [ ] 5.2 Confirm each finding against the code, then fix it with a test that fails without the fix, or reject it with a reason. Record the result next to the finding. Run only the test files of the code that changed, then commit the fixes
 
 ## 6. Second independent review
