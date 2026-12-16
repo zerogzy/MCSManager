@@ -202,6 +202,93 @@ describe("queryTrend", () => {
     expect(r.stoppedPeriods).toEqual([{ from: createdAt, to: NOW }]);
   });
 
+  it("returns the average memory amount and the limit per bucket", () => {
+    const GIB = 1024 ** 3;
+    const limit = 4 * GIB;
+    store.upsertRows([
+      row(NOW - 10 * MINUTE_MS, { memBytes: GIB, memLimit: limit, memPct: 25 }),
+      row(NOW - 9 * MINUTE_MS, { memBytes: 2 * GIB, memLimit: limit, memPct: 50 })
+    ]);
+    const [b] = query(NOW - HOUR, NOW, 5).buckets;
+    expect(b).toMatchObject({ memBytes: 1.5 * GIB, memLimit: limit, mem: 37.5 });
+  });
+
+  describe("traffic across stopped periods", () => {
+    const RESUME = NOW - 30 * MINUTE_MS;
+    const MB = 1e6;
+    /** Runs until `gapMinutes` before RESUME, then one row at RESUME with the gap's traffic. */
+    const withGap = (gapMinutes: number, partial: Partial<TrendRow> = {}) => {
+      const stop = RESUME - gapMinutes * MINUTE_MS;
+      store.upsertRows([
+        ...minutes(stop - 10 * MINUTE_MS, stop),
+        row(RESUME, {
+          rx: 300 * MB,
+          tx: 30 * MB,
+          seconds: (gapMinutes + 1) * 60,
+          cpu: 70,
+          memPct: 20,
+          ...partial
+        })
+      ]);
+    };
+    const bucketAt = (t: number, bucketMinutes = 1, from = NOW - 2 * HOUR) =>
+      query(from, NOW, bucketMinutes).buckets.find((b) => b.t === t)!;
+
+    it("leaves out what the same container moved during a 20-minute gap", () => {
+      withGap(20);
+      const r = query(NOW - 2 * HOUR, NOW, 1);
+      expect(r.stoppedPeriods[1]).toEqual({ from: RESUME - 20 * MINUTE_MS, to: RESUME });
+      expect(r.buckets.reduce((n, b) => n + (b.rx ?? 0), 0)).toBe(10 * 600);
+      // Only excluded traffic: unknown, as without network statistics.
+      expect(bucketAt(RESUME)).toMatchObject({ rx: null, tx: null, seconds: 0 });
+    });
+
+    it("still counts CPU and memory of that minute, and the bucket's other traffic", () => {
+      withGap(20);
+      store.upsertRows([row(RESUME + MINUTE_MS, { cpu: 90, memPct: 40, rx: 7, seconds: 60 })]);
+      expect(bucketAt(RESUME, 5)).toMatchObject({
+        minutes: 2,
+        cpu: 80,
+        mem: 30,
+        rx: 7,
+        seconds: 60
+      });
+    });
+
+    it("counts a new container's first minute after a stop", () => {
+      withGap(20, { containerId: "beef00000000", rx: 30 * MB, seconds: 60 });
+      expect(bucketAt(RESUME)).toMatchObject({ rx: 30 * MB, tx: 30 * MB, seconds: 60 });
+    });
+
+    it("counts the traffic of 1-minute and 2-minute gaps, also with sampling jitter", () => {
+      for (const [gap, seconds] of [
+        [1, 120],
+        [2, 180],
+        [2, 184]
+      ]) {
+        store.deleteInstance(UUID);
+        withGap(gap, { seconds });
+        expect(bucketAt(RESUME)).toMatchObject({ rx: 300 * MB, seconds });
+      }
+      store.deleteInstance(UUID);
+      withGap(3);
+      expect(bucketAt(RESUME).rx).toBeNull();
+    });
+
+    it("leaves it out when the gap began before the range", () => {
+      withGap(20);
+      const r = query(RESUME - 5 * MINUTE_MS, NOW, 1);
+      expect(r.buckets).toHaveLength(1);
+      expect(r.buckets[0]).toMatchObject({ t: RESUME, minutes: 1, rx: null, seconds: 0 });
+    });
+
+    it("keeps the stored row's full value", () => {
+      withGap(20);
+      query(NOW - 2 * HOUR, NOW, 1);
+      expect(store.newestRow(UUID)).toMatchObject({ ts: RESUME, rx: 300 * MB, seconds: 1260 });
+    });
+  });
+
   it("returns only the requested instance", () => {
     store.upsertRows([row(NOW - 2 * MINUTE_MS, { instanceUuid: "b".repeat(32) })]);
     expect(query(NOW - HOUR, NOW, 1).buckets).toEqual([]);

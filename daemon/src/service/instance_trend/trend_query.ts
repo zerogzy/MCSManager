@@ -6,6 +6,8 @@ export const TREND_RETENTION_MS = 30 * 24 * 60 * MINUTE_MS;
 export const TREND_MAX_BUCKETS = 2000;
 /** Gaps up to this long are continuous data (spec "Short Collection Gaps Are Ignored"). */
 export const TREND_GAP_MS = 2 * MINUTE_MS;
+/** Two neighbouring rows further apart than this have a stopped period between them. */
+const STOP_DISTANCE_MS = MINUTE_MS + TREND_GAP_MS;
 /** Slack for a `from` computed as "30 days ago" on the client a moment earlier. */
 const FROM_TOLERANCE_MS = 10 * MINUTE_MS;
 
@@ -14,13 +16,19 @@ export interface TrendBucket {
   t: number;
   /** Minutes with data in the bucket. */
   minutes: number;
-  /** Summed bytes; null when no minute in the bucket had network statistics. */
+  /**
+   * Summed bytes, without traffic that spans a stopped period; null when no
+   * minute in the bucket had countable network statistics.
+   */
   rx: number | null;
   tx: number | null;
   /** Seconds covered by the minutes with traffic, for the average speed. */
   seconds: number;
   cpu: number;
   mem: number;
+  /** Average memory amount and the memory limit, in bytes. */
+  memBytes: number;
+  memLimit: number;
 }
 
 export interface TrendPeriod {
@@ -86,21 +94,44 @@ export function queryTrend(
   const bucketMs = q.bucketMinutes * MINUTE_MS;
   const recordingSince = Math.max(opts.recordingStartedAt, opts.createdAt || 0);
 
+  // The newest row before the range tells whether the first row in it ends a gap.
+  const before = db
+    .prepare("SELECT MAX(ts) AS ts FROM samples WHERE instance_uuid = ? AND ts < ?")
+    .get(instanceUuid, q.from) as { ts: number | null };
+  const previousTs = before.ts ?? null;
+
+  // The collector books everything a container moved during a gap on the first
+  // row after it. `spans` marks those rows: the instance counts as stopped in
+  // that time, so their traffic is left out. A new container's counter starts
+  // at zero and holds only its own traffic, so it counts.
   const buckets = (
     db
       .prepare(
         `SELECT ts - (ts % ?) AS t,
                 COUNT(*) AS minutes,
-                SUM(rx) AS rx,
-                SUM(tx) AS tx,
-                SUM(CASE WHEN rx IS NOT NULL THEN seconds ELSE 0 END) AS seconds,
+                SUM(CASE WHEN spans THEN NULL ELSE rx END) AS rx,
+                SUM(CASE WHEN spans THEN NULL ELSE tx END) AS tx,
+                SUM(CASE WHEN spans OR rx IS NULL THEN 0 ELSE seconds END) AS seconds,
                 AVG(cpu) AS cpu,
-                AVG(mem_pct) AS mem
-         FROM samples
-         WHERE instance_uuid = ? AND ts >= ? AND ts < ?
+                AVG(mem_pct) AS mem,
+                AVG(mem_bytes) AS mem_bytes,
+                MAX(mem_limit) AS mem_limit
+         FROM (
+           SELECT ts, seconds, rx, tx, cpu, mem_pct, mem_bytes, mem_limit,
+                  COALESCE(
+                    ts - LAG(ts) OVER w > ? AND container_id = LAG(container_id) OVER w, 0
+                  ) AS spans
+           FROM samples
+           WHERE instance_uuid = ? AND ts >= ? AND ts < ?
+           WINDOW w AS (ORDER BY ts)
+         )
+         WHERE ts >= ?
          GROUP BY t ORDER BY t`
       )
-      .all(bucketMs, instanceUuid, q.from, q.to) as Record<string, unknown>[]
+      .all(bucketMs, STOP_DISTANCE_MS, instanceUuid, previousTs ?? q.from, q.to, q.from) as Record<
+      string,
+      unknown
+    >[]
   ).map((r) => ({
     t: Number(r.t),
     minutes: Number(r.minutes),
@@ -108,28 +139,35 @@ export function queryTrend(
     tx: r.tx === null ? null : Number(r.tx),
     seconds: Number(r.seconds ?? 0),
     cpu: Number(r.cpu ?? 0),
-    mem: Number(r.mem ?? 0)
+    mem: Number(r.mem ?? 0),
+    memBytes: Number(r.mem_bytes ?? 0),
+    memLimit: Number(r.mem_limit ?? 0)
   }));
 
-  const stoppedPeriods = findStoppedPeriods(db, instanceUuid, q.from, q.to, recordingSince);
+  const stoppedPeriods = findStoppedPeriods(
+    db,
+    instanceUuid,
+    q.from,
+    q.to,
+    recordingSince,
+    previousTs
+  );
   return { ...q, buckets, stoppedPeriods, recordingSince };
 }
 
 /**
  * Periods without rows longer than TREND_GAP_MS inside [from, to), clipped to
- * the range. The row just before `from` counts, so a stop that began before
- * the range is found. Time before recording began is not a stopped period.
+ * the range. `previousTs`, the row just before `from`, counts, so a stop that
+ * began before the range is found. Time before recording began is not a stopped period.
  */
 function findStoppedPeriods(
   db: DatabaseSync,
   instanceUuid: string,
   from: number,
   to: number,
-  recordingSince: number
+  recordingSince: number,
+  previousTs: number | null
 ): TrendPeriod[] {
-  const before = db
-    .prepare("SELECT MAX(ts) AS ts FROM samples WHERE instance_uuid = ? AND ts < ?")
-    .get(instanceUuid, from) as { ts: number | null };
   const gaps = db
     .prepare(
       `SELECT prev, ts FROM (
@@ -137,7 +175,7 @@ function findStoppedPeriods(
          FROM samples WHERE instance_uuid = ? AND ts >= ? AND ts < ?
        ) WHERE prev IS NOT NULL AND ts - prev > ?`
     )
-    .all(instanceUuid, before.ts ?? from, to, MINUTE_MS + TREND_GAP_MS) as {
+    .all(instanceUuid, previousTs ?? from, to, STOP_DISTANCE_MS) as {
     prev: number;
     ts: number;
   }[];
@@ -157,10 +195,10 @@ function findStoppedPeriods(
   // Leading gap: no earlier row, so the instance was not running from the
   // start of recording (or of the range) until its first row.
   // With an earlier row, the LAG query (which starts at that row) finds it.
-  if (before.ts === null || before.ts === undefined) {
+  if (previousTs === null) {
     add(from, edges.first ?? to);
   } else if (edges.first === null) {
-    add(Number(before.ts) + MINUTE_MS, to);
+    add(previousTs + MINUTE_MS, to);
   }
   for (const g of gaps) add(Number(g.prev) + MINUTE_MS, Number(g.ts));
   // Trailing gap: the instance stopped after its last row.

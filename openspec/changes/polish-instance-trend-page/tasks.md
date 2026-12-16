@@ -11,8 +11,10 @@ Commit rule, set by the user: commit on `feat/instance-trend-charts` without ask
 
 ## 1. Daemon query
 
-- [ ] 1.1 Leave out traffic that spans a stopped period (design D1) in `daemon/src/service/instance_trend/trend_query.ts`. Tests in `trend_query.test.ts`: same container across a 20-minute gap counts nothing; a new container after the gap counts; a 1-minute and a 2-minute gap still count, also with 184 recorded seconds; the gap began before `from`; a bucket with only excluded traffic is `null`; CPU and memory of that minute still count. Measure a 30-day query over 43,200 rows before and after and record both times here. Verify with `cd daemon && npx vitest run src/service/instance_trend`
-- [ ] 1.2 Return `memBytes` and `memLimit` per bucket (design D2). Test the 1 GiB + 2 GiB of 4 GiB scenario. Verify with `cd daemon && npx vitest run src/service/instance_trend`
+- [x] 1.1 Leave out traffic that spans a stopped period (design D1) in `daemon/src/service/instance_trend/trend_query.ts`. Tests in `trend_query.test.ts`: same container across a 20-minute gap counts nothing; a new container after the gap counts; a 1-minute and a 2-minute gap still count, also with 184 recorded seconds; the gap began before `from`; a bucket with only excluded traffic is `null`; CPU and memory of that minute still count. Measure a 30-day query over 43,200 rows before and after and record both times here. Verify with `cd daemon && npx vitest run src/service/instance_trend`
+  - Result: `npx vitest run src/service/instance_trend` in `daemon`: 4 files, 51 tests passed (for 1.1 and 1.2 together). `npx tsc --noEmit` clean.
+  - 30-day query with 120-minute buckets over 43,200 rows of one instance (three instances in the database), esbuild bundle on Node 26.3.0, Windows, median of 40 runs, best of three rounds because the machine was busy: before 60.5 ms (max 67.8), after 96.6 ms (max 120.8).
+- [x] 1.2 Return `memBytes` and `memLimit` per bucket (design D2). Test the 1 GiB + 2 GiB of 4 GiB scenario. Verify with `cd daemon && npx vitest run src/service/instance_trend`
 
 ## 2. Chart geometry and hover
 
