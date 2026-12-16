@@ -17,7 +17,8 @@ import {
   totalLine,
   valueLine,
   type HoverBand,
-  type LineGeometry
+  type LineGeometry,
+  type RunningSpan
 } from "./trendGeometry";
 
 export type TrendChartKind = "traffic" | "speed" | "cpu" | "mem";
@@ -30,8 +31,9 @@ export const TREND_COLORS = {
   mem: "#8b5cf6"
 };
 
-/** Series id of the invisible points inside stopped periods (design D4). */
-const HELPER_ID = "stopped";
+/** Series ids of the invisible points where no line can be hovered (design D4). */
+const STOPPED_ID = "stopped";
+const BLANK_ID = "blank";
 /** A narrower stopped period is drawn without its label. */
 const MIN_LABEL_PX = 48;
 /** About what the axis labels and the grid's margins take from the chart's width. */
@@ -69,8 +71,11 @@ export interface TrendChartView {
   pointer?: () => [number, number] | undefined;
 }
 
-function chartLines(kind: TrendChartKind, res: InstanceTrendResponse): ChartLine[] {
-  const spans = runningSpans(res);
+function chartLines(
+  kind: TrendChartKind,
+  res: InstanceTrendResponse,
+  spans: RunningSpan[]
+): ChartLine[] {
   const download = { name: t("TXT_CODE_instanceTrend.download"), color: TREND_COLORS.download };
   const upload = { name: t("TXT_CODE_instanceTrend.upload"), color: TREND_COLORS.upload };
   if (kind === "traffic") {
@@ -134,7 +139,7 @@ function tooltipHtml(
   const head = (time: number) =>
     `<div style="font-size:12px;opacity:.7;margin-bottom:4px">${formatTooltipTime(time)}</div>`;
 
-  const stopped = all.find((p) => p.seriesId === HELPER_ID);
+  const stopped = all.find((p) => p.seriesId === STOPPED_ID);
   if (stopped) {
     return `${head(stopped.value[0])}<div>${t("TXT_CODE_instanceTrend.notRunningTip")}</div>`;
   }
@@ -144,7 +149,7 @@ function tooltipHtml(
     return p ? [{ line, value: p.value as [number, number, number] }] : [];
   });
   if (!rows.length) {
-    const time = Number(all[0]?.axisValue);
+    const time = Number(all[0]?.value?.[0] ?? all[0]?.axisValue);
     return `${Number.isFinite(time) ? head(time) : ""}<div>${t(
       "TXT_CODE_instanceTrend.noData"
     )}</div>`;
@@ -194,11 +199,13 @@ export function buildTrendChart(
   const theme = view.dark ? DARK_THEME : LIGHT_THEME;
   // Queries use whole milliseconds. The axis must not begin after the data's first point.
   const visible = { from: Math.floor(window.from), to: Math.floor(window.to) };
-  const lines = chartLines(kind, res);
-  const bands = hoverBands(res.stoppedPeriods, lines, visible);
+  const spans = runningSpans(res);
+  const lines = chartLines(kind, res, spans);
+  const bands = hoverBands(res, spans, lines, visible);
+  const stopped = bands.filter((b) => b.kind === "stopped");
   const pxPerMs = Math.max(0, view.width - PLOT_MARGIN_PX) / (visible.to - visible.from);
 
-  const markAreas: unknown[] = bands.map((b) => [
+  const markAreas: unknown[] = stopped.map((b) => [
     {
       xAxis: b.from,
       itemStyle: { color: "rgba(136,136,136,0.14)" },
@@ -244,32 +251,39 @@ export function buildTrendChart(
       emphasis: { disabled: true },
       markArea: i === 0 && markAreas.length ? { silent: true, data: markAreas } : undefined
     });
-    crossings.forEach((crossing, j) => {
+    if (crossings.length) {
       series.push({
-        id: `crossing-${i}-${j}`,
+        id: `crossing-${i}`,
         name,
         type: "line",
-        data: crossing,
+        data: crossings,
         showSymbol: false,
+        connectNulls: false,
         silent: true,
         tooltip: { show: false },
         lineStyle: { width: 2, type: "solid", color, opacity: 0.35 },
         emphasis: { disabled: true }
       });
-    });
+    }
   });
-  const helpers = helperTimes(bands, visible);
-  if (helpers.length) {
+  const pushHelper = (id: string, where: HoverBand[]) => {
+    const times = helperTimes(where, visible);
+    if (!times.length) return;
     series.push({
-      id: HELPER_ID,
+      id,
       type: "line",
-      data: helpers.map((time) => [time, 0]),
+      data: times.map((time) => [time, 0]),
       symbol: "none",
       silent: true,
       lineStyle: { opacity: 0 },
       emphasis: { disabled: true }
     });
-  }
+  };
+  pushHelper(STOPPED_ID, stopped);
+  pushHelper(
+    BLANK_ID,
+    bands.filter((b) => b.kind === "blank")
+  );
 
   const option = {
     animation: false,

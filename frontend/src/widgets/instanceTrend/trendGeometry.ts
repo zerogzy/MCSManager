@@ -32,8 +32,11 @@ export interface LineGeometry {
   segments: (TrendPoint[] | null)[];
   /** All segments as one series, broken between them. */
   data: TrendPoint[];
-  /** Pairs of points that join two neighbouring segments across a stopped period. */
-  crossings: [TrendPoint, TrendPoint][];
+  /**
+   * Pairs of points that join two neighbouring segments across a stopped period,
+   * broken between the pairs. One series for all of them, however many stops there are.
+   */
+  crossings: TrendPoint[];
 }
 
 type GeometryInput = Pick<
@@ -90,14 +93,20 @@ export function runningSpans(res: GeometryInput): RunningSpan[] {
 
 function joined(segments: (TrendPoint[] | null)[]): LineGeometry {
   const data: TrendPoint[] = [];
-  const crossings: [TrendPoint, TrendPoint][] = [];
+  const crossings: TrendPoint[] = [];
   segments.forEach((segment, i) => {
     if (!segment) return;
     // The break sits on the previous segment's last point: inside the stopped
     // period it would attract the pointer.
-    if (data.length) data.push([data[data.length - 1][0], null, -1]);
+    const breakAfter = (points: TrendPoint[]) => {
+      if (points.length) points.push([points[points.length - 1][0], null, -1]);
+    };
+    breakAfter(data);
     const previous = segments[i - 1];
-    if (previous) crossings.push([previous[previous.length - 1], segment[0]]);
+    if (previous) {
+      breakAfter(crossings);
+      crossings.push(previous[previous.length - 1], segment[0]);
+    }
     data.push(...segment);
   });
   return { segments, data, crossings };
@@ -159,15 +168,20 @@ export function totalLine(
   );
 }
 
-/** A stopped period as drawn in the visible window. */
+/** A part of the visible window without a line to snap to. */
 export interface HoverBand extends TrendPeriod {
+  /** "blank": the instance ran, or nothing was recorded, but there are no values. */
+  kind: "stopped" | "blank";
   /** A line ends at `from` / begins at `to`, so that edge has values to show. */
   left: boolean;
   right: boolean;
+  /** When set, the whole band refers to this moment: the first value after it. */
+  shows?: number;
 }
 
 export function hoverBands(
-  periods: TrendPeriod[],
+  res: GeometryInput,
+  spans: RunningSpan[],
   lines: LineGeometry[],
   window: TrendPeriod
 ): HoverBand[] {
@@ -180,13 +194,31 @@ export function hoverBands(
       ends.add(segment[segment.length - 1][0]);
     }
   }
-  return periods
-    .map((p) => ({
-      from: Math.max(p.from, window.from),
-      to: Math.min(p.to, window.to),
-      left: p.from >= window.from && ends.has(p.from),
-      right: p.to <= window.to && starts.has(p.to)
-    }))
+  const bands: HoverBand[] = res.stoppedPeriods.map((p) => ({
+    kind: "stopped",
+    from: p.from,
+    to: p.to,
+    left: p.from >= window.from && ends.has(p.from),
+    right: p.to <= window.to && starts.has(p.to)
+  }));
+  // Without these, the pointer would snap to a stopped period however far away.
+  spans.forEach((span, i) => {
+    if (lines.some((line) => line.segments[i])) return;
+    bands.push({ kind: "blank", from: span.from, to: span.to, left: false, right: false });
+  });
+  if (res.recordingSince > res.from) {
+    const first = Math.min(...starts);
+    bands.push({
+      kind: "blank",
+      from: res.from,
+      to: Math.min(res.recordingSince, res.to),
+      left: false,
+      right: false,
+      shows: first <= window.to ? first : undefined
+    });
+  }
+  return bands
+    .map((b) => ({ ...b, from: Math.max(b.from, window.from), to: Math.min(b.to, window.to) }))
     .filter((b) => b.to > b.from);
 }
 
@@ -199,6 +231,7 @@ const EDGE_SHARE = 0.4;
 export function hoverTime(time: number, bands: HoverBand[], msPerPixel: number): number {
   const band = bands.find((b) => time >= b.from && time <= b.to);
   if (!band) return time;
+  if (band.shows !== undefined) return band.shows;
   const { from, to, left, right } = band;
   const width = to - from;
   const near =
@@ -212,13 +245,14 @@ export function hoverTime(time: number, bands: HoverBand[], msPerPixel: number):
 const HELPER_POINTS = 1000;
 
 /**
- * Times inside the stopped periods, one thousandth of the window apart and so at
- * most 1,000. An invisible series on them lets the crosshair follow the pointer.
+ * Times inside the bands, one thousandth of the window apart and so at most 1,000
+ * in all. An invisible series on them lets the crosshair follow the pointer.
  */
 export function helperTimes(bands: HoverBand[], window: TrendPeriod): number[] {
   const step = (window.to - window.from) / HELPER_POINTS;
   const times: number[] = [];
   for (const b of bands) {
+    if (b.shows !== undefined) continue;
     const n = Math.floor((b.to - b.from) / step);
     for (let i = 0; i < n; i++) times.push(b.from + ((i + 0.5) * (b.to - b.from)) / n);
   }

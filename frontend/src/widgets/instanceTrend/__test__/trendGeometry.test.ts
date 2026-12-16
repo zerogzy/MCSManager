@@ -94,9 +94,9 @@ describe("trend line geometry", () => {
 
       it("one crossing joins the two edges, flat for traffic", () => {
         for (const line of [cpu(h), speed(h), traffic(h)]) {
-          expect(line.crossings.map((c) => c.map((p) => p[0]))).toEqual([[STOP.from, STOP.to]]);
+          expect(line.crossings.map((p) => p[0])).toEqual([STOP.from, STOP.to]);
         }
-        const [[a, b]] = traffic(h).crossings;
+        const [a, b] = traffic(h).crossings;
         expect(a[1]).toBe(b[1]);
       });
 
@@ -120,7 +120,21 @@ describe("trend line geometry", () => {
             [at(12, 33), at(21, 17)]
           ]);
           // Nothing crosses the stops at the start and the end of the range.
-          expect(line.crossings).toHaveLength(2);
+          // Two pairs in one series, with a break between them.
+          expect(line.crossings.map((p) => p[0])).toEqual([
+            at(9, 59),
+            at(10, 3),
+            at(10, 3),
+            at(10, 4),
+            at(12, 33)
+          ]);
+          expect(line.crossings.map((p) => p[1] === null)).toEqual([
+            false,
+            false,
+            true,
+            false,
+            false
+          ]);
         }
         expect(traffic(many).data[0]).toEqual([at(3, 1), 0, -1]);
         expect(lastValue(traffic(many))).toBe(total(many));
@@ -166,7 +180,7 @@ describe("trend line geometry", () => {
     const h = history(at(17), at(18), 1, [STOP], { noNetwork: (ts) => ts >= STOP.to });
     expect(speed(h).segments[1]).toBeNull();
     expect(speed(h).crossings).toEqual([]);
-    expect(cpu(h).crossings).toHaveLength(1);
+    expect(cpu(h).crossings).toHaveLength(2);
   });
 
   it("a bucket outside every span still counts toward the total", () => {
@@ -193,7 +207,7 @@ describe("trend line geometry", () => {
 describe("hoverTime", () => {
   // One pixel is one minute; the band is 60 px wide unless stated otherwise.
   const band = (width: number, left = true, right = true): HoverBand[] => [
-    { from: at(10), to: at(10) + width * MIN, left, right }
+    { kind: "stopped", from: at(10), to: at(10) + width * MIN, left, right }
   ];
   const shown = (px: number, bands: HoverBand[]) =>
     (hoverTime(at(10) + px * MIN, bands, MIN) - at(10)) / MIN;
@@ -228,7 +242,8 @@ describe("hoverTime", () => {
 
 describe("hoverBands and helperTimes", () => {
   const window = { from: at(0), to: at(24) };
-  const bandsOf = (h: History, view = window) => hoverBands(h.stoppedPeriods, [cpu(h)], view);
+  const bandsOf = (h: History, view = window, line = cpu) =>
+    hoverBands(h, runningSpans(h), [line(h)], view);
 
   it("only edges with a line count; the ends of the range and of recording do not", () => {
     const stops = [
@@ -244,15 +259,51 @@ describe("hoverBands and helperTimes", () => {
     const fresh = history(at(0), at(24), 5, [{ from: at(4), to: at(6) }], {
       recordingSince: at(4)
     });
-    expect(bandsOf(fresh)).toEqual([{ from: at(4), to: at(6), left: false, right: true }]);
+    expect(bandsOf(fresh)[0]).toEqual({
+      kind: "stopped",
+      from: at(4),
+      to: at(6),
+      left: false,
+      right: true
+    });
   });
 
   it("a band is cut to the window, and an edge outside it does not count", () => {
     const h = history(at(0), at(24), 5, [STOP]);
     expect(bandsOf(h, { from: at(17, 10), to: at(19) })).toEqual([
-      { from: at(17, 10), to: STOP.to, left: false, right: true }
+      { kind: "stopped", from: at(17, 10), to: STOP.to, left: false, right: true }
     ]);
     expect(bandsOf(h, { from: at(18), to: at(19) })).toEqual([]);
+  });
+
+  it("time before recording refers to the first value after it, also across a stop", () => {
+    const fresh = history(at(0), at(24), 5, [{ from: at(4), to: at(6) }], {
+      recordingSince: at(4)
+    });
+    const bands = bandsOf(fresh);
+    expect([at(0, 1), at(2), at(3, 59)].map((t) => hoverTime(t, bands, MIN))).toEqual([
+      at(6),
+      at(6),
+      at(6)
+    ]);
+    expect(hoverTime(at(5), bands, MIN)).toBe(at(5)); // the stop itself still reads as stopped
+    expect(helperTimes(bands, window).every((t) => t > at(4))).toBe(true);
+
+    const never = history(at(0), at(24), 5, [{ from: at(4), to: at(24) }], {
+      recordingSince: at(4)
+    });
+    expect(hoverTime(at(2), bandsOf(never), MIN)).toBe(at(2));
+  });
+
+  it("a running span without values is a blank band with its own helper points", () => {
+    const h = history(at(0), at(24), 1, [STOP], { noNetwork: (ts) => ts >= STOP.to });
+    expect(bandsOf(h, window, speed)).toEqual([
+      { kind: "stopped", ...STOP, left: true, right: false },
+      { kind: "blank", from: STOP.to, to: at(24), left: false, right: false }
+    ]);
+    const times = helperTimes(bandsOf(h, window, speed), window);
+    expect(times.some((t) => Math.abs(t - at(22)) < 2 * MIN)).toBe(true);
+    expect(bandsOf(h, window, cpu)).toHaveLength(1);
   });
 
   it("puts at most 1,000 helper points strictly inside the bands", () => {

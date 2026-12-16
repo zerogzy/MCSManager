@@ -280,6 +280,36 @@ describe("trend chart options", () => {
     expect(html).toContain(formatTooltipTime(helper(o).data[200][0]));
   });
 
+  it("running time without network statistics says no data, not not running", () => {
+    const res = withStop();
+    res.buckets.forEach((b) => {
+      if (b.t >= STOP.to) b.rx = b.tx = null;
+    });
+    const o = option("speed", res);
+    const blank = o.series.find((s: any) => s.id === "blank");
+    expect(blank.data.every((p: any) => p[0] > STOP.to && p[0] < res.to)).toBe(true);
+    const html = o.tooltip.formatter([hit(o, "blank", 50)]);
+    expect(html).toContain("TXT_CODE_instanceTrend.noData");
+    expect(html).toContain(formatTooltipTime(blank.data[50][0]));
+    // Without any stop and any statistics, the chart still answers the pointer.
+    const none = response(5);
+    none.buckets.forEach((b) => (b.rx = b.tx = null));
+    expect(option("speed", none).series.some((s: any) => s.id === "blank")).toBe(true);
+    expect(option("cpu", none).series.some((s: any) => s.id === "blank")).toBe(false);
+  });
+
+  it("many stops add one series per line, not one per stop", () => {
+    const stops = Array.from({ length: 100 }, (_, i) => ({
+      from: T0 + (i * 10 + 5) * MIN,
+      to: T0 + (i * 10 + 10) * MIN
+    }));
+    const res = response(1005, { skip: (i) => i % 10 >= 5, stoppedPeriods: stops });
+    const o = option("speed", res);
+    expect(crossings(o)).toHaveLength(2);
+    expect(crossings(o)[0].data.filter((p: any) => p[1] === null)).toHaveLength(99);
+    expect(o.series.length).toBeLessThanOrEqual(5);
+  });
+
   it("without any point the tooltip says there is no data", () => {
     const o = option("cpu", response(3));
     expect(o.tooltip.formatter([{ axisValue: T0 }])).toContain("TXT_CODE_instanceTrend.noData");

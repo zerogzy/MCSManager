@@ -56,7 +56,7 @@ New pure module `frontend/src/widgets/instanceTrend/trendGeometry.ts`:
 3. **Speed, CPU, memory**: per span, the first point sits on the span's start and the last on its end. Between them is one point in the middle of each bucket part. The edge points repeat the nearest known value of that span. A span without any known value draws nothing.
 4. **Traffic**: per span, from the running total at its start, adding each bucket part at the part's end. A bucket that straddles a stop is split by the length of its parts. A bucket that overlaps no span is added to the nearest span, so the last value always equals the summary total.
 5. **Breaks**: a `null` point at the *same time* as the span's last point. A `null` in the middle of the band would itself attract the pointer.
-6. **Crossing**: for each pair of neighbouring spans that both draw a line, a separate two-point series in the line's colour with `opacity: 0.35`, width 2, solid. Bands at the start or end of the range have only one neighbour, so they get none.
+6. **Crossing**: for each pair of neighbouring spans that both draw a line, a separate two-point series in the line's colour with `opacity: 0.35`, width 2, solid. All crossings of one line share one series with breaks between them, so many stops do not add many series. Bands at the start or end of the range have only one neighbour, so they get none.
 
 Every point carries the index of its bucket, so the tooltip can show the memory amount of exactly the plotted point.
 
@@ -78,6 +78,8 @@ The chart sets `tooltip.triggerOn: "none"`. `TrendChart.vue` listens to the char
 "Edge with a line" means a span with known values ends or starts there. The start and end of the range are not such edges.
 
 An invisible helper series (no name, no symbol, opacity 0) holds points inside each band, spaced one thousandth of the visible window apart. In the middle of a band the pointer snaps to them, so the crosshair follows the pointer and no marker shows. The formatter recognizes this series and prints "not running". The total number of helper points is capped at 1,000 by that spacing.
+
+A second invisible series covers running time without any value, such as speed without network statistics, and reads "no data" there. Time before recording refers to the first value after it. Without these two rules the pointer would snap to a stopped period far away.
 
 The formatter takes its time from the snapped point, so crosshair, marker and text always agree. The tooltip is placed next to the pointer, not next to the snapped edge, and flips at the chart's border.
 
