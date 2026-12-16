@@ -68,7 +68,16 @@ Commit rule, set by the user: commit on `feat/instance-trend-charts` without ask
 
 - [ ] 6.1 Start two new agents that did not take part in group 5. They review the whole change again (`git diff ae4bff8c..HEAD`) and check every fix from 5.2 (`git diff <reviewed commit>..HEAD`). Record the findings here
   - Round 2 reviewed commit: `ac331425ee5a20a9ec182c2b0631257335c114cf` (working tree clean except this file).
+  - Round 2 findings. Both reviewers confirmed the fixes of round 1 and had no new argument on D2. No high or medium finding.
+  - D4, low, reproduced: after the fix for D1, the test for a gap that began before the range no longer noticed a missing lookback.
+  - F4, low, reproduced: with both lines switched off in the legend, the pointer snapped to a far stop and said "not running".
+  - F5, low, reproduced: the "Not running" label is about 70 px wide in English (Russian 68, German 61), wider than the 48 px threshold, and ran over the band's edges.
+  - Round 3 reviewed commit: `160f43c8dbfb926f4730d167885b05a3cc73e46d` (working tree clean except this file).
 - [ ] 6.2 Handle the findings as in 5.2. If anything had to be fixed, repeat 6.1 with new agents, until a round has no finding left to fix. Record each round here
+  - D4 fixed: one more test. It fails when the lookback is removed (tried), and passes with it. `src/service/instance_trend`: 54 tests passed.
+  - F4 fixed: no tooltip while every line is switched off; a render switches them on again. New test, and seen in Chrome.
+  - F5 fixed: the label also needs room for its own width. Design D5 updated, new test, seen in Chrome in English.
+  - Test files run: `trendChartOptions` and `TrendChart`, 39 tests passed. The pixel walk of 4.3 was repeated: 32 walks, 0 mismatches.
 
 ## 7. Full test run
 
