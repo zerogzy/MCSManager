@@ -22,18 +22,11 @@ function readId(value: any, field: string) {
   return value;
 }
 
-function parseSyncPayload(data: any): SftpSyncPayload {
-  if (!data || typeof data !== "object") invalid("data");
-  if (typeof data.enabled !== "boolean") invalid("enabled");
-  if (!Array.isArray(data.entitlements) || data.entitlements.length > MAX_ENTITLEMENTS) {
-    invalid("entitlements");
-  }
-  const seen = new Set<string>();
-  const entitlements = data.entitlements.map((item: any) => {
+/** One entitlement, or undefined when any field is invalid. */
+function parseEntitlement(item: any): SftpSyncPayload["entitlements"][number] | undefined {
+  try {
     if (!item || typeof item !== "object") invalid("entitlements");
     const userUuid = readId(item.userUuid, "userUuid");
-    if (seen.has(userUuid)) invalid("userUuid");
-    seen.add(userUuid);
     if (typeof item.userName !== "string" || item.userName.length > 128) invalid("userName");
     if (typeof item.allInstances !== "boolean") invalid("allInstances");
     if (!Array.isArray(item.instanceUuids) || item.instanceUuids.length > MAX_INSTANCES_PER_USER) {
@@ -54,13 +47,52 @@ function parseSyncPayload(data: any): SftpSyncPayload {
       allInstances: item.allInstances,
       instanceUuids
     };
-  });
-  return { enabled: data.enabled, entitlements };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Validate a sync (harden-sftp-server design D7, second review). A payload whose
+ * structure is invalid throws; an invalid entry grants nothing (it is dropped,
+ * and so are all entries of a user listed twice) while the valid ones apply.
+ */
+function parseSyncPayload(data: any): { payload: SftpSyncPayload; rejected: number } {
+  if (!data || typeof data !== "object") invalid("data");
+  if (typeof data.enabled !== "boolean") invalid("enabled");
+  if (!Array.isArray(data.entitlements) || data.entitlements.length > MAX_ENTITLEMENTS) {
+    invalid("entitlements");
+  }
+  const parsed = data.entitlements.map(parseEntitlement);
+  const count = new Map<string, number>();
+  for (const entry of parsed) {
+    if (entry) count.set(entry.userUuid, (count.get(entry.userUuid) ?? 0) + 1);
+  }
+  const entitlements = parsed.filter(
+    (entry: ReturnType<typeof parseEntitlement>): entry is NonNullable<typeof entry> =>
+      !!entry && count.get(entry.userUuid) === 1
+  );
+  return {
+    payload: { enabled: data.enabled, entitlements },
+    rejected: data.entitlements.length - entitlements.length
+  };
 }
 
 routerApp.on("sftp/sync", async (ctx, data) => {
   try {
-    const payload = parseSyncPayload(data);
+    let parsed: ReturnType<typeof parseSyncPayload>;
+    try {
+      parsed = parseSyncPayload(data);
+    } catch (error) {
+      // Fail closed: a sync the daemon cannot read must not leave the previous
+      // entitlements in force. SFTP stays off until a valid sync arrives.
+      sftpService.store.applySync({ enabled: false, entitlements: [] });
+      await sftpService.reconcile().catch(() => {});
+      logger.warn("SFTP disabled: the panel sent an invalid sync");
+      throw error;
+    }
+    const { payload, rejected } = parsed;
+    if (rejected > 0) logger.warn(`SFTP sync: ${rejected} invalid entitlement(s) granted nothing`);
     sftpService.rememberPanelSocket(ctx.socket);
     sftpService.store.applySync(payload);
     try {
@@ -70,7 +102,7 @@ routerApp.on("sftp/sync", async (ctx, data) => {
       // The sync itself is applied; the bind failure is kept and reported by sftp/info.
       logger.warn("SFTP listener reconcile after sync failed:", error?.message ?? error);
     }
-    protocol.response(ctx, sftpService.info());
+    protocol.response(ctx, { ...sftpService.info(), rejected });
   } catch (error: any) {
     protocol.responseError(ctx, error);
   }

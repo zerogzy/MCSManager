@@ -90,7 +90,9 @@ class DiskLimitService {
 
   private getCheckDefaultValue(instance: Instance, maxSpace = 0) {
     instance.info.storageUsage = 0;
-    instance.info.storageLimit = maxSpace;
+    // instance.info holds bytes (the frontend formats both values as bytes); the
+    // returned summary below is in GB like the measured one.
+    instance.info.storageLimit = convertGBToBytes(maxSpace);
     return {
       isFull: false,
       storageLimit: maxSpace,

@@ -39,8 +39,6 @@ const local = (...parts: string[]) => path.join(fx.dir(), ...parts);
 
 beforeEach(() => {
   inst().status.mockImplementation(() => 0);
-  inst().info.storageUsage = 0;
-  inst().info.storageLimit = 0;
   fx.ownership.mockClear();
 });
 
@@ -70,39 +68,6 @@ describe.each([
     expect(fs.readFileSync(local("keep.txt"), "utf-8")).toBe("keep");
     expect(fs.existsSync(local("keepdir"))).toBe(true);
     expect(fs.existsSync(local("newdir"))).toBe(false);
-  });
-});
-
-describe("disk quota", () => {
-  it("refuses new files and writes once usage reached the limit, reads still work", async () => {
-    fs.writeFileSync(local("full.txt"), "original");
-    inst().info.storageLimit = 1024;
-    inst().info.storageUsage = 1024;
-    const err = await new Promise<any>((resolve) =>
-      sftp.writeFile("/new-on-full.txt", "x", (e: any) => resolve(e))
-    );
-    expect(err?.code).toBe(STATUS_CODE.FAILURE);
-    expect(String(err?.message)).toMatch(/quota/i);
-    expect(fs.existsSync(local("new-on-full.txt"))).toBe(false);
-    expect(await codeOf(p.mkdir(sftp, "/dir-on-full"))).toBe(STATUS_CODE.FAILURE);
-    expect((await p.readFile(sftp, "/full.txt")).toString()).toBe("original");
-  });
-
-  it("refuses WRITE on a handle opened before the quota was reached", async () => {
-    const handle = await p.open(sftp, "/growing.txt", "w");
-    await p.write(sftp, handle, Buffer.from("first"), 0);
-    inst().info.storageLimit = 10;
-    inst().info.storageUsage = 20;
-    expect(await codeOf(p.write(sftp, handle, Buffer.from("second"), 5))).toBe(STATUS_CODE.FAILURE);
-    await p.close(sftp, handle);
-    expect(fs.readFileSync(local("growing.txt"), "utf-8")).toBe("first");
-  });
-
-  it("a limit of 0 means no quota", async () => {
-    inst().info.storageLimit = 0;
-    inst().info.storageUsage = 999999;
-    await p.writeFile(sftp, "/no-quota.txt", "ok");
-    expect(fs.existsSync(local("no-quota.txt"))).toBe(true);
   });
 });
 

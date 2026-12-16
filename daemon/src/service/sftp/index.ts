@@ -6,6 +6,7 @@ import logger from "../log";
 import { Packet } from "../protocol";
 import InstanceSubsystem from "../system_instance";
 import { SftpCredentialStore } from "./credential_store";
+import { ConfinementDiagnostics } from "./diagnostics";
 import { getSftpHostKey } from "./host_key";
 import { SftpPanelPresence } from "./panel_presence";
 import { SftpServer } from "./sftp_server";
@@ -22,6 +23,7 @@ class SftpService {
   // Authenticated panel sockets that have sent a sync; summaries go to these, and
   // SFTP stops when all of them have been gone for the grace period (design D6).
   private readonly panels = new SftpPanelPresence<Socket>(() => this.stopWithoutPanel());
+  private readonly diagnostics = new ConfinementDiagnostics();
 
   constructor() {
     this.store = new SftpCredentialStore(() =>
@@ -49,8 +51,10 @@ class SftpService {
     });
   }
 
-  reconcile() {
-    return this.server.reconcile();
+  async reconcile() {
+    await this.server.reconcile();
+    // Once, when SFTP first listens: conditions that weaken confinement (design D14).
+    if (this.server.isListening()) this.diagnostics.report((message) => logger.warn(message));
   }
 
   info() {

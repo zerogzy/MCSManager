@@ -1,3 +1,4 @@
+import { execFileSync, spawn } from "child_process";
 import fs from "fs-extra";
 import os from "os";
 import path from "path";
@@ -8,12 +9,28 @@ vi.mock("../../i18n", () => ({ $t: (key: string) => key }));
 import { procFdAvailable } from "../fd_path";
 import { syncPathOwnershipWithinRoot } from "../file_ownership";
 
-// The ownership sync checks the real path, then lstat + open(O_NOFOLLOW) and
-// compares device/inode. A parent directory swapped for a link after the real
-// path check makes lstat and open agree on a file outside the workspace; the
-// descriptor's kernel path (/proc/self/fd) must catch it (harden-sftp-server D1).
+// The ownership sync checks the real path, then lstat, then names the entry with
+// an O_PATH descriptor (never opening it) and compares device/inode. A parent
+// directory swapped for a link after the real path check makes lstat and the
+// descriptor agree on a file outside the workspace; the descriptor's kernel path
+// (/proc/self/fd) must catch it. An entry swapped for a FIFO or device after the
+// lstat must not be opened at all (harden-sftp-server D1, second review).
 
 const linux = process.platform === "linux" && procFdAvailable();
+const isRoot = process.getuid?.() === 0;
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Reports whether anybody opens the FIFO (a blocked writer's open returns). */
+function watchFifoOpen(fifo: string) {
+  const child = spawn(
+    process.execPath,
+    ["-e", "require('fs').openSync(process.argv[1], 'w'); process.stdout.write('opened')", fifo],
+    { stdio: ["ignore", "pipe", "ignore"] }
+  );
+  let opened = false;
+  child.stdout!.on("data", () => (opened = true));
+  return { opened: () => opened, kill: () => child.kill("SIGKILL") };
+}
 
 let root: string;
 let ws: string;
@@ -37,10 +54,56 @@ afterEach(() => {
 describe.skipIf(!linux)("syncPathOwnershipWithinRoot (Linux)", () => {
   const own = () => ({ uid: process.getuid!(), gid: process.getgid!() });
 
-  it("chowns a file inside the workspace", async () => {
-    const fchown = vi.spyOn(fs, "fchown");
+  it("chowns a file inside the workspace through its descriptor", async () => {
+    const chown = vi.spyOn(fs, "chown");
     await syncPathOwnershipWithinRoot(ws, path.join(ws, "a", "file.txt"), own());
-    expect(fchown).toHaveBeenCalledTimes(1);
+    expect(chown).toHaveBeenCalledTimes(1);
+    expect(String(chown.mock.calls[0][0])).toMatch(/^\/proc\/self\/fd\/\d+$/);
+  });
+
+  it.skipIf(!isRoot)("changes the owner of the file and the directory themselves", async () => {
+    await syncPathOwnershipWithinRoot(ws, path.join(ws, "a", "file.txt"), {
+      uid: 65534,
+      gid: 65534
+    });
+    await syncPathOwnershipWithinRoot(ws, path.join(ws, "a"), { uid: 65534, gid: 65534 });
+    expect(fs.lstatSync(path.join(ws, "a", "file.txt")).uid).toBe(65534);
+    expect(fs.lstatSync(path.join(ws, "a")).gid).toBe(65534);
+    expect(fs.lstatSync(path.join(outside, "file.txt")).uid).toBe(0);
+  });
+
+  it("never opens an entry swapped for a FIFO after the lstat", async () => {
+    const pipe = path.join(ws, "a", "pipe");
+    execFileSync("mkfifo", [pipe]);
+    const writer = watchFifoOpen(pipe);
+    try {
+      await sleep(300); // the writer is blocked until somebody opens the FIFO
+      // The lstat still sees the regular file that was there before the swap.
+      const stale = fs.lstatSync(path.join(ws, "a", "file.txt"));
+      const lstat = fs.lstat.bind(fs) as (p: string) => Promise<fs.Stats>;
+      vi.spyOn(fs, "lstat").mockImplementation((async (p: string) =>
+        p === pipe ? stale : lstat(p)) as any);
+      const chown = vi.spyOn(fs, "chown");
+      await expect(syncPathOwnershipWithinRoot(ws, pipe, own())).rejects.toThrow(
+        "TXT_CODE_file_ownership.targetChanged"
+      );
+      await sleep(300);
+      expect(writer.opened()).toBe(false);
+      expect(chown).not.toHaveBeenCalled();
+    } finally {
+      writer.kill();
+    }
+  });
+
+  it.skipIf(!isRoot)("leaves a device node alone", async () => {
+    const node = path.join(ws, "a", "null");
+    execFileSync("mknod", [node, "c", "1", "3"]);
+    const chown = vi.spyOn(fs, "chown");
+    const open = vi.spyOn(fs, "open");
+    await syncPathOwnershipWithinRoot(ws, node, { uid: 65534, gid: 65534 });
+    expect(open).not.toHaveBeenCalled();
+    expect(chown).not.toHaveBeenCalled();
+    expect(fs.lstatSync(node).uid).toBe(0);
   });
 
   it("refuses when the parent was swapped for a link after the real-path check", async () => {
@@ -51,10 +114,11 @@ describe.skipIf(!linux)("syncPathOwnershipWithinRoot (Linux)", () => {
     const realpath = fs.realpath.bind(fs) as (p: string) => Promise<string>;
     vi.spyOn(fs, "realpath").mockImplementation((async (p: string) =>
       p === path.join(ws, "a", "file.txt") ? p : realpath(p)) as any);
-    const fchown = vi.spyOn(fs, "fchown");
+    const chown = vi.spyOn(fs, "chown");
     await expect(
       syncPathOwnershipWithinRoot(ws, path.join(ws, "a", "file.txt"), own())
     ).rejects.toThrow("TXT_CODE_file_ownership.outsideWorkspace");
-    expect(fchown).not.toHaveBeenCalled();
+    expect(chown).not.toHaveBeenCalled();
+    expect(fs.readFileSync(path.join(outside, "file.txt"), "utf8")).toBe("outside");
   });
 });

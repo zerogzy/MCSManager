@@ -1,5 +1,11 @@
 import net from "net";
-import { Server, type AuthContext, type Connection, type SFTPWrapper } from "ssh2";
+import {
+  Server,
+  type AuthContext,
+  type Connection,
+  type ServerConfig,
+  type SFTPWrapper
+} from "ssh2";
 import type Instance from "../../entity/instance/instance";
 import type FileManager from "../system_file";
 import type { SftpCredentialStore, SftpIdentity } from "./credential_store";
@@ -16,6 +22,19 @@ import { SftpSessionStats, type SftpSessionSummary } from "./session_stats";
 
 // Password only: the panel issues no SSH keys (design D4).
 const AUTH_METHODS: AuthContext["method"][] = ["password"];
+// No compression: it is negotiable before login, and a 30 KB packet inflates to
+// 30 MB. Only key exchanges that are cheap for the daemon: the large
+// Diffie-Hellman groups cost ~9 ms of CPU each (design D3, third review).
+const ALGORITHMS: ServerConfig["algorithms"] = {
+  compress: ["none"],
+  kex: [
+    "curve25519-sha256",
+    "curve25519-sha256@libssh.org",
+    "ecdh-sha2-nistp256",
+    "ecdh-sha2-nistp384",
+    "ecdh-sha2-nistp521"
+  ]
+};
 const REFUSED_SESSION_REQUESTS = [
   "pty",
   "window-change",
@@ -71,6 +90,8 @@ export class SftpServer {
   private readonly connections = new Map<string, RawConnection>();
   private readonly limiter: SftpConnectionLimiter;
   private readonly limits: typeof SFTP_LIMITS;
+  // Live SFTP sessions, for flowStates().
+  private readonly flows = new Set<{ userUuid: string; state: () => Record<string, any> }>();
 
   constructor(private readonly options: SftpServerOptions) {
     this.limits = { ...SFTP_LIMITS, ...options.limits };
@@ -152,8 +173,9 @@ export class SftpServer {
 
   private listen(ip: string, port: number) {
     const hostKey = this.options.hostKey();
-    const ssh = new Server({ hostKeys: [hostKey.privateKey] }, (client, info) =>
-      this.onSshConnection(client, `${info.ip}:${info.port}`, info.ip)
+    const ssh = new Server(
+      { hostKeys: [hostKey.privateKey], algorithms: ALGORITHMS },
+      (client, info) => this.onSshConnection(client, `${info.ip}:${info.port}`, info.ip)
     );
     const listener = net.createServer((socket) => this.onSocket(socket, ssh, port));
     return new Promise<void>((resolve, reject) => {
@@ -246,6 +268,79 @@ export class SftpServer {
     // peer's delayed ACK (~40 ms), capping throughput at a few hundred KiB/s.
     socket.setNoDelay(true);
     ssh.injectSocket(socket);
+    this.gateInput(conn);
+  }
+
+  /**
+   * Gate the connection's input below SSH, so it covers every message, also those
+   * ssh2 answers itself (login, global and channel requests) (design D3, third
+   * review):
+   *  - a client that does not read what the daemon sent is paused until it does
+   *    (ssh2 writes replies into the socket without looking at write()'s result);
+   *  - one chunk (64 KiB) is handled per event loop turn. libuv otherwise reads up
+   *    to 2 MiB in a row, tens of thousands of small requests, while nothing else
+   *    in the daemon runs.
+   */
+  private gateInput(conn: RawConnection) {
+    const { socket } = conn;
+    let received = 0;
+    let unread = false;
+    const resume = () => {
+      if (!unread && socket.isPaused()) socket.resume();
+    };
+    // ssh2 has paused the socket until it attaches its own listener, so this one
+    // does not start the flow.
+    socket.on("data", (chunk: Buffer) => {
+      if (socket.writableNeedDrain) {
+        received += chunk.length;
+        const limit = conn.authenticated
+          ? this.limits.unreadInputBytes
+          : this.limits.unreadInputBytesBeforeLogin;
+        if (received >= limit) unread = true;
+      } else {
+        received = 0;
+      }
+      socket.pause();
+      setImmediate(resume);
+    });
+    socket.on("drain", () => {
+      received = 0;
+      unread = false;
+      resume();
+    });
+  }
+
+  /**
+   * Limit key exchanges after the first one: none before login, at most
+   * maxKeyExchangesPerMinute after it, each finished within keyExchangeTimeoutMs
+   * (design D3, third review). Called when the first one has completed, so this
+   * listener runs after ssh2 has parsed the data.
+   */
+  private limitKeyExchanges(client: Connection, conn: RawConnection, address: string) {
+    let timer: NodeJS.Timeout | undefined;
+    let recent: number[] = [];
+    const close = (reason: string) => {
+      this.options.log.warn(`SFTP connection from ${address} closed: ${reason}`);
+      this.endConnection(conn);
+    };
+    conn.socket.on("data", () => {
+      if (timer || (client as any)._protocol?._kexinit === undefined) return;
+      if (!conn.authenticated) return close("another key exchange before login");
+      timer = setTimeout(
+        () => close("key exchange not finished"),
+        this.limits.keyExchangeTimeoutMs
+      );
+    });
+    client.on("rekey", () => {
+      clearTimeout(timer);
+      timer = undefined;
+      if (!conn.authenticated) return close("another key exchange before login");
+      const now = Date.now();
+      recent = recent.filter((at) => now - at < 60 * 1000);
+      recent.push(now);
+      if (recent.length > this.limits.maxKeyExchangesPerMinute) close("too many key exchanges");
+    });
+    conn.socket.once("close", () => clearTimeout(timer));
   }
 
   private onSshConnection(client: Connection, key: string, address: string) {
@@ -259,6 +354,7 @@ export class SftpServer {
     client.once("handshake", () => {
       conn.handshaked = true;
       clearTimeout(conn.handshakeTimer);
+      this.limitKeyExchanges(client, conn, address);
     });
     const { store, log } = this.options;
     let identity: SftpIdentity | undefined;
@@ -269,6 +365,7 @@ export class SftpServer {
     let closeHandles: (() => Promise<void>) | undefined;
     let ended = false;
     let attempts = 0;
+    let authRequests = 0;
 
     const end = () => this.endConnection(conn);
     const describe = () =>
@@ -284,8 +381,13 @@ export class SftpServer {
     };
 
     client.on("authentication", (ctx: AuthContext) => {
+      if (++authRequests > this.limits.maxAuthRequests) {
+        ctx.reject(AUTH_METHODS);
+        end();
+        return;
+      }
       // Other methods (none, publickey, keyboard-interactive) are rejected without
-      // counting as an attempt; clients try them before falling back to password.
+      // counting as a password attempt; clients try them before falling back to it.
       if (ctx.method !== "password") return ctx.reject(AUTH_METHODS);
       if (++attempts > this.limits.maxAuthAttempts) {
         ctx.reject(AUTH_METHODS);
@@ -294,11 +396,9 @@ export class SftpServer {
       }
       const matched = store.verifyPassword(ctx.username, ctx.password);
       if (!matched) return ctx.reject(AUTH_METHODS);
-      const release = this.limiter.acquireSession(matched.userUuid, matched.instanceUuid);
+      const release = this.limiter.acquireSession(matched.userUuid);
       if (!release) {
-        log.warn(
-          `SFTP login refused: too many sessions for ${matched.userName} on ${matched.instanceUuid}`
-        );
+        log.warn(`SFTP login refused: too many sessions for ${matched.userName} on this node`);
         return ctx.reject(AUTH_METHODS);
       }
       identity = matched;
@@ -325,13 +425,29 @@ export class SftpServer {
       log.info(`SFTP login ${describe()}`);
       resetIdle();
 
-      client.on("session", (accept) => {
+      // At most a few open session channels per connection (design D8, second
+      // review): SFTP clients use one; some clients keep a channel open after a
+      // refused shell or exec request. Only one runs the SFTP subsystem, and data
+      // on the others is dropped by ssh2. A closed channel frees its slot.
+      let openSessionChannels = 0;
+      client.on("session", (accept, reject) => {
+        if (openSessionChannels >= this.limits.maxSessionChannels) {
+          reject();
+          return;
+        }
+        openSessionChannels++;
         const session = accept();
+        session.once("close", () => openSessionChannels--);
         for (const event of REFUSED_SESSION_REQUESTS) {
           session.on(event as any, (_accept: any, reject?: () => void) => reject?.());
         }
-        session.on("sftp", (acceptSftp) => {
-          if (closeHandles) return; // one SFTP subsystem per connection
+        session.on("sftp", (acceptSftp, rejectSftp) => {
+          const packetSize = Number((session as any)._chanInfo?.outgoing?.packetSize);
+          // One SFTP subsystem per connection, with a usable packet size.
+          if (closeHandles || !(packetSize >= this.limits.minChannelPacketSize)) {
+            rejectSftp?.();
+            return;
+          }
           const sftp: SFTPWrapper = acceptSftp();
           closeHandles = this.serveSftp(sftp, identity!, instance, stats!, resetIdle, end);
         });
@@ -416,6 +532,16 @@ export class SftpServer {
       // Ending an already closed connection is harmless.
       setTimeout(end, END_OF_INPUT_GRACE_MS).unref?.();
     });
-    return handler.closeAll;
+    const flow = { userUuid: identity.userUuid, state: handler.flowState };
+    this.flows.add(flow);
+    return async () => {
+      this.flows.delete(flow);
+      await handler.closeAll();
+    };
+  }
+
+  /** Flow-control state of every live SFTP session (tests and diagnostics). */
+  flowStates() {
+    return Array.from(this.flows, (flow) => ({ userUuid: flow.userUuid, ...flow.state() }));
   }
 }

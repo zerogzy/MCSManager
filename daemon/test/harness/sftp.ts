@@ -25,19 +25,27 @@ export interface FakeInstance {
   status: ReturnType<typeof vi.fn>;
   info: { storageUsage?: number; storageLimit?: number };
   config: { runAs?: string };
+  isGlobalInstance: () => boolean;
   absoluteCwdPath: () => string;
+}
+
+/** An ed25519 key pair that ssh2 can read back. */
+function generateKeyPair() {
+  // ssh2 1.16 cannot parse about 0.3 % of the ed25519 keys it generates itself
+  // ("Malformed OpenSSH private key", measured 21 of 7000). Generate until it can.
+  for (let attempt = 0; ; attempt++) {
+    const pair = utils.generateKeyPairSync("ed25519");
+    if (!(utils.parseKey(pair.private) instanceof Error) || attempt >= 20) return pair;
+  }
 }
 
 /** A client key pair, to show that public-key login is refused. */
 export function makeKeyPair() {
-  const pair = utils.generateKeyPairSync("ed25519");
+  const pair = generateKeyPair();
   return { privateKey: pair.private, publicLine: pair.public };
 }
 
-const HOST_KEY = (() => {
-  const { private: privateKey } = utils.generateKeyPairSync("ed25519");
-  return { privateKey, fingerprint: "SHA256:test" };
-})();
+const HOST_KEY = { privateKey: generateKeyPair().private, fingerprint: "SHA256:test" };
 
 export function createSftpFixture(opts: { limits?: Partial<typeof SFTP_LIMITS> } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "mcsm-sftp-"));
@@ -50,6 +58,7 @@ export function createSftpFixture(opts: { limits?: Partial<typeof SFTP_LIMITS> }
       status: vi.fn(() => 0),
       info: {},
       config: {},
+      isGlobalInstance: () => false,
       absoluteCwdPath: () => dir
     });
   }

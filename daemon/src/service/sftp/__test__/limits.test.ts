@@ -27,10 +27,17 @@ describe("limits defaults", () => {
       maxUnauthenticated: 128,
       earlyDropStart: 32,
       maxUnauthenticatedPerAddress: 16,
-      maxSessionsPerUserInstance: 32,
+      maxSessionsPerUser: 10,
       idleTimeoutMs: 30 * 60 * 1000,
       maxHandles: 64,
-      maxAuthAttempts: 6
+      maxAuthAttempts: 6,
+      maxAuthRequests: 20,
+      maxSessionChannels: 4,
+      minChannelPacketSize: 1024,
+      unreadInputBytesBeforeLogin: 64 * 1024,
+      unreadInputBytes: 256 * 1024,
+      maxKeyExchangesPerMinute: 60,
+      keyExchangeTimeoutMs: 120000
     });
   });
 });
@@ -100,14 +107,14 @@ describe("SftpConnectionLimiter", () => {
     expect(limiter.dropProbability()).toBe(0);
   });
 
-  it("caps sessions per user and instance", () => {
-    const limiter = new SftpConnectionLimiter({ ...SFTP_LIMITS, maxSessionsPerUserInstance: 2 });
-    const r1 = limiter.acquireSession("u", "i");
-    expect(limiter.acquireSession("u", "i")).toBeDefined();
-    expect(limiter.acquireSession("u", "i")).toBeUndefined();
-    expect(limiter.acquireSession("u", "other")).toBeDefined();
+  it("caps sessions per user across instances", () => {
+    const limiter = new SftpConnectionLimiter({ ...SFTP_LIMITS, maxSessionsPerUser: 2 });
+    const r1 = limiter.acquireSession("u");
+    expect(limiter.acquireSession("u")).toBeDefined();
+    expect(limiter.acquireSession("u")).toBeUndefined();
+    expect(limiter.acquireSession("other-user")).toBeDefined();
     r1!();
-    expect(limiter.acquireSession("u", "i")).toBeDefined();
+    expect(limiter.acquireSession("u")).toBeDefined();
   });
 });
 
@@ -148,6 +155,19 @@ describe("SftpRateLimiter", () => {
     expect(limiter.reserve(RATE_PACKET_BYTES * 10)).toBe(0);
     rate = 1;
     expect(limiter.reserve(RATE_PACKET_BYTES * 10)).toBeGreaterThan(9_000);
+  });
+});
+
+describe("SftpRateLimiter: session end", () => {
+  it("a waiting transfer returns at once when the session ends", async () => {
+    const limiter = new SftpRateLimiter(() => 1);
+    const ended = new AbortController();
+    const started = Date.now();
+    const waiting = limiter.consume(10 * 1024 * 1024, ended.signal); // 160 s at 64 KiB/s
+    setTimeout(() => ended.abort(), 50);
+    await waiting;
+    await limiter.consume(10 * 1024 * 1024, ended.signal); // already ended
+    expect(Date.now() - started).toBeLessThan(2000);
   });
 });
 
@@ -212,8 +232,8 @@ describe("connection limits on a real server", () => {
     expect(await closedWithin(socket, 3000)).toBe(true);
   });
 
-  it("caps sessions per user and instance", async () => {
-    fx = createSftpFixture({ limits: { maxSessionsPerUserInstance: 1 } });
+  it("caps sessions per user", async () => {
+    fx = createSftpFixture({ limits: { maxSessionsPerUser: 1 } });
     fx.entitle();
     const password = await fx.issuePassword();
     const first = await fx.connect({ password });

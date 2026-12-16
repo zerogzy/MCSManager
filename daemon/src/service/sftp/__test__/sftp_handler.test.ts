@@ -167,6 +167,21 @@ describe("SFTP handler: basic operations", () => {
     expect(fs.statSync(fx.dir()).mode).toBe(before);
   });
 
+  it("refuses set-stat through a link that points to the workspace root", async () => {
+    fs.symlinkSync(fx.dir(), local("self"), process.platform === "win32" ? "junction" : "dir");
+    try {
+      const before = fs.statSync(fx.dir());
+      expect(
+        await codeOf(p.setstat(sftp, "/self", { mode: 0o700, atime: 1000, mtime: 1000 }))
+      ).toBe(STATUS_CODE.PERMISSION_DENIED);
+      const after = fs.statSync(fx.dir());
+      expect(after.mode).toBe(before.mode);
+      expect(after.mtimeMs).toBe(before.mtimeMs);
+    } finally {
+      fs.unlinkSync(local("self"));
+    }
+  });
+
   it.skipIf(process.platform === "win32")("never applies the world-write bit", async () => {
     fs.writeFileSync(local("ww.txt"), "x");
     await p.setstat(sftp, "/ww.txt", { mode: 0o777 });

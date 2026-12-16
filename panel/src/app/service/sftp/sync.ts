@@ -13,12 +13,56 @@ import { listenSessionSummaries } from "./session_summary";
 
 export const SFTP_SYNC_DEBOUNCE_MS = 300;
 const SYNC_TIMEOUT_MS = 6000;
+// A push that failed for a connected node is retried after these delays, the
+// last one repeating, until a push succeeds or the node disconnects (a
+// reconnect syncs anyway). harden-sftp-server design D7, second review.
+export const SFTP_RETRY_FIRST_MS = 5000;
+export const SFTP_RETRY_MAX_MS = 60000;
 
 export interface SftpDaemonInfo {
   fingerprint: string;
   port: number;
   listening: boolean;
   error: string;
+  // Entitlement entries the daemon rejected as invalid (they grant nothing).
+  rejected?: number;
+}
+
+interface RetryState {
+  timer?: NodeJS.Timeout;
+  delay: number;
+}
+
+const retries = new Map<string, RetryState>();
+
+function clearRetry(daemonId: string) {
+  const state = retries.get(daemonId);
+  if (state?.timer) clearTimeout(state.timer);
+  retries.delete(daemonId);
+}
+
+/** Drop every pending retry (tests). */
+export function cancelSftpRetries() {
+  for (const daemonId of Array.from(retries.keys())) clearRetry(daemonId);
+}
+
+/** Retry the push to a connected node, with a growing delay. */
+function scheduleRetry(daemonId: string) {
+  const previous = retries.get(daemonId);
+  const delay = previous ? Math.min(previous.delay * 2, SFTP_RETRY_MAX_MS) : SFTP_RETRY_FIRST_MS;
+  if (previous?.timer) clearTimeout(previous.timer);
+  const state: RetryState = { delay };
+  state.timer = setTimeout(() => {
+    state.timer = undefined;
+    const service = RemoteServiceSubsystem.getInstance(daemonId);
+    if (!service?.available) {
+      retries.delete(daemonId); // disconnected: the reconnect syncs
+      return;
+    }
+    syncOne(service).catch(() => {});
+  }, delay);
+  state.timer.unref?.();
+  retries.set(daemonId, state);
 }
 
 function buildSftpSyncPayload(daemonId: string): SftpSyncPayload {
@@ -39,16 +83,32 @@ export interface SftpSyncOutcome {
 async function syncOne(service: RemoteService): Promise<SftpSyncOutcome> {
   const daemonId = service.uuid;
   if (!service.available) return { daemonId, ok: false };
+  // This push supersedes a pending retry; the backoff continues if it fails.
+  const pending = retries.get(daemonId);
+  if (pending?.timer) clearTimeout(pending.timer);
   try {
     const info = await new RemoteRequest(service).request<SftpDaemonInfo>(
       "sftp/sync",
       buildSftpSyncPayload(daemonId),
       SYNC_TIMEOUT_MS
     );
+    if (retries.has(daemonId)) logger.info(`SFTP sync to node ${daemonId} succeeded again`);
+    clearRetry(daemonId);
+    if (Number(info?.rejected) > 0) {
+      logger.warn(
+        `SFTP sync to node ${daemonId}: ${info.rejected} invalid entitlement(s) were rejected`
+      );
+    }
     return { daemonId, ok: true, info };
   } catch (error: any) {
-    // Older daemons do not know sftp/*; they simply offer no SFTP.
-    logger.warn(`SFTP sync to node ${daemonId} failed: ${error?.message ?? error}`);
+    // Older daemons do not know sftp/*; they simply offer no SFTP. Logged once
+    // per run of failures; the retries stay quiet.
+    if (!retries.has(daemonId)) {
+      logger.warn(
+        `SFTP sync to node ${sftpNodeName(service)} (${daemonId}) failed: ${error?.message ?? error}`
+      );
+    }
+    scheduleRetry(daemonId);
     return { daemonId, ok: false };
   }
 }

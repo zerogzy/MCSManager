@@ -1,4 +1,5 @@
 import Dockerode from "dockerode";
+import { convertGBToBytes } from "../../../service/disk_limit_service";
 import { DefaultDocker } from "../../../service/docker_service";
 import Instance from "../../instance/instance";
 import { ILifeCycleTask } from "../../instance/life_cycle";
@@ -190,7 +191,8 @@ export default class DockerStatsTask implements ILifeCycleTask {
       readBytes: undefined,
       writeBytes: undefined,
       storageUsage: 0,
-      storageLimit: instance.config.docker?.maxSpace ?? 0
+      // Bytes, like the measured value (it held the GB count before).
+      storageLimit: convertGBToBytes(Number(instance.config.docker?.maxSpace) || 0)
     };
   }
 }

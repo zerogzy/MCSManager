@@ -63,15 +63,21 @@ class UserSubsystem {
   async edit(uuid: string, config: any) {
     const instance = this.getInstance(uuid);
     if (!instance) return;
+    // Everything that can be refused is checked before anything changes: a
+    // refused edit must not leave a new permission in memory unsaved and
+    // unsynced to the nodes' SFTP (harden-sftp-server design D7).
     // Renaming goes through the same format guard as create() - an admin edit
     // must not be a bypass for control characters / blank / overlong names.
     // Unchanged names are NOT re-validated so legacy rows (created before the
     // guard existed) stay editable - the admin edit form round-trips whole rows.
-    if (config.userName) {
-      if (config.userName !== instance.userName && !this.validateUserName(config.userName))
-        throw new Error($t("TXT_CODE_router.user.invalidUserName"));
-      instance.userName = config.userName;
-    }
+    if (
+      config.userName &&
+      config.userName !== instance.userName &&
+      !this.validateUserName(config.userName)
+    )
+      throw new Error($t("TXT_CODE_router.user.invalidUserName"));
+    if (config.instances) this.validateUserInstances(config.instances);
+    if (config.userName) instance.userName = config.userName;
     if (config.isInit != null) instance.isInit = Boolean(config.isInit);
     // `!= null` (not truthy): permission=0 (GUEST) must be assignable. Only
     // real numbers / numeric strings are accepted - booleans and empty strings
@@ -157,13 +163,19 @@ class UserSubsystem {
     return flag;
   }
 
+  private validateUserInstances(instanceIds: IUserApp[]) {
+    if (!Array.isArray(instanceIds))
+      throw new Error("Type error, The instances of user must be IUserHaveInstance array.");
+    instanceIds.forEach((value) => {
+      if (!value?.daemonId || !value?.instanceUuid)
+        throw new Error("Type error, The instances of user must be IUserHaveInstance array.");
+    });
+  }
+
   setUserInstances(uuid: string, instanceIds: IUserApp[]) {
     const user = this.getInstance(uuid);
     if (!user) return;
-    instanceIds.forEach((value) => {
-      if (!value.daemonId || !value.instanceUuid)
-        throw new Error("Type error, The instances of user must be IUserHaveInstance array.");
-    });
+    this.validateUserInstances(instanceIds);
     user.instances = [];
     instanceIds.forEach((value) => {
       user.instances.push({

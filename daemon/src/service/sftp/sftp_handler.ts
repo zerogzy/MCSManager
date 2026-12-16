@@ -5,10 +5,8 @@ import type Instance from "../../entity/instance/instance";
 import type FileManager from "../system_file";
 import type { SftpIdentity } from "./credential_store";
 import { SFTP_LIMITS, SftpRateLimiter } from "./limits";
-import { SftpQuota, SftpQuotaExceededError } from "./quota";
 import type { SftpSessionStats } from "./session_stats";
-import { isInsideRoot } from "../../tools/fd_path";
-import { WorkspaceFs } from "./workspace_fs";
+import { type OpenedDir, WorkspaceFs, writeFully } from "./workspace_fs";
 
 // Window re-extension for the request flow control (harden-sftp-server design D3).
 // ssh2 does not re-export it from its entry point.
@@ -17,7 +15,7 @@ const { windowAdjust } = require("ssh2/lib/Channel.js") as {
 };
 
 // SFTP request handler on top of the workspace sandbox (add-sftp-access design D6,
-// harden-sftp-server design D1-D4, D9, D10).
+// harden-sftp-server design D1-D4, D10).
 // Every path first goes through FileManager.toAbsolutePath / checkPath / check,
 // which resolve physical paths and refuse anything outside the instance
 // workspace. Every filesystem effect is then applied through WorkspaceFs, which
@@ -57,6 +55,11 @@ const READDIR_BATCH = 128;
 // Permission bits applied over SFTP: no world-write, no setuid/setgid/sticky.
 const MODE_MASK = 0o775;
 
+// Longest client path (Linux PATH_MAX) and deepest one. Resolving a path costs
+// synchronous lookups per component (design D3, third review).
+const MAX_PATH_BYTES = 4096;
+const MAX_PATH_DEPTH = 256;
+
 /** Per-session request flow limits (harden-sftp-server design D3). */
 const SFTP_FLOW_LIMITS = {
   // Requests executing at once; the rest wait in arrival order.
@@ -70,8 +73,12 @@ const SFTP_FLOW_LIMITS = {
   maxUnsentBytes: 1024 * 1024,
   // Largest READ reply; clients split larger reads.
   maxReadLength: 64 * 1024,
-  // Re-check interval while blocked on unsent replies.
-  retryMs: 20
+  // Re-check interval while ssh2 holds unsent replies (the client's window is
+  // exhausted), doubled up to maxRetryMs while nothing changes.
+  retryMs: 20,
+  maxRetryMs: 1000,
+  // Synchronous time (path checks) spent on starting requests per event loop turn.
+  maxTurnMs: 10
 };
 
 class SftpError extends Error {
@@ -93,9 +100,6 @@ interface FileHandle {
   absPath: string;
   virtualPath: string;
   writable: boolean;
-  append: boolean;
-  // Current size as known to this handle (quota growth of later writes).
-  size: number;
   wrote: boolean;
   read: boolean;
   // Requests on one handle run strictly in arrival order, so replies go out in
@@ -109,8 +113,13 @@ interface DirHandle {
   kind: "dir";
   absPath: string;
   virtualPath: string;
-  entries?: fs.Dirent[];
-  offset: number;
+  // The verified directory, kept open for the handle's lifetime: entries are
+  // addressed through it, and `reader` reads it in batches (design D3, second
+  // review: listings are never held whole).
+  dir: OpenedDir;
+  reader: fs.Dir;
+  // READDIR requests on one handle run in arrival order.
+  chain: Promise<unknown>;
 }
 
 type Handle = FileHandle | DirHandle;
@@ -138,8 +147,10 @@ export interface SftpHandlerContext {
 export function toVirtualPath(input: string) {
   if (typeof input !== "string" || input.includes("\0")) throw denied();
   // Clients send "/"; treat backslashes as separators too so Windows hosts cannot be tricked.
+  if (Buffer.byteLength(input) > MAX_PATH_BYTES) throw failure("Path too long");
   const unified = input.replace(/\\/g, "/");
   const normalized = path.posix.normalize("/" + unified);
+  if (normalized.split("/").length - 1 > MAX_PATH_DEPTH) throw failure("Path too deep");
   return normalized.length > 1 && normalized.endsWith("/") ? normalized.slice(0, -1) : normalized;
 }
 
@@ -178,9 +189,6 @@ function longName(name: string, stat: fs.Stats) {
 
 function toStatus(error: any): { code: number; message: string } {
   if (error instanceof SftpError) return { code: error.code, message: error.message };
-  if (error instanceof SftpQuotaExceededError) {
-    return { code: STATUS_CODE.FAILURE, message: error.message };
-  }
   switch (error?.code) {
     case "ENOENT":
       return { code: STATUS_CODE.NO_SUCH_FILE, message: "No such file" };
@@ -204,6 +212,12 @@ function toStatus(error: any): { code: number; message: string } {
       return { code: STATUS_CODE.FAILURE, message: "Cannot rename across file systems" };
     case "ELOOP":
       return { code: STATUS_CODE.PERMISSION_DENIED, message: "Permission denied" };
+    // Limits of a move across file systems (design D12): the message says which.
+    case "EMOVELIMIT":
+    case "EMOVEINTO":
+    case "EMOVECHANGED":
+    case "ECANCELED":
+      return { code: STATUS_CODE.FAILURE, message: String(error.message) };
     default:
       return { code: STATUS_CODE.FAILURE, message: "Failure" };
   }
@@ -213,14 +227,19 @@ export function attachSftpHandler(sftp: SFTPWrapper, ctx: SftpHandlerContext) {
   const { fileManager, instance, stats } = ctx;
   const maxHandles = ctx.maxHandles ?? SFTP_LIMITS.maxHandles;
   const flow = { ...SFTP_FLOW_LIMITS, ...ctx.flowLimits };
-  const workspace = ctx.workspaceFs ?? new WorkspaceFs(fileManager.topPath);
-  const quota = new SftpQuota(instance);
+  // beforeEffect: a request that was waiting when the session ended changes
+  // nothing (design D2, third review).
+  const workspace =
+    ctx.workspaceFs ??
+    new WorkspaceFs(fileManager.topPath, undefined, { beforeEffect: () => assertOpen() });
   const handles = new Map<number, Handle>();
   let nextHandleId = 1;
   // Opens in progress hold a handle slot (design D2).
   let opening = 0;
   // Set by closeAll(): no request starts and late opens close their descriptor.
   let closed = false;
+  // Aborted when the session ends: cancels running moves across file systems.
+  const sessionEnded = new AbortController();
 
   // ---- sandbox helpers ------------------------------------------------------
 
@@ -259,6 +278,11 @@ export function attachSftpHandler(sftp: SFTPWrapper, ctx: SftpHandlerContext) {
     }
   }
 
+  /** Throw once the session has ended; called right before every effect. */
+  function assertOpen() {
+    if (closed) throw failure("The session has ended");
+  }
+
   function reserveHandle() {
     if (handles.size + opening >= maxHandles) throw failure("Too many open handles");
     opening++;
@@ -294,8 +318,11 @@ export function attachSftpHandler(sftp: SFTPWrapper, ctx: SftpHandlerContext) {
   // ssh2 parses a whole channel data chunk at once and emits one event per
   // request. Requests are queued and started in arrival order, at most
   // flow.maxActive at a time. The channel's push() is wrapped so ssh2 stops
-  // extending the client's window while requests wait, write data piles up or
-  // replies cannot be sent; windowAdjust() resumes it.
+  // extending the client's window while requests wait, write data piles up,
+  // replies cannot be sent, or keys are being re-exchanged; windowAdjust()
+  // resumes it. A client that sends more than its window is
+  // disconnected, because ssh2 only drops data when the window is exactly 0
+  // (second review).
 
   interface Task {
     start: () => Promise<void>;
@@ -305,24 +332,66 @@ export function attachSftpHandler(sftp: SFTPWrapper, ctx: SftpHandlerContext) {
   let active = 0;
   let writeBytes = 0;
   let retryTimer: NodeJS.Timeout | undefined;
+  let retryDelay = 0;
+  let lastSsh2Bytes = 0;
+  let turnMs = 0;
+  let nextTurn: NodeJS.Immediate | undefined;
   const channel = sftp as any;
+  // The connection's socket: ssh2 writes replies into it without looking at
+  // write()'s result, so a client that stops reading grows its buffer.
+  const socket: (NodeJS.EventEmitter & { writableLength?: number }) | undefined =
+    channel._client?._sock;
 
-  function unsentBytes() {
+  /** Replies ssh2 holds because the client's window is exhausted (counting stops at `cap`). */
+  function bufferedInSsh2(cap = Infinity) {
     const buffered = channel._buffer;
     if (!Array.isArray(buffered)) return 0;
     let total = 0;
-    for (const chunk of buffered) total += chunk?.length ?? 0;
+    for (const chunk of buffered) {
+      total += chunk?.length ?? 0;
+      if (total >= cap) break;
+    }
     return total;
+  }
+
+  function bufferedInSocket() {
+    return Number(socket?.writableLength ?? 0);
+  }
+
+  function unsentBytes(cap = Infinity) {
+    return bufferedInSocket() + bufferedInSsh2(cap);
+  }
+
+  /**
+   * Keys are being re-exchanged: ssh2 holds every reply in a queue of its own
+   * until the client finishes, so nothing new may start (third review).
+   */
+  function exchangingKeys() {
+    return channel._client?._protocol?._kexinit !== undefined;
   }
 
   function blocked() {
     return (
-      queue.length > 0 || writeBytes > flow.maxWriteBytes || unsentBytes() >= flow.maxUnsentBytes
+      queue.length > 0 ||
+      writeBytes > flow.maxWriteBytes ||
+      unsentBytes(flow.maxUnsentBytes) >= flow.maxUnsentBytes ||
+      exchangingKeys()
     );
   }
 
   const originalPush = channel.push.bind(channel);
   channel.push = (data: Buffer | null) => {
+    if (data !== null) {
+      if (closed) return false;
+      // ssh2 subtracts the data from the window before push(): a negative window
+      // means the client sent more than it was granted (RFC 4254 section 5.2).
+      if (typeof channel.incoming?.window === "number" && channel.incoming.window < 0) {
+        ctx.log("error", "closing session: the client sent more data than its window allows");
+        ctx.closeSession?.("window exceeded");
+        stopAll();
+        return false;
+      }
+    }
     const result = originalPush(data);
     if (data !== null && !closed && blocked()) return false;
     return result;
@@ -334,27 +403,56 @@ export function attachSftpHandler(sftp: SFTPWrapper, ctx: SftpHandlerContext) {
     windowAdjust(channel);
   }
 
+  // A session blocked on its socket buffer resumes when the socket drains, one
+  // blocked by a key re-exchange when that has completed.
+  const wake = () => pump();
+  socket?.on("drain", wake);
+  channel._client?.on?.("handshake", wake);
+
+  // ssh2 emits nothing when its own buffer drains (the client extended its
+  // window), so that case is re-checked, backing off while nothing changes.
   function scheduleRetry() {
     if (retryTimer || closed) return;
+    const pending = bufferedInSsh2();
+    const progressed = pending < lastSsh2Bytes;
+    lastSsh2Bytes = pending;
+    retryDelay =
+      retryDelay === 0 || progressed ? flow.retryMs : Math.min(retryDelay * 2, flow.maxRetryMs);
     retryTimer = setTimeout(() => {
       retryTimer = undefined;
       pump();
-    }, flow.retryMs);
+    }, retryDelay);
+  }
+
+  // The checks of 64 requests in a row would stop everything else in the daemon.
+  function countTurn(ms: number) {
+    turnMs += ms;
+    nextTurn ??= setImmediate(() => {
+      nextTurn = undefined;
+      turnMs = 0;
+      pump();
+    });
   }
 
   function pump() {
-    while (!closed && queue.length > 0 && active < flow.maxActive) {
-      if (unsentBytes() >= flow.maxUnsentBytes) break;
+    while (!closed && queue.length > 0 && active < flow.maxActive && turnMs < flow.maxTurnMs) {
+      if (unsentBytes(flow.maxUnsentBytes) >= flow.maxUnsentBytes || exchangingKeys()) break;
       const task = queue.shift()!;
       active++;
-      task.start().finally(() => {
+      const started = performance.now();
+      const running = task.start();
+      countTurn(performance.now() - started);
+      running.finally(() => {
         active--;
         writeBytes -= task.writeBytes;
         pump();
       });
     }
-    if (!closed && (queue.length > 0 || channel._waitChanDrain) && unsentBytes() > 0) {
+    if (!closed && (queue.length > 0 || channel._waitChanDrain) && bufferedInSsh2(1) > 0) {
       scheduleRetry();
+    } else {
+      retryDelay = 0;
+      lastSsh2Bytes = 0;
     }
     resumeWindow();
   }
@@ -374,24 +472,19 @@ export function attachSftpHandler(sftp: SFTPWrapper, ctx: SftpHandlerContext) {
       queue.push({
         writeBytes: payload,
         start: () =>
-          Promise.resolve()
-            .then(() => fn(id, ...args))
-            .catch((error) => {
-              const { code, message } = toStatus(error);
-              if (
-                code === STATUS_CODE.FAILURE &&
-                !(error instanceof SftpError) &&
-                !(error instanceof SftpQuotaExceededError)
-              ) {
-                ctx.log("error", `${event} failed: ${error?.message ?? error}`);
-              }
-              if (closed) return;
-              try {
-                sftp.status(id, code, message);
-              } catch {
-                // channel already closed
-              }
-            })
+          // The synchronous part runs right here, so pump() can measure it.
+          new Promise<void>((resolve) => resolve(fn(id, ...args))).catch((error) => {
+            const { code, message } = toStatus(error);
+            if (code === STATUS_CODE.FAILURE && !(error instanceof SftpError)) {
+              ctx.log("error", `${event} failed: ${error?.message ?? error}`);
+            }
+            if (closed) return;
+            try {
+              sftp.status(id, code, message);
+            } catch {
+              // channel already closed
+            }
+          })
       });
       pump();
     });
@@ -425,56 +518,72 @@ export function attachSftpHandler(sftp: SFTPWrapper, ctx: SftpHandlerContext) {
     const release = reserveHandle();
     try {
       const dir = await workspace.openDir(absPath);
-      await dir.close();
-      if (closed) return;
-      sftp.handle(id, newHandle({ kind: "dir", absPath, virtualPath, offset: 0 }));
+      let reader: fs.Dir;
+      try {
+        // Opened through the verified directory (its /proc/self/fd link on Linux).
+        reader = await fs.opendir(dir.dir, { bufferSize: READDIR_BATCH });
+      } catch (error) {
+        await dir.close();
+        throw error;
+      }
+      if (closed) {
+        // The session ended while the open was in progress (design D2).
+        await closeDirHandle({ dir, reader });
+        return;
+      }
+      sftp.handle(
+        id,
+        newHandle({ kind: "dir", absPath, virtualPath, dir, reader, chain: Promise.resolve() })
+      );
     } finally {
       release();
     }
   });
 
-  on("READDIR", async (id, buf: Buffer) => {
+  // One READDIR reply: the next batch of at most READDIR_BATCH entries.
+  async function listBatch(id: number, handle: DirHandle): Promise<void> {
+    const batch: fs.Dirent[] = [];
+    while (batch.length < READDIR_BATCH) {
+      const entry = await handle.reader.read();
+      if (!entry) break;
+      batch.push(entry);
+    }
+    if (closed) return;
+    if (batch.length === 0) {
+      sftp.status(id, STATUS_CODE.EOF);
+      return;
+    }
+    const names: FileEntry[] = [];
+    for (const entry of batch) {
+      const child = path.join(handle.dir.dir, entry.name);
+      let stat: fs.Stats;
+      try {
+        stat = await fs.lstat(child);
+        if (stat.isSymbolicLink()) {
+          // Follow links only when they stay inside the workspace, through the
+          // verified lookup (never stat() of a path that could be swapped).
+          const linkStat = stat;
+          stat = await workspace.stat(path.join(handle.absPath, entry.name)).catch(() => linkStat);
+        }
+      } catch {
+        continue; // vanished or unreadable entry
+      }
+      names.push({
+        filename: entry.name,
+        longname: longName(entry.name, stat),
+        attrs: toAttrs(stat)
+      });
+    }
+    if (closed) return;
+    // Every entry of this batch vanished: the listing is not over yet.
+    if (names.length === 0) return listBatch(id, handle);
+    sftp.name(id, names);
+  }
+
+  on("READDIR", (id, buf: Buffer) => {
     const handle = getHandle(buf);
     if (!handle || handle.kind !== "dir") throw failure("Invalid handle");
-    const dir = await workspace.openDir(handle.absPath);
-    try {
-      if (!handle.entries) handle.entries = await fs.readdir(dir.dir, { withFileTypes: true });
-      if (handle.offset >= handle.entries.length) {
-        sftp.status(id, STATUS_CODE.EOF);
-        return;
-      }
-      const batch = handle.entries.slice(handle.offset, handle.offset + READDIR_BATCH);
-      handle.offset += batch.length;
-      const names: FileEntry[] = [];
-      for (const entry of batch) {
-        const child = path.join(dir.dir, entry.name);
-        let stat: fs.Stats;
-        try {
-          stat = await fs.lstat(child);
-          if (stat.isSymbolicLink()) {
-            // Follow links only when they stay inside the workspace; never stat outside targets.
-            const real = await fs.realpath(child).catch(() => undefined);
-            if (real && isInsideRoot(workspace.root, real)) {
-              stat = await fs.stat(real).catch(() => stat);
-            }
-          }
-        } catch {
-          continue; // vanished or unreadable entry
-        }
-        names.push({
-          filename: entry.name,
-          longname: longName(entry.name, stat),
-          attrs: toAttrs(stat)
-        });
-      }
-      if (names.length === 0) {
-        sftp.status(id, STATUS_CODE.EOF);
-        return;
-      }
-      sftp.name(id, names);
-    } finally {
-      await dir.close();
-    }
+    return serial(handle, () => listBatch(id, handle));
   });
 
   // ---- file transfer --------------------------------------------------------
@@ -488,13 +597,7 @@ export function attachSftpHandler(sftp: SFTPWrapper, ctx: SftpHandlerContext) {
     if (virtualPath === "/") throw failure("Is a directory");
     const release = reserveHandle();
     try {
-      let absPath: string;
-      if (writable) {
-        quota.check();
-        absPath = resolvePath(virtualPath);
-      } else {
-        absPath = resolveExisting(virtualPath);
-      }
+      const absPath = writable ? resolvePath(virtualPath) : resolveExisting(virtualPath);
       const mode = typeof attrs?.mode === "number" ? attrs.mode & MODE_MASK : 0o644;
       const opened = await workspace.openFile(absPath, nodeFlags, mode);
       if (closed) {
@@ -510,8 +613,6 @@ export function attachSftpHandler(sftp: SFTPWrapper, ctx: SftpHandlerContext) {
           absPath: opened.realPath,
           virtualPath,
           writable,
-          append: (flags & OPEN_MODE.APPEND) !== 0,
-          size: opened.stat.size,
           wrote: false,
           read: false,
           chain: Promise.resolve()
@@ -524,7 +625,7 @@ export function attachSftpHandler(sftp: SFTPWrapper, ctx: SftpHandlerContext) {
 
   // Queue work on the handle. Must be called before the first await of a request
   // handler, so the queue order is the arrival order.
-  function serial<T>(handle: FileHandle, work: () => Promise<T>): Promise<T> {
+  function serial<T>(handle: Handle, work: () => Promise<T>): Promise<T> {
     const run = handle.chain.then(work, work);
     handle.chain = run.catch(() => undefined);
     return run;
@@ -534,7 +635,8 @@ export function attachSftpHandler(sftp: SFTPWrapper, ctx: SftpHandlerContext) {
     const handle = fileHandle(buf);
     return serial(handle, async () => {
       const size = Math.min(Math.max(0, length), flow.maxReadLength);
-      await ctx.downloadLimiter.consume(size);
+      await ctx.downloadLimiter.consume(size, sessionEnded.signal);
+      if (closed) return;
       const data = Buffer.alloc(size);
       const { bytesRead } = await fs.read(handle.fd, data, 0, size, offset);
       if (closed) return;
@@ -552,13 +654,9 @@ export function attachSftpHandler(sftp: SFTPWrapper, ctx: SftpHandlerContext) {
     const handle = fileHandle(buf);
     return serial(handle, async () => {
       if (!handle.writable) throw denied();
-      const end = handle.append ? handle.size + data.length : offset + data.length;
-      const growth = Math.max(0, end - handle.size);
-      quota.check(growth);
-      await ctx.uploadLimiter.consume(data.length);
-      await fs.write(handle.fd, data, 0, data.length, offset);
-      handle.size = Math.max(handle.size, end);
-      quota.add(growth);
+      await ctx.uploadLimiter.consume(data.length, sessionEnded.signal);
+      assertOpen();
+      await writeFully(handle.fd, data, data.length, offset);
       handle.wrote = true;
       stats.addUploadBytes(data.length);
       if (closed) return;
@@ -570,7 +668,10 @@ export function attachSftpHandler(sftp: SFTPWrapper, ctx: SftpHandlerContext) {
     const handle = getHandle(buf);
     if (!handle) throw failure("Invalid handle");
     handles.delete(buf.readUInt32BE(0));
-    if (handle.kind === "file") {
+    if (handle.kind === "dir") {
+      await serial(handle, async () => undefined);
+      await closeDirHandle(handle);
+    } else {
       await serial(handle, async () => undefined);
       await fs.close(handle.fd);
       if (handle.writable) {
@@ -590,7 +691,6 @@ export function attachSftpHandler(sftp: SFTPWrapper, ctx: SftpHandlerContext) {
 
   on("MKDIR", async (id, requested: string) => {
     assertMutable("create directories");
-    quota.check();
     const virtualPath = toVirtualPath(requested);
     if (virtualPath === "/") throw failure("File already exists");
     const absPath = resolvePath(virtualPath);
@@ -632,27 +732,20 @@ export function attachSftpHandler(sftp: SFTPWrapper, ctx: SftpHandlerContext) {
     if (from === "/" || to === "/") throw denied();
     const fromAbs = resolveExisting(from);
     const toAbs = resolvePath(to);
-    // Never overwrites an existing target.
-    await workspace.rename(fromAbs, toAbs);
+    // A move across file systems copies, and is cancelled with the session
+    // (design D12). Never overwrites an existing target.
+    await workspace.rename(fromAbs, toAbs, { signal: sessionEnded.signal });
     stats.renamed();
     ctx.log("rename", `${from} -> ${to}`);
     sftp.status(id, STATUS_CODE.OK);
   });
 
-  async function applyAttrs(
-    target: { path?: string; fd?: number },
-    attrs: Attributes,
-    handle?: FileHandle
-  ) {
+  async function applyAttrs(target: { path?: string; fd?: number }, attrs: Attributes) {
+    assertOpen();
     if (typeof attrs.size === "number") {
       if (attrs.size < 0) throw failure("Invalid size");
-      const current = target.fd != null ? await fs.fstat(target.fd) : await fs.stat(target.path!);
-      const growth = Math.max(0, attrs.size - current.size);
-      quota.check(growth);
       if (target.fd != null) await fs.ftruncate(target.fd, attrs.size);
       else await fs.truncate(target.path!, attrs.size);
-      quota.add(growth);
-      if (handle) handle.size = attrs.size;
     }
     if (typeof attrs.mode === "number") {
       // Permission bits without world-write; setuid/setgid/sticky are never applied.
@@ -684,7 +777,7 @@ export function attachSftpHandler(sftp: SFTPWrapper, ctx: SftpHandlerContext) {
   on("FSETSTAT", async (id, buf: Buffer, attrs: Attributes) => {
     assertMutable("change file attributes");
     const handle = fileHandle(buf);
-    await serial(handle, () => applyAttrs({ fd: handle.fd }, attrs ?? ({} as Attributes), handle));
+    await serial(handle, () => applyAttrs({ fd: handle.fd }, attrs ?? ({} as Attributes)));
     ctx.log("setstat", handle.virtualPath);
     sftp.status(id, STATUS_CODE.OK);
   });
@@ -696,6 +789,8 @@ export function attachSftpHandler(sftp: SFTPWrapper, ctx: SftpHandlerContext) {
   };
   on("SYMLINK", unsupported);
   on("READLINK", unsupported);
+  // Without a handler ssh2 answers these itself, past the queue (third review).
+  on("EXTENDED", unsupported);
 
   async function syncOwnership(absPath: string) {
     try {
@@ -707,19 +802,36 @@ export function attachSftpHandler(sftp: SFTPWrapper, ctx: SftpHandlerContext) {
 
   /** Stop scheduling: queued requests are dropped, running ones finish silently. */
   function stopAll() {
+    if (!closed) {
+      socket?.off("drain", wake);
+      channel._client?.off?.("handshake", wake);
+    }
     closed = true;
+    sessionEnded.abort();
     queue.length = 0;
     if (retryTimer) clearTimeout(retryTimer);
     retryTimer = undefined;
+    if (nextTurn) clearImmediate(nextTurn);
+    nextTurn = undefined;
   }
 
-  /** Close every open file descriptor (session end). */
+  /** Close a directory handle's reader and verified directory. */
+  async function closeDirHandle(handle: { dir: OpenedDir; reader: fs.Dir }) {
+    await handle.reader.close().catch(() => {});
+    await handle.dir.close();
+  }
+
+  /** Close every open file and directory descriptor (session end). */
   async function closeAll() {
     stopAll();
     const open = Array.from(handles.values());
     handles.clear();
     for (const handle of open) {
-      if (handle.kind !== "file") continue;
+      if (handle.kind === "dir") {
+        await handle.chain;
+        await closeDirHandle(handle);
+        continue;
+      }
       await handle.chain;
       await fs.close(handle.fd).catch(() => {});
       if (handle.writable) {
@@ -735,6 +847,14 @@ export function attachSftpHandler(sftp: SFTPWrapper, ctx: SftpHandlerContext) {
     closeAll,
     handleCount: () => handles.size,
     // Introspection for tests and logs.
-    flowState: () => ({ queued: queue.length, active, writeBytes, unsent: unsentBytes(), opening })
+    flowState: () => ({
+      queued: queue.length,
+      active,
+      writeBytes,
+      unsent: unsentBytes(),
+      socket: bufferedInSocket(),
+      window: channel.incoming?.window as number | undefined,
+      opening
+    })
   };
 }

@@ -103,27 +103,53 @@ describe("sftp router", () => {
   });
 
   it.each([
+    ["no object", "nope"],
     ["missing enabled", { entitlements: [] }],
-    ["non-array entitlements", { enabled: true, entitlements: "x" }],
-    ["bad user uuid", entitled({ userUuid: "../etc" })],
-    ["bad instance uuid", entitled({ instanceUuids: ["a b"] })],
-    ["short password hash", entitled({ passwordHash: "abc" })],
-    ["uppercase password hash", entitled({ passwordHash: HASH.toUpperCase() })],
-    ["non-string password hash", entitled({ passwordHash: 42 })],
-    ["non-boolean allInstances", entitled({ allInstances: "yes" })],
-    [
-      "duplicate users",
-      {
-        enabled: true,
-        entitlements: [entitled().entitlements[0], entitled().entitlements[0]]
-      }
-    ]
-  ])("rejects a sync with %s and keeps the previous state", async (_, payload) => {
+    ["non-array entitlements", { enabled: true, entitlements: "x" }]
+  ])("a sync with %s disables SFTP instead of keeping the previous state", async (_, payload) => {
     await call("sftp/sync", entitled());
+    vi.mocked(sftpService.reconcile).mockClear();
     const { pkt } = await call("sftp/sync", payload);
     expect(pkt.status).toBe(500);
-    expect(sftpService.store.isEntitled(USER, INST)).toBe(true);
-    expect(sftpService.store.verifyPassword("a1b2c3d4", PASSWORD)).toBeDefined();
+    expect(sftpService.store.isEnabled()).toBe(false);
+    expect(sftpService.store.isEntitled(USER, INST)).toBe(false);
+    expect(sftpService.store.verifyPassword("a1b2c3d4", PASSWORD)).toBeUndefined();
+    expect(sftpService.reconcile).toHaveBeenCalled(); // closes the port
+  });
+
+  const OTHER = "u2000000000000000000000000000002";
+  const other = { ...entitled().entitlements[0], userUuid: OTHER, userName: "bob" };
+
+  it.each([
+    ["bad user uuid", { userUuid: "../etc" }],
+    ["bad instance uuid", { instanceUuids: ["a b"] }],
+    ["short password hash", { passwordHash: "abc" }],
+    ["uppercase password hash", { passwordHash: HASH.toUpperCase() }],
+    ["non-string password hash", { passwordHash: 42 }],
+    ["non-boolean allInstances", { allInstances: "yes" }]
+  ])("an entry with %s grants nothing while the others apply", async (_, change) => {
+    const payload = {
+      enabled: true,
+      entitlements: [{ ...entitled().entitlements[0], ...change }, other]
+    };
+    const { pkt } = await call("sftp/sync", payload);
+    expect(pkt.status).toBe(200);
+    expect(pkt.data.rejected).toBe(1);
+    expect(sftpService.store.verifyPassword("a1b2c3d4", PASSWORD)?.userUuid).toBe(OTHER);
+    expect(sftpService.store.isEntitled(USER, INST)).toBe(false);
+    expect(sftpService.store.isEntitled(OTHER, INST)).toBe(true);
+  });
+
+  it("a user listed twice gets nothing", async () => {
+    const payload = {
+      enabled: true,
+      entitlements: [entitled().entitlements[0], entitled().entitlements[0], other]
+    };
+    const { pkt } = await call("sftp/sync", payload);
+    expect(pkt.status).toBe(200);
+    expect(pkt.data.rejected).toBe(2);
+    expect(sftpService.store.isEntitled(USER, INST)).toBe(false);
+    expect(sftpService.store.isEntitled(OTHER, INST)).toBe(true);
   });
 
   it("applies the sync and reports a listener bind failure through info", async () => {

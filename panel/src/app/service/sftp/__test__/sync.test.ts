@@ -8,7 +8,13 @@ vi.mock("../../remote_command", () => ({
     async request(event: string, data: any) {
       requests.push({ daemonId: this.service.uuid, event, data });
       if (this.service.fail) throw new Error("unknown event");
-      return { listening: false, port: 24446, fingerprint: "SHA256:x", error: "" };
+      return {
+        listening: false,
+        port: 24446,
+        fingerprint: "SHA256:x",
+        error: "",
+        rejected: this.service.rejected ?? 0
+      };
     }
   }
 }));
@@ -26,9 +32,19 @@ vi.mock("../../user_service", () => ({
 }));
 vi.mock("../../log", () => ({ logger: { warn: vi.fn(), info: vi.fn() } }));
 
-import { scheduleSftpSync, SFTP_SYNC_DEBOUNCE_MS, syncSftpNow } from "../sync";
+import { logger } from "../../log";
+import {
+  cancelSftpRetries,
+  scheduleSftpSync,
+  SFTP_RETRY_FIRST_MS,
+  SFTP_RETRY_MAX_MS,
+  SFTP_SYNC_DEBOUNCE_MS,
+  syncSftpNow
+} from "../sync";
 
 beforeEach(() => {
+  cancelSftpRetries();
+  vi.mocked(logger.warn).mockClear();
   requests.length = 0;
   services.clear();
   services.set("n1", { uuid: "n1", available: true, config: { sftpAddress: "a.example.com" } });
@@ -71,6 +87,51 @@ describe("SFTP sync", () => {
       ["n2", true],
       ["n3", false]
     ]);
+  });
+
+  it("retries a connected node whose push failed, with a growing delay, until it succeeds", async () => {
+    services.get("n1").fail = true;
+    await syncSftpNow("n1");
+    const count = () => requests.filter((r) => r.daemonId === "n1").length;
+    expect(count()).toBe(1);
+    await vi.advanceTimersByTimeAsync(SFTP_RETRY_FIRST_MS - 1);
+    expect(count()).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(count()).toBe(2); // after 5 s
+    await vi.advanceTimersByTimeAsync(2 * SFTP_RETRY_FIRST_MS);
+    expect(count()).toBe(3); // after 10 s more
+    services.get("n1").fail = false;
+    await vi.advanceTimersByTimeAsync(4 * SFTP_RETRY_FIRST_MS);
+    expect(count()).toBe(4); // after 20 s more, and it succeeded
+    await vi.advanceTimersByTimeAsync(10 * SFTP_RETRY_MAX_MS);
+    expect(count()).toBe(4);
+    // One warning for the run of failures, not one per retry.
+    expect(vi.mocked(logger.warn)).toHaveBeenCalledTimes(1);
+  });
+
+  it("caps the retry delay and stops when the node disconnects", async () => {
+    services.get("n1").fail = true;
+    await syncSftpNow("n1");
+    const count = () => requests.filter((r) => r.daemonId === "n1").length;
+    await vi.advanceTimersByTimeAsync(5000 + 10000 + 20000 + 40000);
+    expect(count()).toBe(5);
+    await vi.advanceTimersByTimeAsync(SFTP_RETRY_MAX_MS);
+    expect(count()).toBe(6); // 80 s would have been next without the cap
+    services.get("n1").available = false;
+    await vi.advanceTimersByTimeAsync(5 * SFTP_RETRY_MAX_MS);
+    expect(count()).toBe(6);
+  });
+
+  it("does not retry a node that is not connected", async () => {
+    await syncSftpNow("n3");
+    await vi.advanceTimersByTimeAsync(5 * SFTP_RETRY_MAX_MS);
+    expect(requests.length).toBe(0);
+  });
+
+  it("warns when the node rejected invalid entitlement entries", async () => {
+    services.get("n1").rejected = 2;
+    await syncSftpNow("n1");
+    expect(vi.mocked(logger.warn)).toHaveBeenCalledWith(expect.stringContaining("2 invalid"));
   });
 
   it("debounces bursts of changes into one sync per node", async () => {

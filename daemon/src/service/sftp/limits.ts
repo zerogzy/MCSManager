@@ -13,10 +13,26 @@ export const SFTP_LIMITS = {
   // OpenSSH MaxStartups 32:0:128).
   earlyDropStart: 32,
   maxUnauthenticatedPerAddress: 16,
-  maxSessionsPerUserInstance: 32,
+  // Sessions of one user on this node, counted across instances. Each session may
+  // buffer about 11 MiB (design D3), so this also bounds the memory per user.
+  maxSessionsPerUser: 10,
   idleTimeoutMs: 30 * 60 * 1000,
   maxHandles: 64,
-  maxAuthAttempts: 6
+  // Password attempts, and login requests of any method, per connection.
+  maxAuthAttempts: 6,
+  maxAuthRequests: 20,
+  // Open session channels per connection (one of them runs SFTP).
+  maxSessionChannels: 4,
+  // Smallest channel packet size a client may ask for: ssh2 splits every reply
+  // into packets of this size (and never finishes with 0).
+  minChannelPacketSize: 1024,
+  // Input accepted while the client leaves the daemon's output unread, before the
+  // connection is paused (design D3, third review).
+  unreadInputBytesBeforeLogin: 64 * 1024,
+  unreadInputBytes: 256 * 1024,
+  // Key re-exchanges after login (OpenSSH does one per GiB).
+  maxKeyExchangesPerMinute: 60,
+  keyExchangeTimeoutMs: 2 * 60 * 1000
 };
 
 // Same unit as the HTTP transfer limits: one packet = 64 KiB.
@@ -101,11 +117,11 @@ export class SftpConnectionLimiter {
     };
   }
 
-  /** Reserve a session slot for one user on one instance. */
-  acquireSession(userUuid: string, instanceUuid: string) {
-    const key = `${userUuid}:${instanceUuid}`;
+  /** Reserve a session slot for one user (on any instance of this node). */
+  acquireSession(userUuid: string) {
+    const key = userUuid;
     const current = this.sessionsByKey.get(key) ?? 0;
-    if (current >= this.limits.maxSessionsPerUserInstance) return undefined;
+    if (current >= this.limits.maxSessionsPerUser) return undefined;
     this.sessionsByKey.set(key, current + 1);
     let released = false;
     return () => {
@@ -149,8 +165,19 @@ export class SftpRateLimiter {
     return Math.max(0, this.cursor - now);
   }
 
-  async consume(bytes: number) {
+  /** Wait for the turn of `bytes`; returns at once when `signal` aborts. */
+  async consume(bytes: number, signal?: AbortSignal) {
+    if (signal?.aborted) return;
     const wait = this.reserve(bytes);
-    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    if (wait <= 0) return;
+    await new Promise<void>((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", done);
+        resolve();
+      };
+      const timer = setTimeout(done, wait);
+      signal?.addEventListener("abort", done, { once: true });
+    });
   }
 }

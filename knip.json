@@ -12,8 +12,8 @@
       }
     },
     "daemon": {
-      "entry": ["test/fixtures/test.mjs"],
-      "ignoreBinaries": ["mount", "umount"]
+      "entry": ["test/fixtures/*.mjs"],
+      "ignoreBinaries": ["mount", "umount", "setsid"]
     },
     "panel": {},
     "frontend": {}
