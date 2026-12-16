@@ -48,13 +48,26 @@ Commit rule, set by the user: commit on `feat/instance-trend-charts` without ask
 
 ## 5. First independent review
 
-- [ ] 5.1 Check that the working tree is clean, record the current commit here as the reviewed commit, then start two fresh review agents in parallel under the contract in design D8: one for the daemon query and the data path, one for the frontend. Record every finding here with its severity and failure scenario
+- [x] 5.1 Check that the working tree is clean, record the current commit here as the reviewed commit, then start two fresh review agents in parallel under the contract in design D8: one for the daemon query and the data path, one for the frontend. Record every finding here with its severity and failure scenario
   - Reviewed commit of the first round: `1a7ee8a5705eae4e77a309fccdee1f628695517b` (working tree clean).
-- [ ] 5.2 Confirm each finding against the code, then fix it with a test that fails without the fix, or reject it with a reason. Record the result next to the finding. Run only the test files of the code that changed, then commit the fixes
+  - D1, medium, reproduced by the reviewer: once the 30-day pruning deleted the row before a gap, `LAG` was NULL and the gap's whole traffic (50 GB in the example) counted again, although the grey band was still reported.
+  - D2, low, reproduced: if the first row after a gap has no network counters, the collector books the gap's traffic on the second row, which is not excluded.
+  - D3, low: the Turkish drag help said "move forward in time, up to 30 days ago".
+  - F1, medium, reproduced: a running span without network statistics has no points, so on the speed chart the pointer snapped to a grey band hours away and said "not running".
+  - F2, low, reproduced: the same from the blank "no record before this" area, when the instance did not run right after recording began.
+  - F3, low, reproduced: every stop added one series per line (2,160 stops: 4,322 series, a wheel step took 387 to 893 ms instead of 98 to 265 ms).
+- [x] 5.2 Confirm each finding against the code, then fix it with a test that fails without the fix, or reject it with a reason. Record the result next to the finding. Run only the test files of the code that changed, then commit the fixes
+  - D1 fixed: without a previous row, the row's own `seconds` decide (more than 210). Design D1 updated. New test failed before the fix.
+  - D2 rejected: Docker would have to omit the network block in the last sample of exactly the first minute after a gap, while the same container keeps running. Design D1 defines the rule by neighbouring rows so that it cannot disagree with the grey band; following the traffic further would need the collector's history in the query.
+  - D3 fixed ("Zamanda gezin").
+  - F1 and F2 fixed: running time without values has its own invisible points and reads "no data"; time before recording shows the first value after it. Design D4 updated, four new tests. Seen in Chrome with pixel walks over all four charts: 0 mismatches.
+  - F3 fixed: all crossings of a line share one series with breaks. Design D3 updated, new test with 100 stops.
+  - Test files run: `src/service/instance_trend` in `daemon` (4 files, 53 tests passed); `trendGeometry`, `trendChartOptions` and `TrendChart` in `frontend` (3 files, 76 tests passed). Type-check and ESLint clean.
 
 ## 6. Second independent review
 
 - [ ] 6.1 Start two new agents that did not take part in group 5. They review the whole change again (`git diff ae4bff8c..HEAD`) and check every fix from 5.2 (`git diff <reviewed commit>..HEAD`). Record the findings here
+  - Round 2 reviewed commit: `ac331425ee5a20a9ec182c2b0631257335c114cf` (working tree clean except this file).
 - [ ] 6.2 Handle the findings as in 5.2. If anything had to be fixed, repeat 6.1 with new agents, until a round has no finding left to fix. Record each round here
 
 ## 7. Full test run
