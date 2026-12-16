@@ -297,6 +297,25 @@ describe("queryTrend", () => {
       expect(r.buckets[0]).toMatchObject({ t: RESUME, minutes: 1, rx: null, seconds: 0 });
     });
 
+    it("still leaves it out after the row before the gap was pruned", () => {
+      withGap(20);
+      store.pruneBefore(RESUME);
+      expect(bucketAt(RESUME)).toMatchObject({ rx: null, tx: null, seconds: 0 });
+    });
+
+    it("counts the oldest row's traffic when its own length shows no stopped period", () => {
+      for (const partial of [
+        { seconds: 60 },
+        { seconds: 184 }, // a 2-minute gap with sampling jitter
+        { seconds: 60, containerId: "beef00000000" }
+      ]) {
+        store.deleteInstance(UUID);
+        withGap(20, partial);
+        store.pruneBefore(RESUME);
+        expect(bucketAt(RESUME)).toMatchObject({ rx: 300 * MB, seconds: partial.seconds });
+      }
+    });
+
     it("keeps the stored row's full value", () => {
       withGap(20);
       query(NOW - 2 * HOUR, NOW, 1);

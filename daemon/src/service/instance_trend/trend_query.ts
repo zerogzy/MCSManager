@@ -8,6 +8,12 @@ export const TREND_MAX_BUCKETS = 2000;
 export const TREND_GAP_MS = 2 * MINUTE_MS;
 /** Two neighbouring rows further apart than this have a stopped period between them. */
 const STOP_DISTANCE_MS = MINUTE_MS + TREND_GAP_MS;
+/**
+ * The same limit for a row's own `seconds`, used when its predecessor was pruned.
+ * Without a stopped period that is about 180 seconds at most, with one about 240
+ * at least; half a minute keeps sampling jitter on the right side.
+ */
+const STOP_SECONDS = (STOP_DISTANCE_MS + MINUTE_MS / 2) / 1000;
 /** Slack for a `from` computed as "30 days ago" on the client a moment earlier. */
 const FROM_TOLERANCE_MS = 10 * MINUTE_MS;
 
@@ -119,7 +125,8 @@ export function queryTrend(
          FROM (
            SELECT ts, seconds, rx, tx, cpu, mem_pct, mem_bytes, mem_limit,
                   COALESCE(
-                    ts - LAG(ts) OVER w > ? AND container_id = LAG(container_id) OVER w, 0
+                    ts - LAG(ts) OVER w > ? AND container_id = LAG(container_id) OVER w,
+                    seconds > ?
                   ) AS spans
            FROM samples
            WHERE instance_uuid = ? AND ts >= ? AND ts < ?
@@ -128,10 +135,15 @@ export function queryTrend(
          WHERE ts >= ?
          GROUP BY t ORDER BY t`
       )
-      .all(bucketMs, STOP_DISTANCE_MS, instanceUuid, previousTs ?? q.from, q.to, q.from) as Record<
-      string,
-      unknown
-    >[]
+      .all(
+        bucketMs,
+        STOP_DISTANCE_MS,
+        STOP_SECONDS,
+        instanceUuid,
+        previousTs ?? q.from,
+        q.to,
+        q.from
+      ) as Record<string, unknown>[]
   ).map((r) => ({
     t: Number(r.t),
     minutes: Number(r.minutes),

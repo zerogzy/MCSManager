@@ -34,6 +34,7 @@ The bucket query gains the previous row's time and container for every row (`LAG
 
 - The condition uses the same gap constant as `findStoppedPeriods`, so grey bands and excluded traffic cannot disagree.
 - `seconds > 180` alone is not used: sampling jitter makes a 2-minute gap read 181 to 184 seconds, which would drop traffic without a grey band.
+- The oldest stored row has no previous row, for example after the 30-day pruning removed the rows before a gap. It spans a stop when its own `seconds` exceed 210, halfway between the longest ignored gap (about 180) and the shortest stop (about 240). A new container's first row has 60.
 - A new container's first row has another container id, so its traffic counts.
 - Alternative: drop the traffic in the collector. Rejected: it would not fix existing history, and the raw value would be lost.
 - A bucket in which every traffic row is excluded reports `null`, like a bucket without network statistics.
