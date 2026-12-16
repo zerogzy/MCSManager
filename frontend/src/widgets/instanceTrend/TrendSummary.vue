@@ -143,6 +143,7 @@ const cards = computed(() => [
 }
 .trend-tile-text {
   min-width: 0;
+  text-align: left;
 }
 .trend-tile-label {
   overflow: hidden;

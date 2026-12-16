@@ -97,7 +97,7 @@ defineExpose({ disabledDate, disabledTime, onOk, onOpenChange, openCustom, draft
 
 <template>
   <div class="trend-range">
-    <a-radio-group :value="rangeKey" button-style="solid">
+    <a-radio-group :value="rangeKey" button-style="solid" size="default">
       <a-radio-button v-for="key in presetKeys" :key="key" :value="key" @click="selectPreset(key)">
         {{ t(presetLabel[key]) }}
       </a-radio-button>
@@ -109,6 +109,7 @@ defineExpose({ disabledDate, disabledTime, onOk, onOpenChange, openCustom, draft
       v-model:value="draft"
       :open="pickerOpen"
       :class="['trend-range-picker', { hidden: rangeKey !== 'custom' && !pickerOpen }]"
+      size="middle"
       show-time
       format="YYYY-MM-DD HH:mm"
       :allow-clear="false"
@@ -123,6 +124,7 @@ defineExpose({ disabledDate, disabledTime, onOk, onOpenChange, openCustom, draft
 
 <style lang="scss" scoped>
 .trend-range {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -133,6 +135,10 @@ defineExpose({ disabledDate, disabledTime, onOk, onOpenChange, openCustom, draft
   max-width: 100%;
   &.hidden {
     // Kept mounted so the popup can open from the "custom" button.
+    // Out of the flow, or it takes a line of its own on narrow screens.
+    position: absolute;
+    right: 0;
+    bottom: 0;
     visibility: hidden;
     width: 0;
     padding: 0;

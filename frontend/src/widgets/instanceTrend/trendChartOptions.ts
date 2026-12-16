@@ -295,6 +295,7 @@ export function buildTrendChart(
       backgroundColor: theme.tooltipBackground,
       borderColor: theme.tooltipBorder,
       textStyle: { color: theme.tooltipText },
+      extraCssText: "text-align:left",
       position: (
         point: [number, number],
         _params: unknown,

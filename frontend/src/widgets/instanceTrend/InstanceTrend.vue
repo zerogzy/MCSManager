@@ -163,7 +163,12 @@ defineExpose({ rangeKey, range, summary, autoRefresh, onRangeChange, onRangeMove
     <template #body>
       <div class="trend-bar">
         <a-tooltip :title="t('TXT_CODE_instanceTrend.back')">
-          <a-button class="trend-back" :aria-label="t('TXT_CODE_instanceTrend.back')" @click="back">
+          <a-button
+            class="trend-back"
+            size="middle"
+            :aria-label="t('TXT_CODE_instanceTrend.back')"
+            @click="back"
+          >
             <arrow-left-outlined />
           </a-button>
         </a-tooltip>

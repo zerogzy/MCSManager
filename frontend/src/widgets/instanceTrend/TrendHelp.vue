@@ -35,7 +35,11 @@ const gestures = [
         </div>
       </div>
     </template>
-    <a-button class="trend-help-button" :aria-label="t('TXT_CODE_instanceTrend.helpTitle')">
+    <a-button
+      class="trend-help-button"
+      size="middle"
+      :aria-label="t('TXT_CODE_instanceTrend.helpTitle')"
+    >
       <svg
         viewBox="0 0 24 24"
         width="17"
@@ -64,6 +68,7 @@ const gestures = [
 }
 .trend-help-card {
   max-width: 280px;
+  text-align: left;
   font-size: 13px;
 }
 .trend-help-row {

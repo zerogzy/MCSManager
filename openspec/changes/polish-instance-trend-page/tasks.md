@@ -35,9 +35,16 @@ Commit rule, set by the user: commit on `feat/instance-trend-charts` without ask
 
 ## 4. Check the result before the review
 
-- [ ] 4.1 Run `cd frontend && npm run type-check`, and ESLint and Prettier on the changed files only; 0 errors and 0 warnings, as before this change
-- [ ] 4.2 Run `openspec validate polish-instance-trend-page --strict` and compare every scenario of the spec delta with a test or with task 4.3; list scenarios without either here
-- [ ] 4.3 Open the real page in a real browser with stubbed API data (one stop of 43 minutes, one stop at the start of the range, a nearly idle instance). Take screenshots at 1280 and 400 px in both themes for 1 hour, 6 hours, 24 hours and 30 days. Move the pointer pixel by pixel across a wide and a narrow band in all four charts and record where the text changes. Expect no script error, no horizontal scrolling, and crosshair, marker and text in agreement. The script stays outside the repository
+- [x] 4.1 Run `cd frontend && npm run type-check`, and ESLint and Prettier on the changed files only; 0 errors and 0 warnings, as before this change
+  - Result: type-check clean; ESLint on the changed files 0 errors and 0 warnings; Prettier clean on every changed `.ts` and `.vue` file.
+- [x] 4.2 Run `openspec validate polish-instance-trend-page --strict` and compare every scenario of the spec delta with a test or with task 4.3; list scenarios without either here
+  - Result: valid. Every scenario of the spec delta has a unit test or was seen in task 4.3; none is without either. Only seen in the browser, not in a unit test: header wrapping without horizontal scrolling, the 32 px square buttons, the "no second line in the band" look, and the theme switch on the real page (the chart's own reaction to it also has a unit test).
+- [x] 4.3 Open the real page in a real browser with stubbed API data (one stop of 43 minutes, one stop at the start of the range, a nearly idle instance). Take screenshots at 1280 and 400 px in both themes for 1 hour, 6 hours, 24 hours and 30 days. Move the pointer pixel by pixel across a wide and a narrow band in all four charts and record where the text changes. Expect no script error, no horizontal scrolling, and crosshair, marker and text in agreement. The script stays outside the repository
+  - Setup: the real page from the Vite dev server in Chrome, API stubbed with the project's own `queryTrend` on a generated database. 1 hour, 6 hours, 24 hours and 30 days, 1280 and 400 px, light and dark, plus a nearly idle instance: 18 page loads, no script error, no horizontal scrolling. Also one 92-character name in German at 400 px: cut with an ellipsis, no horizontal scrolling.
+  - Pointer walk, every pixel of the plot, light theme, four charts x two widths x four ranges = 32 walks: 0 places where the text, the crosshair and the marker disagreed. A very first run had one loading error while Vite was still optimizing dependencies; it did not come back.
+  - Where the text changes (traffic chart, 1280 px). 6 hours, band 59.9 to 117.2 px at the start of the range: "not running" until 94, 17:49 (right edge) from 95. Band 294.9 to 353.7 px (43 minutes): 19:59 (left edge) from 295, "not running" 319 to 330, 20:42 (right edge) from 331. 24 hours, the same stop is 15 px wide (335.0 to 350.0): left edge until 342, right edge from 343, never "not running". 30 days: 0.5 px wide, never "not running".
+  - After zooming with the wheel under a resting pointer the tooltip stayed and was correct. After leaving the chart it was hidden. The nearly idle axes read 0, 200, 400, 600, 800 B, 1 KB (and B/s). Switching the theme changed legend and tooltip without a reload. The help card opened on hover and on keyboard focus.
+  - Found and fixed here: the header buttons were 40 px high, the summary texts were centred by an outer layout, and the hidden range picker took a line of its own at 400 px.
 
 ## 5. First independent review
 
