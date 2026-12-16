@@ -82,8 +82,14 @@ Commit rule, set by the user: commit on `feat/instance-trend-charts` without ask
 
 ## 7. Full test run
 
-- [ ] 7.1 Run everything once: `npm test` in `common`, `daemon`, `panel` and `frontend`; `npm run type-check` and `npm run lint` in `frontend` (no new warning); build `common`, `panel`, `daemon` and `frontend`; `npm run test:smoke`; `cd common && npm run test:integration`; `npm run knip`. Record the counts here, including skipped suites and why
-- [ ] 7.2 If 7.1 fails because of this change: fix it, run the matching test files, commit the fix, let a fresh agent review that commit under design D8, then run 7.1 again. Repeat until 7.1 passes. Record each round here
+- [x] 7.1 Run everything once: `npm test` in `common`, `daemon`, `panel` and `frontend`; `npm run type-check` and `npm run lint` in `frontend` (no new warning); build `common`, `panel`, `daemon` and `frontend`; `npm run test:smoke`; `cd common && npm run test:integration`; `npm run knip`. Record the counts here, including skipped suites and why
+  - Full run on Windows, Node 26.3.0, commit `4cdde70b`. Unit tests: `common` 68 passed; `daemon` 515 passed, 25 skipped (one file needs Docker or Linux); `panel` 315 passed; `frontend` 447 passed.
+  - `frontend`: type-check clean; lint 0 errors, 55 warnings (the known baseline, none in a trend file); builds of all four packages and `test:smoke` passed (24 chunks, no import cycle).
+  - Integration: 15 suites passed, 195 tests passed, 6 skipped. The `docker` suite was skipped (no Docker on Windows); so were five tests of `java_container` (same reason) and `download_from_url` (a placeholder).
+  - The first start came from Git Bash and had two failures outside the changed code: `common/upgrade.test.ts` picked up GNU tar, which reads `C:` as a host name, and in the `instance` suite the PTY instance did not start, which stopped the runner there. Started from PowerShell with the same code and the same builds, `common` and all integration suites passed. The reason for the tar failure is proven by its message; why the PTY did not start from Git Bash was not examined further.
+  - `npm run knip` exits 1 because of its long list of existing entries. New because of this change: only the exported type `TrendPoint`, kept because it describes the points in the exported geometry types.
+- [x] 7.2 If 7.1 fails because of this change: fix it, run the matching test files, commit the fix, let a fresh agent review that commit under design D8, then run 7.1 again. Repeat until 7.1 passes. Record each round here
+  - Not needed: no failure of 7.1 came from this change.
 
 ## 8. Test server
 
