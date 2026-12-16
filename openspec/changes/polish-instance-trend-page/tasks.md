@@ -28,9 +28,10 @@ Commit rule, set by the user: commit on `feat/instance-trend-charts` without ask
 
 ## 3. Page
 
-- [ ] 3.1 Add the seven help texts to all 12 `languages/*.json` and remove `chartHelp` (design D7). Verify with a script that all 12 files have the same keys, and with `cd frontend && npx vitest run src/lang`
-- [ ] 3.2 Add `TrendHelp.vue` and the new header in `InstanceTrend.vue`; give `TrendRangeControl.vue` its default size (design D6). Tests: the status tag is green only while running, the help card opens on focus, the back button goes to the Data Monitor page, the permanent help text is gone. Verify with `cd frontend && npx vitest run src/widgets/instanceTrend/__test__/InstanceTrendPage.test.ts`
-- [ ] 3.3 Add `TrendSummary.vue` with the four icon cards and pass the memory subtitle to the chart (design D2, D6). Tests: four values, "—" without data, the memory card shows no byte amount, the subtitle reads "100% = 4 GB" and is missing when the limit is 0. Verify with `cd frontend && npx vitest run src/widgets/instanceTrend/__test__/InstanceTrendPage.test.ts`
+- [x] 3.1 Add the seven help texts to all 12 `languages/*.json` and remove `chartHelp` (design D7). Verify with a script that all 12 files have the same keys, and with `cd frontend && npx vitest run src/lang`
+- [x] 3.2 Add `TrendHelp.vue` and the new header in `InstanceTrend.vue`; give `TrendRangeControl.vue` its default size (design D6). Tests: the status tag is green only while running, the help card opens on focus, the back button goes to the Data Monitor page, the permanent help text is gone. Verify with `cd frontend && npx vitest run src/widgets/instanceTrend/__test__/InstanceTrendPage.test.ts`
+- [x] 3.3 Add `TrendSummary.vue` with the four icon cards and pass the memory subtitle to the chart (design D2, D6). Tests: four values, "—" without data, the memory card shows no byte amount, the subtitle reads "100% = 4 GB" and is missing when the limit is 0. Verify with `cd frontend && npx vitest run src/widgets/instanceTrend/__test__/InstanceTrendPage.test.ts`
+  - Result for group 3: all 12 language files have the same 3,399 keys (checked with a script), seven `help*` keys each, no `chartHelp` left. `npx vitest run src/widgets/instanceTrend/__test__/InstanceTrendPage.test.ts src/lang` in `frontend`: 2 files, 25 tests passed. `src/hooks/__test__/useInstanceTrend.test.ts` got the two new bucket fields in its fixture: 7 tests passed.
 
 ## 4. Check the result before the review
 

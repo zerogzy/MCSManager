@@ -21,6 +21,8 @@ const bucket = (partial: object) => ({
   seconds: 60,
   cpu: 0,
   mem: 0,
+  memBytes: 0,
+  memLimit: 0,
   ...partial
 });
 

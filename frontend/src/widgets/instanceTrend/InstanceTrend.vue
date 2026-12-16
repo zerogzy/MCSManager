@@ -6,14 +6,22 @@ import { summarizeTrend, useInstanceTrend } from "@/hooks/useInstanceTrend";
 import { matchPreset, type TimeWindow } from "@/hooks/useTrendViewport";
 import { t } from "@/lang/i18n";
 import { TREND_NODE_OFFLINE, TREND_NODE_OUTDATED } from "@/services/apis/instanceTrend";
-import { formatBytes, formatPercent } from "@/tools/trendFormat";
+import { formatMemory } from "@/tools/trendFormat";
 import type { LayoutCard } from "@/types";
 import { INSTANCE_STATUS, INSTANCE_STATUS_CODE } from "@/types/const";
-import { ArrowLeftOutlined } from "@ant-design/icons-vue";
+import {
+  ArrowLeftOutlined,
+  CheckCircleOutlined,
+  InfoCircleOutlined,
+  LineChartOutlined,
+  LoadingOutlined
+} from "@ant-design/icons-vue";
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import TrendChart from "./TrendChart.vue";
 import type { TrendChartKind } from "./trendChartOptions";
+import TrendHelp from "./TrendHelp.vue";
 import TrendRangeControl from "./TrendRangeControl.vue";
+import TrendSummary from "./TrendSummary.vue";
 import {
   DEFAULT_TREND_RANGE,
   TREND_PRESETS,
@@ -96,27 +104,10 @@ const nodeState = computed(() => {
   return trend.error.value ? "error" : "ok";
 });
 
-const tiles = computed(() => [
-  {
-    label: t("TXT_CODE_instanceTrend.totalDownload"),
-    value: summary.value.download === null ? "—" : formatBytes(summary.value.download)
-  },
-  {
-    label: t("TXT_CODE_instanceTrend.totalUpload"),
-    value: summary.value.upload === null ? "—" : formatBytes(summary.value.upload)
-  },
-  {
-    label: t("TXT_CODE_instanceTrend.avgCpu"),
-    value: summary.value.cpu === null ? "—" : formatPercent(summary.value.cpu, 0)
-  },
-  {
-    label: t("TXT_CODE_instanceTrend.avgMemory"),
-    value: summary.value.mem === null ? "—" : formatPercent(summary.value.mem)
-  }
-]);
-
 const chartDefs = computed<{ kind: TrendChartKind; title: string; subtitle?: string }[]>(() => {
   const cpuLimit = data.value?.cpuLimit ?? 0;
+  const buckets = data.value?.buckets ?? [];
+  const memLimit = buckets[buckets.length - 1]?.memLimit ?? 0;
   const all: { kind: TrendChartKind; title: string; subtitle?: string }[] = [
     {
       kind: "traffic",
@@ -131,14 +122,26 @@ const chartDefs = computed<{ kind: TrendChartKind; title: string; subtitle?: str
         ? t("TXT_CODE_instanceTrend.chartCpuSubLimit", { limit: cpuLimit })
         : t("TXT_CODE_instanceTrend.chartCpuSubNoLimit")
     },
-    { kind: "mem", title: t("TXT_CODE_instanceTrend.chartMemory") }
+    {
+      kind: "mem",
+      title: t("TXT_CODE_instanceTrend.chartMemory"),
+      subtitle: memLimit > 0 ? `100% = ${formatMemory(memLimit)}` : undefined
+    }
   ];
   return hostNetwork.value ? all.filter((c) => c.kind === "cpu" || c.kind === "mem") : all;
 });
 
-const statusText = computed(() =>
-  data.value ? INSTANCE_STATUS[data.value.status as INSTANCE_STATUS_CODE] ?? "" : ""
-);
+/** Same three states, colours and icons as the terminal page. */
+const status = computed(() => {
+  const code = data.value?.status as INSTANCE_STATUS_CODE | undefined;
+  if (code === undefined) return undefined;
+  const text = INSTANCE_STATUS[code] ?? "";
+  if (code === INSTANCE_STATUS_CODE.RUNNING) {
+    return { text, color: "green", icon: CheckCircleOutlined };
+  }
+  if (code === INSTANCE_STATUS_CODE.BUSY) return { text, color: "red", icon: LoadingOutlined };
+  return { text, color: undefined, icon: InfoCircleOutlined };
+});
 
 const back = () => router.push({ path: "/overview" });
 
@@ -159,14 +162,24 @@ defineExpose({ rangeKey, range, summary, autoRefresh, onRangeChange, onRangeMove
   <card-panel :full-height="false">
     <template #body>
       <div class="trend-bar">
-        <a-button size="small" @click="back">
-          <arrow-left-outlined />
-          {{ t("TXT_CODE_instanceTrend.back") }}
-        </a-button>
-        <span class="trend-instance-name" :title="data?.nickname">{{ data?.nickname ?? "" }}</span>
-        <a-tag v-if="data">Docker</a-tag>
-        <a-typography-text type="secondary">{{ statusText }}</a-typography-text>
+        <a-tooltip :title="t('TXT_CODE_instanceTrend.back')">
+          <a-button class="trend-back" :aria-label="t('TXT_CODE_instanceTrend.back')" @click="back">
+            <arrow-left-outlined />
+          </a-button>
+        </a-tooltip>
+        <a-typography-title class="trend-instance-name" :level="4" :title="data?.nickname">
+          <line-chart-outlined class="trend-instance-icon" />
+          {{ data?.nickname ?? "" }}
+        </a-typography-title>
+        <span v-if="data" class="trend-tags">
+          <a-tag v-if="status?.text" class="trend-status" :color="status.color">
+            <component :is="status.icon" />
+            {{ status.text }}
+          </a-tag>
+          <a-tag color="purple">Docker</a-tag>
+        </span>
         <span class="trend-spacer" />
+        <trend-help />
         <trend-range-control
           :range-key="rangeKey"
           :range="range"
@@ -187,15 +200,7 @@ defineExpose({ rangeKey, range, summary, autoRefresh, onRangeChange, onRangeMove
       />
       <a-result v-else-if="nodeState === 'error'" status="error" :title="trend.error.value" />
       <template v-else>
-        <div class="trend-tiles">
-          <div v-for="tile in tiles" :key="tile.label" class="trend-tile">
-            <div class="trend-tile-label">{{ tile.label }}</div>
-            <div class="trend-tile-value">{{ tile.value }}</div>
-          </div>
-        </div>
-        <a-typography-text type="secondary" class="trend-help">
-          {{ t("TXT_CODE_instanceTrend.chartHelp") }}
-        </a-typography-text>
+        <trend-summary :summary="summary" />
         <a-alert
           v-if="hostNetwork"
           class="trend-host-network"
@@ -230,43 +235,30 @@ defineExpose({ rangeKey, range, summary, autoRefresh, onRangeChange, onRangeMove
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 10px;
-  margin-bottom: 12px;
+  gap: 10px;
+  margin-bottom: 16px;
 }
-.trend-instance-name {
-  max-width: 320px;
+.trend-back {
+  flex: none;
+  width: 32px;
+  padding: 0;
+}
+.trend-instance-name.ant-typography {
+  max-width: min(480px, 100%);
+  margin: 0 2px 0 4px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: 600;
+}
+.trend-instance-icon {
+  margin-right: 4px;
+  color: var(--color-primary);
+}
+.trend-tags {
+  white-space: nowrap;
 }
 .trend-spacer {
   flex: 1;
-}
-.trend-tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 8px;
-  margin-bottom: 10px;
-}
-.trend-tile {
-  padding: 9px 12px;
-  border: 1px solid var(--color-gray-4);
-  border-radius: 8px;
-}
-.trend-tile-label {
-  font-size: 12px;
-  color: var(--color-gray-8);
-}
-.trend-tile-value {
-  font-size: 18px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.trend-help {
-  display: block;
-  font-size: 12px;
-  margin: 0 2px 10px;
 }
 .trend-host-network {
   margin-bottom: 10px;

@@ -3,7 +3,12 @@ import os from "os";
 import path from "path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MINUTE_MS } from "../trend_collector";
-import { normalizeTrendQuery, queryTrend, TrendQueryError, TREND_RETENTION_MS } from "../trend_query";
+import {
+  normalizeTrendQuery,
+  queryTrend,
+  TrendQueryError,
+  TREND_RETENTION_MS
+} from "../trend_query";
 import { TrendRow, TrendStore } from "../trend_store";
 
 const UUID = "a".repeat(32);
@@ -83,11 +88,16 @@ describe("queryTrend", () => {
   let dir: string;
   let store: TrendStore;
   const query = (from: number, to: number, bucketMinutes: number, recordingStartedAt = 0) =>
-    queryTrend(store.database!, UUID, { from, to, bucketMinutes }, {
-      now: NOW,
-      recordingStartedAt,
-      createdAt: 0
-    });
+    queryTrend(
+      store.database!,
+      UUID,
+      { from, to, bucketMinutes },
+      {
+        now: NOW,
+        recordingStartedAt,
+        createdAt: 0
+      }
+    );
 
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "mcsm-trend-query-"));
@@ -193,11 +203,16 @@ describe("queryTrend", () => {
 
   it("recordingSince uses the instance creation time when it is later", () => {
     const createdAt = NOW - 2 * HOUR;
-    const r = queryTrend(store.database!, UUID, { from: NOW - 6 * HOUR, to: NOW, bucketMinutes: 1 }, {
-      now: NOW,
-      recordingStartedAt: NOW - 10 * HOUR,
-      createdAt
-    });
+    const r = queryTrend(
+      store.database!,
+      UUID,
+      { from: NOW - 6 * HOUR, to: NOW, bucketMinutes: 1 },
+      {
+        now: NOW,
+        recordingStartedAt: NOW - 10 * HOUR,
+        createdAt
+      }
+    );
     expect(r.recordingSince).toBe(createdAt);
     expect(r.stoppedPeriods).toEqual([{ from: createdAt, to: NOW }]);
   });

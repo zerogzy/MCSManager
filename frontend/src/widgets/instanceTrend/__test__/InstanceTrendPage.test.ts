@@ -7,6 +7,7 @@ import { defineComponent, h } from "vue";
 const NOW = new Date(2026, 11, 11, 12, 30, 0).getTime(); // local time
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
+const GIB = 1024 ** 3;
 
 const mocks = vi.hoisted(() => ({ execute: vi.fn(), push: vi.fn(), chartProps: [] as any[] }));
 
@@ -26,8 +27,8 @@ vi.mock("@/lang/i18n", () => ({
     params ? `${key} ${JSON.stringify(params)}` : key
 }));
 vi.mock("@/types/const", () => ({
-  INSTANCE_STATUS_CODE: { STOPPED: 0, RUNNING: 3 },
-  INSTANCE_STATUS: { 0: "stopped", 3: "running" }
+  INSTANCE_STATUS_CODE: { BUSY: -1, STOPPED: 0, RUNNING: 3 },
+  INSTANCE_STATUS: { "-1": "busy", 0: "stopped", 3: "running" }
 }));
 vi.mock("@/components/CardPanel.vue", () => ({
   default: { name: "CardPanel", template: "<div><slot name='title' /><slot name='body' /></div>" }
@@ -55,7 +56,19 @@ function response(rx: number, partial: object = {}) {
       from: 0,
       to: 0,
       bucketMinutes: 1,
-      buckets: [{ t: 0, minutes: 2, rx, tx: rx / 2, seconds: 120, cpu: 150, mem: 40 }],
+      buckets: [
+        {
+          t: 0,
+          minutes: 2,
+          rx,
+          tx: rx / 2,
+          seconds: 120,
+          cpu: 150,
+          mem: 51,
+          memBytes: 2.04 * GIB,
+          memLimit: 4 * GIB
+        }
+      ],
       stoppedPeriods: [],
       recordingSince: 0,
       instanceUuid: "u1",
@@ -90,7 +103,8 @@ beforeAll(() => {
 let wrapper: VueWrapper<any>;
 const mountPage = async () => {
   wrapper = mount(InstanceTrend, {
-    props: { card: { id: "c", type: "InstanceTrend", title: "", meta: {} } as any, now: () => NOW }
+    props: { card: { id: "c", type: "InstanceTrend", title: "", meta: {} } as any, now: () => NOW },
+    attachTo: document.body
   });
   await flushPromises();
   return wrapper;
@@ -127,7 +141,7 @@ describe("InstanceTrend page", () => {
 
   it("shows the four summary numbers and recomputes them for a new range", async () => {
     await mountPage();
-    expect(tileValues()).toEqual(["1.00 MB", "500.00 KB", "150%", "40%"]);
+    expect(tileValues()).toEqual(["1.00 MB", "500.00 KB", "150%", "51%"]);
     mocks.execute.mockResolvedValue(response(4_000_000));
     wrapper.vm.onRangeChange("24h", { from: NOW - DAY, to: NOW });
     await flushPromises();
@@ -205,9 +219,68 @@ describe("InstanceTrend page", () => {
     for (const chart of mocks.chartProps) expect(chart.reset).toHaveBeenCalled();
   });
 
+  it("the status tag is green only while the instance runs", async () => {
+    const tag = async (status: number) => {
+      mocks.execute.mockResolvedValue(response(0, { status }));
+      await mountPage();
+      const found = wrapper.find(".trend-status");
+      const result = [found.text(), found.classes().includes("ant-tag-green")];
+      wrapper.unmount();
+      return result;
+    };
+    expect(await tag(3)).toEqual(["running", true]);
+    expect(await tag(0)).toEqual(["stopped", false]);
+    expect(await tag(-1)).toEqual(["busy", false]);
+  });
+
+  it("the header shows the name in full on hover, and a Docker tag", async () => {
+    await mountPage();
+    expect(wrapper.find("h4").attributes("title")).toBe("lobby");
+    expect(wrapper.find(".trend-bar .ant-tag-purple").text()).toBe("Docker");
+  });
+
+  it("explains the charts in a card that opens on focus, not permanently", async () => {
+    const texts = ["helpWheelText", "helpDragText", "helpDblClickText", "notRunningTip"];
+    await mountPage();
+    for (const text of texts) expect(document.body.textContent).not.toContain(text);
+    const button = wrapper.find(".trend-help-button");
+    expect(button.attributes("aria-label")).toBe("TXT_CODE_instanceTrend.helpTitle");
+    vi.useFakeTimers();
+    try {
+      await button.trigger("focus");
+      await vi.advanceTimersByTimeAsync(500);
+    } finally {
+      vi.useRealTimers();
+    }
+    for (const text of texts) expect(document.body.textContent).toContain(text);
+  });
+
+  it("without data every summary number is a dash", async () => {
+    mocks.execute.mockResolvedValue(response(0, { buckets: [] }));
+    await mountPage();
+    expect(tileValues()).toEqual(["—", "—", "—", "—"]);
+  });
+
+  it("the memory card shows no amount, the memory chart says what 100% means", async () => {
+    await mountPage();
+    expect(wrapper.find(".trend-tiles").text()).not.toContain("GB");
+    const subtitle = () => mocks.chartProps.find((c) => c.attrs.kind === "mem").attrs.subtitle;
+    expect(subtitle()).toBe("100% = 4 GB");
+    wrapper.unmount();
+
+    mocks.chartProps.length = 0;
+    const unlimited = response(0);
+    unlimited.value.buckets[0].memLimit = 0;
+    mocks.execute.mockResolvedValue(unlimited);
+    await mountPage();
+    expect(subtitle()).toBeUndefined();
+  });
+
   it("goes back to the Data Monitor page", async () => {
     await mountPage();
-    await wrapper.find(".trend-bar button").trigger("click");
+    const back = wrapper.find(".trend-bar button");
+    expect(back.attributes("aria-label")).toBe("TXT_CODE_instanceTrend.back");
+    await back.trigger("click");
     expect(mocks.push).toHaveBeenCalledWith({ path: "/overview" });
   });
 });
