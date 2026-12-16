@@ -93,8 +93,18 @@ Commit rule, set by the user: commit on `feat/instance-trend-charts` without ask
 
 ## 8. Test server
 
-- [ ] 8.1 Deploy the committed state to the test server as described in `.local/remote-test-server.md`: hold `/tmp/mcsm-integration.lock`, keep the server's `daemon/lib`, make a backup first. Check that both services are active, the logs have no errors, the outside addresses answer 200, and a new minute is recorded
-- [ ] 8.2 Open the trend page of the real instance `eee` in a browser and compare it with this spec in 6 hours, 24 hours and 30 days: the grey band, the lines at its edges, the right end, hover near the edges, traffic totals without the traffic of the 4-day gap, and memory amounts. Record what was seen here and leave the page for the user to check
+- [x] 8.1 Deploy the committed state to the test server as described in `.local/remote-test-server.md`: hold `/tmp/mcsm-integration.lock`, keep the server's `daemon/lib`, make a backup first. Check that both services are active, the logs have no errors, the outside addresses answer 200, and a new minute is recorded
+  - Deployed the state of `3c6e8714` on 2026-12-16 at 15:32 UTC, holding the lock. Backup: `/opt/mcsmanager-backup-trend-20261216-153219` on the server.
+  - Both `app.js` files have the same sha256 as the local build, and the three files in `daemon/lib` are unchanged. Both services are active, ports 23333 and 24444 answer 200 from outside, and both current logs contain no error line.
+  - The minute 15:32 and the ones before it are in the database. Restarting the daemon interrupted `eee` for a moment at about 15:32.
+- [x] 8.2 Open the trend page of the real instance `eee` in a browser and compare it with this spec in 6 hours, 24 hours and 30 days: the grey band, the lines at its edges, the right end, hover near the edges, traffic totals without the traffic of the 4-day gap, and memory amounts. Record what was seen here and leave the page for the user to check
+  - Checked in Chrome at 1280 px on the test server, with the pointer moved over every pixel column of all four charts in all three ranges. No script errors.
+  - 6 and 24 hours: the band reaches from the start of the range to 11:44 UTC and has no line in it. The lines start at its right edge and reach the right end of the chart.
+  - 30 days: "no record before this", a 1.1-day band without room for the label, 65 minutes of running time, then the gap of almost 4 days with the label and a pale line across it, flat for traffic.
+  - Hover: up to 24 px inside a band the tooltip shows the values at its edge (01:53 and 19:44 local time); in the middle it says "not running". Over "no record before this" it shows the first value after it (design D4).
+  - Traffic compared with the database: 2,119 B down and 126 B up in 6 and 24 hours, 4,238 B and 252 B in 30 days. The 4,074 B in the row after the gap (323,516 seconds) are in none of them; the stored row still has them.
+  - Memory: "100% = 2 GB" in the title, "214.18 MB / 2 GB" and "10.5%" in the tooltip. Before 12:39 UTC on 16 December the container had a limit of 5.79 GB, and the tooltip shows that limit there.
+  - Not seen with real data: a band whose left edge lies inside the 6 or 24 hour range. `eee` has no such stop; the checks with made-up data in group 4 cover it.
 
 ## Workflow follow-up
 
