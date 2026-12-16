@@ -1,0 +1,60 @@
+# Tasks
+
+Test rule for this change, set by the user: while coding, reviewing and fixing, run **only** the test files named in the task. The full suites run once, in group 7.
+
+Commit rule, set by the user: commit on `feat/instance-trend-charts` without asking, so that reviews work on commits. Never push, and never touch `master`.
+
+- First commit the plan (`openspec/changes/polish-instance-trend-page/`) on its own.
+- Then one commit per finished task group, with its tests and the ticked tasks. Stage the files of that group by name.
+- Each review round's fixes are separate commits that name the finding. Do not amend or rebase commits that were already reviewed.
+- Group 5 records the reviewed commit here, so group 6 can look at the fixes alone.
+
+## 1. Daemon query
+
+- [ ] 1.1 Leave out traffic that spans a stopped period (design D1) in `daemon/src/service/instance_trend/trend_query.ts`. Tests in `trend_query.test.ts`: same container across a 20-minute gap counts nothing; a new container after the gap counts; a 1-minute and a 2-minute gap still count, also with 184 recorded seconds; the gap began before `from`; a bucket with only excluded traffic is `null`; CPU and memory of that minute still count. Measure a 30-day query over 43,200 rows before and after and record both times here. Verify with `cd daemon && npx vitest run src/service/instance_trend`
+- [ ] 1.2 Return `memBytes` and `memLimit` per bucket (design D2). Test the 1 GiB + 2 GiB of 4 GiB scenario. Verify with `cd daemon && npx vitest run src/service/instance_trend`
+
+## 2. Chart geometry and hover
+
+- [ ] 2.1 Add `formatMemory` to `trendFormat.ts` and the new bucket fields to `services/apis/instanceTrend.ts`; use `formatMemory` for the list's memory limit. Tests: "4 GB", "2.04 GB", "506 MB", 0; the list reads "25% / 4 GB" for 4 GiB. Verify with `cd frontend && npx vitest run src/tools/__test__/trendFormat.test.ts src/widgets/__test__/InstanceTrendList.test.ts`
+- [ ] 2.2 Add `trendGeometry.ts` with running spans, line points, breaks and crossings (design D3). Tests: a 17:02 to 17:45 stop with 1, 5, 30 and 120-minute buckets ends and starts exactly at the edges; lines reach the right end; bands at the start and end of the range have no line; several stops; recording that began inside the range; a span whose first minute has no speed; the traffic line's last value equals the bucket totals in every case. Verify with `cd frontend && npx vitest run src/widgets/instanceTrend/__test__/trendGeometry.test.ts`
+- [ ] 2.3 Add `hoverTime` to `trendGeometry.ts` (design D4). Tests: both edges and the middle of a 60 px band, the 40% limit, a 15 px band, bands at the start and end of the range, a band from the start of recording, outside every band. Verify with `cd frontend && npx vitest run src/widgets/instanceTrend/__test__/trendGeometry.test.ts`
+- [ ] 2.4 Rebuild `trendChartOptions.ts` on the geometry: pale solid crossing, helper series, colours, dark flag, axis floor, label threshold, tooltip from the snapped point with memory on one line (design D3 to D5). Replace the tests for dotted bridges and bucket-middle endpoints; keep the tests of rules that did not change. Verify with `cd frontend && npx vitest run src/widgets/instanceTrend/__test__/trendChartOptions.test.ts`
+- [ ] 2.5 Wire hover, theme changes, width changes and the repeat after a render into `TrendChart.vue`, and remove every listener on unmount. Tests with the mocked chart: pointer near an edge dispatches the edge, pointer in the middle dispatches its own time, leaving hides the tooltip, a data refresh under a resting pointer shows the tooltip again, a theme change renders again, unmount leaves no listener. Verify with `cd frontend && npx vitest run src/widgets/instanceTrend/__test__/TrendChart.test.ts`
+
+## 3. Page
+
+- [ ] 3.1 Add the seven help texts to all 12 `languages/*.json` and remove `chartHelp` (design D7). Verify with a script that all 12 files have the same keys, and with `cd frontend && npx vitest run src/lang`
+- [ ] 3.2 Add `TrendHelp.vue` and the new header in `InstanceTrend.vue`; give `TrendRangeControl.vue` its default size (design D6). Tests: the status tag is green only while running, the help card opens on focus, the back button goes to the Data Monitor page, the permanent help text is gone. Verify with `cd frontend && npx vitest run src/widgets/instanceTrend/__test__/InstanceTrendPage.test.ts`
+- [ ] 3.3 Add `TrendSummary.vue` with the four icon cards and pass the memory subtitle to the chart (design D2, D6). Tests: four values, "—" without data, the memory card shows no byte amount, the subtitle reads "100% = 4 GB" and is missing when the limit is 0. Verify with `cd frontend && npx vitest run src/widgets/instanceTrend/__test__/InstanceTrendPage.test.ts`
+
+## 4. Check the result before the review
+
+- [ ] 4.1 Run `cd frontend && npm run type-check`, and ESLint and Prettier on the changed files only; 0 errors and 0 warnings, as before this change
+- [ ] 4.2 Run `openspec validate polish-instance-trend-page --strict` and compare every scenario of the spec delta with a test or with task 4.3; list scenarios without either here
+- [ ] 4.3 Open the real page in a real browser with stubbed API data (one stop of 43 minutes, one stop at the start of the range, a nearly idle instance). Take screenshots at 1280 and 400 px in both themes for 1 hour, 6 hours, 24 hours and 30 days. Move the pointer pixel by pixel across a wide and a narrow band in all four charts and record where the text changes. Expect no script error, no horizontal scrolling, and crosshair, marker and text in agreement. The script stays outside the repository
+
+## 5. First independent review
+
+- [ ] 5.1 Check that the working tree is clean, record the current commit here as the reviewed commit, then start two fresh review agents in parallel under the contract in design D8: one for the daemon query and the data path, one for the frontend. Record every finding here with its severity and failure scenario
+- [ ] 5.2 Confirm each finding against the code, then fix it with a test that fails without the fix, or reject it with a reason. Record the result next to the finding. Run only the test files of the code that changed, then commit the fixes
+
+## 6. Second independent review
+
+- [ ] 6.1 Start two new agents that did not take part in group 5. They review the whole change again (`git diff ae4bff8c..HEAD`) and check every fix from 5.2 (`git diff <reviewed commit>..HEAD`). Record the findings here
+- [ ] 6.2 Handle the findings as in 5.2. If anything had to be fixed, repeat 6.1 with new agents, until a round has no finding left to fix. Record each round here
+
+## 7. Full test run
+
+- [ ] 7.1 Run everything once: `npm test` in `common`, `daemon`, `panel` and `frontend`; `npm run type-check` and `npm run lint` in `frontend` (no new warning); build `common`, `panel`, `daemon` and `frontend`; `npm run test:smoke`; `cd common && npm run test:integration`; `npm run knip`. Record the counts here, including skipped suites and why
+- [ ] 7.2 If 7.1 fails because of this change: fix it, run the matching test files, commit the fix, let a fresh agent review that commit under design D8, then run 7.1 again. Repeat until 7.1 passes. Record each round here
+
+## 8. Test server
+
+- [ ] 8.1 Deploy the committed state to the test server as described in `.local/remote-test-server.md`: hold `/tmp/mcsm-integration.lock`, keep the server's `daemon/lib`, make a backup first. Check that both services are active, the logs have no errors, the outside addresses answer 200, and a new minute is recorded
+- [ ] 8.2 Open the trend page of the real instance `eee` in a browser and compare it with this spec in 6 hours, 24 hours and 30 days: the grey band, the lines at its edges, the right end, hover near the edges, traffic totals without the traffic of the 4-day gap, and memory amounts. Record what was seen here and leave the page for the user to check
+
+## Workflow follow-up
+
+- The user checks the page on the test server.
+- After the user has approved the result, archive the change, sync the spec and commit that. Do not push or touch `master` without a separate request.
