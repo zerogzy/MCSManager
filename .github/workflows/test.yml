@@ -24,15 +24,18 @@ jobs:
         with:
           node-version: 26.x
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          cache-dependency-path: package-lock.json
 
-      - name: Install frontend dependencies
-        run: npm ci
-        working-directory: frontend
+      # ESLint lives in the root package only. --ignore-scripts: the root
+      # package's "install" script would otherwise install every sub-package.
+      - name: Install lint dependencies (root)
+        run: npm ci --ignore-scripts
 
-      - name: Lint - frontend (no warnings allowed)
-        run: npm run lint -- --max-warnings 0
-        working-directory: frontend
+      - name: Lint (no warnings allowed)
+        run: npm run lint
+
+      - name: Tests - project ESLint rules
+        run: npm run test:eslint-rules
 
   test:
     runs-on: ubuntu-latest
