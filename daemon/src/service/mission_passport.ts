@@ -83,7 +83,6 @@ const missionPassport = new MissionPassport();
 
 export {
   missionPassport,
-  IMission,
   LOGIN_BY_TOP_LEVEL,
   LOGIN_FROM_STREAM,
   loginSuccessful,

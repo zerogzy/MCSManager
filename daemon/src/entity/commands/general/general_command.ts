@@ -4,7 +4,7 @@ import Instance from "../../instance/instance";
 import { encode } from "iconv-lite";
 import InstanceCommand from "../base/command";
 
-export const CTRL_C = "\x03";
+const CTRL_C = "\x03";
 
 export function isExitCommand(instance: Instance, buf: any) {
   if (String(buf).toLowerCase() === "^c" && instance.process) {

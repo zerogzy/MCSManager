@@ -3,9 +3,9 @@ import { MINUTE_MS } from "./trend_collector";
 
 export const TREND_BUCKET_MINUTES = [1, 5, 30, 120] as const;
 export const TREND_RETENTION_MS = 30 * 24 * 60 * MINUTE_MS;
-export const TREND_MAX_BUCKETS = 2000;
+const TREND_MAX_BUCKETS = 2000;
 /** Gaps up to this long are continuous data (spec "Short Collection Gaps Are Ignored"). */
-export const TREND_GAP_MS = 2 * MINUTE_MS;
+const TREND_GAP_MS = 2 * MINUTE_MS;
 /** Two neighbouring rows further apart than this have a stopped period between them. */
 const STOP_DISTANCE_MS = MINUTE_MS + TREND_GAP_MS;
 /**

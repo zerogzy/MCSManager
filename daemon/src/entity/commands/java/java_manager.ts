@@ -11,5 +11,3 @@ export class JavaInfo implements IJavaInfo {
     this.fullname = version ? `${name}_${version}` : name;
   }
 }
-
-export type JavaRuntime = IJavaRuntime;

@@ -10,7 +10,7 @@ export function checkDockerName(name: string) {
   return asciiRegex.test(name);
 }
 
-export async function checkImage(name: string) {
+async function checkImage(name: string) {
   try {
     if (!checkDockerName(name)) {
       logger.warn(`Invalid Docker image name format: ${name}`);

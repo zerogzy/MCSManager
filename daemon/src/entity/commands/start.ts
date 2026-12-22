@@ -4,7 +4,7 @@ import disk_limit_service from "../../service/disk_limit_service";
 import Instance from "../instance/instance";
 import InstanceCommand from "./base/command";
 
-export class StartupError extends Error {
+class StartupError extends Error {
   constructor(msg: string) {
     super(msg);
   }

@@ -10,7 +10,7 @@ import { globalConfiguration } from "../entity/config";
  * Maintains backpressure by slowly calling callbacks to prevent large chunks of data
  * from accumulating infinitely in the JS layer.
  */
-export class ThrottleTransform extends Transform {
+class ThrottleTransform extends Transform {
   private resolve: (() => void) | null = null;
   private consumerTasks: NodeJS.Timeout;
 
