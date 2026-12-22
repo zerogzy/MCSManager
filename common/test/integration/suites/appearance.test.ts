@@ -3,9 +3,9 @@ import path from "node:path";
 import type { ChildProcess } from "node:child_process";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  appPath,
   createUser,
   loginSessionRetry,
-  REPO,
   requestPanel,
   saveState,
   waitFor,
@@ -142,7 +142,7 @@ describe("panel appearance: upload, persistence, and permissions", () => {
       { timeout: 15000, msg: "original test panel exits" }
     );
     restartedPanel = spawnApp({
-      app: path.join(REPO, "panel/production/app.js"),
+      app: appPath(world.workDir, "panel"),
       args: [`--unsafe-integration-test-mode=${world.key}`],
       cwd: path.join(world.workDir, "panel"),
       logFile: path.join(world.workDir, "panel-restarted.log")

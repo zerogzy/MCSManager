@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import { isBuiltin } from "node:module";
 import { type ChildProcess } from "node:child_process";
 import { copySync } from "fs-extra";
 import { world, saveState, writeFindings, REPO, RUNTIME_FILE } from "./world";
@@ -18,18 +19,85 @@ export interface Runtime {
   panelProc?: ChildProcess;
 }
 
+// Optional native-acceleration packages that the BUNDLE=1 webpack configs keep
+// external on purpose (OPTIONAL_NATIVE_EXTERNALS in panel/ and
+// daemon/webpack.config.js); their consumers fall back to pure JS without them.
+const OPTIONAL_NATIVE_EXTERNALS = new Set(["bufferutil", "utf-8-validate", "cpu-features"]);
+
+// The file the apps run from inside the workspace: workDir/<daemon|panel>/app.js.
+export function appPath(workDir: string, app: "daemon" | "panel"): string {
+  return path.join(workDir, app, "app.js");
+}
+
+// A plain (non-BUNDLE) build keeps every npm package external
+// (`module.exports = require("koa");`), so it cannot start from the workspace,
+// where no node_modules is reachable. Refuse it with the build command instead
+// of a daemon that dies on its first require.
+function assertSelfContained(app: string) {
+  const code = fs.readFileSync(app, "utf8");
+  const external = new Set<string>();
+  for (const m of code.matchAll(/^module\.exports = require\("([^"]+)"\);$/gm)) {
+    const name = m[1];
+    if (!isBuiltin(name) && !name.startsWith(".") && !OPTIONAL_NATIVE_EXTERNALS.has(name)) {
+      external.add(name);
+    }
+  }
+  if (external.size) {
+    throw new Error(
+      `${path.relative(REPO, app)} is not a BUNDLE=1 build: it requires ${[...external].slice(0, 5).join(", ")}` +
+        `${external.size > 5 ? ", ..." : ""} from node_modules. Rebuild from common/ with ` +
+        "`node test/integration/build.mjs` (or run `npm run test:integration:build`)."
+    );
+  }
+}
+
+// The build output in the repository: <daemon|panel>/production/app.js.
+function builtApp(app: "daemon" | "panel"): string {
+  return path.join(REPO, app, "production", "app.js");
+}
+
+// Copy a built app.js (and its source map, for stack traces) into the
+// workspace. Like a release, the copy has no node_modules next to or above it
+// (os.tmpdir(), checked in bootRuntime), so it runs exactly as shipped: the
+// optional native externals throw MODULE_NOT_FOUND and the pure-JS fallbacks
+// are what gets tested. Run from the repository, Node would walk up to panel/
+// or daemon/node_modules and load whatever happens to be installed there.
+function installApp(app: "daemon" | "panel", workDir: string) {
+  const src = builtApp(app);
+  fs.copyFileSync(src, appPath(workDir, app));
+  if (fs.existsSync(`${src}.map`)) fs.copyFileSync(`${src}.map`, `${appPath(workDir, app)}.map`);
+}
+
 // Boot a real daemon + panel in an isolated tmp workspace.
 // daemon first; after 5s panel with --unsafe-integration-test-mode=<key>.
-// lib binaries + market_cache are copied because all data/lib paths are
-// process.cwd()-relative in MCSManager. The panel auto-discovers the sibling
-// daemon at ../daemon/data/Config/global.json, so the sibling-dir layout
-// (workDir/{daemon,panel}) is load-bearing.
+// app.js, lib binaries + market_cache are copied because all data/lib paths
+// are process.cwd()-relative in MCSManager and the apps must not see the
+// repository's node_modules (see installApp). The panel auto-discovers the
+// sibling daemon at ../daemon/data/Config/global.json, so the sibling-dir
+// layout (workDir/{daemon,panel}) is load-bearing.
 export async function bootRuntime(): Promise<Runtime> {
-  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "mcsm-it-"));
+  // Check before creating the workspace, so a refusal leaves nothing behind.
+  assertSelfContained(builtApp("daemon"));
+  assertSelfContained(builtApp("panel"));
+  // Node resolves a bare require() through every ancestor's node_modules; the
+  // workspace only isolates the apps if there is none above it.
+  const tmpRoot = os.tmpdir();
+  for (let dir = tmpRoot; ; dir = path.dirname(dir)) {
+    if (fs.existsSync(path.join(dir, "node_modules"))) {
+      throw new Error(`${path.join(dir, "node_modules")} is reachable from the test workspace root ${tmpRoot}`);
+    }
+    if (path.dirname(dir) === dir) break;
+  }
+
+  const workDir = fs.mkdtempSync(path.join(tmpRoot, "mcsm-it-"));
   const daemonDir = path.join(workDir, "daemon");
   const panelDir = path.join(workDir, "panel");
   fs.mkdirSync(path.join(daemonDir, "lib"), { recursive: true });
   fs.mkdirSync(path.join(panelDir, "data"), { recursive: true });
+
+  installApp("daemon", workDir);
+  installApp("panel", workDir);
+  console.log(`\n[bootstrap] running the copied app.js from ${workDir} (no node_modules above it)`);
 
   // Copy daemon native binaries (file_zip / pty) — cwd-relative at runtime.
   copySync(path.join(REPO, "daemon/lib"), path.join(daemonDir, "lib"));
@@ -41,7 +109,7 @@ export async function bootRuntime(): Promise<Runtime> {
 
   // 1) start daemon (detached => own process group for clean group-kill)
   const daemonProc = spawnApp({
-    app: path.join(REPO, "daemon/production/app.js"),
+    app: appPath(workDir, "daemon"),
     cwd: daemonDir,
     logFile: path.join(workDir, "daemon.log")
   });
@@ -62,7 +130,7 @@ export async function bootRuntime(): Promise<Runtime> {
 
   // 2) start panel with the integration-test flag
   const panelProc = spawnApp({
-    app: path.join(REPO, "panel/production/app.js"),
+    app: appPath(workDir, "panel"),
     args: [`--unsafe-integration-test-mode=${key}`],
     cwd: panelDir,
     logFile: path.join(workDir, "panel.log")

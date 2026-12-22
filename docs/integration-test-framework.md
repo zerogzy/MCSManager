@@ -4,7 +4,7 @@
 
 ## 1. 它测什么
 
-启动**真实的** daemon + panel 进程（用仓库里构建好的 `production/app.js`），通过真实的 HTTP 和 socket.io 驱动整个后端，不使用任何 mock。它是权威的后端集成测试层；daemon 包里保留的两个真实磁盘/进程套件是它在 daemon 侧的底层补充。
+启动**真实的** daemon + panel 进程（把仓库里构建好的 `production/app.js` 复制到临时目录再运行，见 3.1 节），通过真实的 HTTP 和 socket.io 驱动整个后端，不使用任何 mock。它是权威的后端集成测试层；daemon 包里保留的两个真实磁盘/进程套件是它在 daemon 侧的底层补充。
 
 ## 2. 运行
 
@@ -19,7 +19,7 @@ node test/integration/build.mjs   # 只构建（BUNDLE=1），不运行
 
 **要用 `BUNDLE=1` 构建。** 发布包（`build.sh` / `build.bat`）就是 `BUNDLE=1` 构建：所有 npm 包和语言包打进一个 `app.js`，不带 `node_modules`。CI 的集成测试也用 `BUNDLE=1` 构建（`.github/workflows/test.yml` 的 "Build panel and daemon (integration prerequisite)" 一步），这样测到的就是用户实际运行的产物，能发现只在打包后才出现的问题（动态 `require` 没打进包、语言包漏了、`.node` 原生模块的退回处理、依赖按 `__dirname` 找文件等）。
 
-不设 `BUNDLE` 的普通构建产物路径相同、测试也能跑，但依赖运行时从 `node_modules` 加载，测不到上面这类问题，只适合改代码时快速迭代。提交前或排查打包问题时，以 `BUNDLE=1` 的结果为准。打包构建比普通构建慢一些（本机实测 panel 约 21s → 39s，daemon 约 21s → 30s）。
+不设 `BUNDLE` 的普通构建跑不了集成测试：它运行时要从 `node_modules` 加载依赖，而测试把 `app.js` 复制到没有 `node_modules` 的临时目录运行。`bootRuntime()` 启动前会检查两个 `app.js`，发现还在 `require` npm 包（`bufferutil`、`utf-8-validate`、`cpu-features` 这三个可选原生加速包除外）就直接报错并给出构建命令。打包构建比普通构建慢一些（本机实测 panel 约 21s → 39s，daemon 约 21s → 30s）。
 
 运行单个套件（在 `common/` 下）：
 
@@ -36,7 +36,7 @@ node node_modules/vitest/vitest.mjs run --config test/integration/vitest.config.
 | `daemon/lib/pty_<os>_<arch>`、`daemon/lib/file_zip_<os>_<arch>` | `install-dependents.sh`，或 CI 里 `wget --input-file=lib-urls.txt` |
 | `panel/data/market_cache.json` | 复制 `common/test/integration/fixtures/market_cache.json`（CI 就是这么做的） |
 
-`run.mjs` 只检查文件在不在，不检查 `app.js` 是不是 `BUNDLE=1` 构建的；用哪种构建由你自己保证。
+`run.mjs` 只检查文件在不在；`app.js` 是不是 `BUNDLE=1` 构建的，由 `bootRuntime()` 在每个套件启动时检查（见上）。
 
 ### 2.2 环境限制
 
@@ -61,7 +61,9 @@ common/test/integration/
 `run.mjs` 对 `SUITES` 里的每个文件单独调用一次 vitest。每次调用时：
 
 1. `globalSetup.setup()`（vitest 主进程）调用 `bootRuntime()`：
-   - 建临时目录 `os.tmpdir()/mcsm-it-XXXX/{daemon,panel}`，复制 `daemon/lib` 和 `market_cache.json` 进去（MCSManager 的数据和 lib 路径都相对 `process.cwd()`；panel 通过 `../daemon/data/Config/global.json` 自动发现同级 daemon，所以这个目录结构不能改）。
+   - 检查 `panel/production/app.js`、`daemon/production/app.js` 是 `BUNDLE=1` 构建，并检查 `os.tmpdir()` 及其各级父目录里没有 `node_modules`，任一项不满足就报错，不建临时目录。
+   - 建临时目录 `os.tmpdir()/mcsm-it-XXXX/{daemon,panel}`，把两个 `app.js`（连同 `app.js.map`）、`daemon/lib` 和 `market_cache.json` 复制进去（MCSManager 的数据和 lib 路径都相对 `process.cwd()`；panel 通过 `../daemon/data/Config/global.json` 自动发现同级 daemon，所以这个目录结构不能改）。
+   - daemon 和 panel 都从临时目录里的 `app.js` 启动，和发布包一样找不到任何 `node_modules`：可选原生加速包（`bufferutil`、`utf-8-validate`、`cpu-features`、ssh2 的 `sshcrypto.node`）加载失败，走纯 JS 路径。如果从仓库路径启动，Node 会向上找到 `panel/node_modules`、`daemon/node_modules`，加载到那里碰巧装上的原生模块（例如 Linux CI 上编译成功的 `cpu-features`），测到的就不是用户实际跑的路径。日志里的 `[bootstrap] running the copied app.js from ...` 一行表示用的是复制后的 `app.js`。
    - 启动 daemon，等 `data/Config/global.json` 出现，再等 5 秒。
    - 生成随机测试密钥，用 `--unsafe-integration-test-mode=<key>` 启动 panel，轮询 `/api/auth/status` 直到 200。
    - 从 `/api/service/remote_services_list` 拿到本机 daemon 的 id。
@@ -136,7 +138,7 @@ panel 的用户存储在连续创建用户后可能短暂读不到数据（约 1
 | `settings.ts` | `setDataPlane("direct" \| "proxy")`、`getDataPlane()`：切换/读取数据通道模式（新装默认 `proxy`） |
 | `users.ts` | `setUserInstances(key, userUuid, instances)`：设置用户拥有的实例列表（传 `[]` 撤销全部）并确认生效 |
 | `security.ts` | security_* 套件共用：`setupSecurityWorld()`（建 admin/u1/u2、把 admin 提升为权限 10、建主实例分配给 u1、上传 `test.mjs`）、`createInstance(nickname, extra)`、`deleteInstance(uuid)`、`assignToU1(uuids)`、`getStatusOf(uuid)`、`openOf` / `stopOf` / `commandTo` / `outputlogOf`、`setSetting(config)`、`searchUser(name)`、`readUserFile(uuid)`；会话简写 `di()`、`u1()`、`u2()`、`adm()`；常量 `STOPPED = 0`、`RUNNING = 3`、`FIXTURE`（`fixtures/test.mjs` 的路径） |
-| `bootstrap.ts` / `process.ts` | `bootRuntime` / `stopRuntime`、`spawnApp` / `groupKill`，由 `globalSetup.ts` 使用，套件一般不直接调用 |
+| `bootstrap.ts` / `process.ts` | `bootRuntime` / `stopRuntime`、`spawnApp` / `groupKill`，由 `globalSetup.ts` 使用，套件一般不直接调用；需要自己重启 panel 或 daemon 的套件用 `appPath(world.workDir, "panel" \| "daemon")` 拿到临时目录里的 `app.js` 路径（见 `appearance.test.ts`） |
 
 ### 4.6 `fixtures/test.mjs`：实例里跑的程序
 
