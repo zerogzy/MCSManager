@@ -45,11 +45,11 @@ describe("mod version replacement", () => {
       started = resolve;
     });
     download.downloadFromUrl.mockImplementation(
-      (_url: string, target: string) =>
+      (url: string, target: string) =>
         new Promise<void>((resolve) => {
           fs.outputFile(target, "partial").then(() => {
             finish = async () => {
-              await complete(_url, target);
+              await complete(url, target);
               resolve();
             };
             started();

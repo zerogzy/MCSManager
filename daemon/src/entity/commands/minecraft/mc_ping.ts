@@ -23,7 +23,7 @@ export default class PingJavaMinecraftServerCommand extends InstanceCommand {
         }
         return result;
       }
-    } catch (error) {
+    } catch {
       instance.resetPingInfo();
       // ignore error
     }

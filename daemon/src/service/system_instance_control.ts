@@ -104,7 +104,7 @@ class InstanceControlSubsystem {
           StorageSubsystem.store("TaskConfig", uuid, config);
         }
         this.registerScheduleJob(config, false);
-      } catch (error: any) {
+      } catch {
         // Some scheduled tasks may be left, but the upper limit will not change
         // Ignore the scheduled task registration at startup
       }
@@ -259,7 +259,7 @@ class InstanceControlSubsystem {
         // Limit execution frequency to prevent user scheduled tasks from causing performance issues
         await sleep(100);
       }
-    } catch (error: any) {
+    } catch {
       // ignore error
     }
   }
@@ -290,7 +290,7 @@ class InstanceControlSubsystem {
 
   private checkTask(key: string, name: string) {
     let f = true;
-    this.taskMap?.get(key)?.forEach((v, index, arr) => {
+    this.taskMap?.get(key)?.forEach((v) => {
       if (v.config.name === name) f = false;
     });
     return f;
@@ -304,11 +304,6 @@ class InstanceControlSubsystem {
         list[index as any].config = data;
         break;
       }
-    }
-  }
-
-  private checkScheduledTaskLimit(instanceUuid: string) {
-    for (const iterator of this.taskMap) {
     }
   }
 }

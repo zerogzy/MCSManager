@@ -16,7 +16,9 @@ setInterval(() => {
     try {
       const fileInfo = fs.statSync(logFilePath);
       if (fileInfo && fileInfo.size > 1024 * MAX_LOG_SIZE) fs.removeSync(logFilePath);
-    } catch (err: any) {}
+    } catch {
+      // No log file yet (statSync throws ENOENT): the write below creates it.
+    }
     fs.writeFile(logFilePath, buf, { encoding: "utf-8", flag: "a" }, () => {
       buffer.set(instanceUuid, "");
     });

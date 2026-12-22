@@ -3,9 +3,9 @@ import { $t } from "../../../i18n";
 export function commandStringToArray(cmd: string) {
   const QUOTES_KEY = "{quotes}";
   let start = 0;
-  let len = cmd.length;
+  const len = cmd.length;
   const cmdArray: string[] = [];
-  function _analyze() {
+  function analyze() {
     for (let index = start; index < len; index++) {
       const ch = cmd[index];
       if (ch === " ") {
@@ -43,7 +43,7 @@ export function commandStringToArray(cmd: string) {
     throw new Error($t("TXT_CODE_command.quotes"));
   }
 
-  _analyze();
+  analyze();
 
   if (cmdArray.length == 0) {
     return [];

@@ -110,13 +110,13 @@ export class GoPtyProcessAdapter extends EventEmitter implements IInstanceProces
       this.process.kill("SIGTERM");
       this.process.kill("SIGKILL");
     }
-    fs.remove(this.pipeName, (err) => {});
+    fs.remove(this.pipeName, () => {});
   }
 }
 
 export default class PtyStartCommand extends AbsStartCommand {
   readPtySubProcessConfig(subProcess: ChildProcessWithoutNullStreams): Promise<IPtySubProcessCfg> {
-    return new Promise((r, j) => {
+    return new Promise((r) => {
       const errConfig = {
         pid: 0
       };
@@ -130,7 +130,7 @@ export default class PtyStartCommand extends AbsStartCommand {
           const cfg = JSON.parse(line) as IPtySubProcessCfg;
           if (cfg.pid == null) throw new Error("Error");
           r(cfg);
-        } catch (error: any) {
+        } catch {
           r(errConfig);
         }
       });
@@ -168,7 +168,7 @@ export default class PtyStartCommand extends AbsStartCommand {
     }
 
     // command parsing
-    let commandList: string[] = [];
+    let commandList: string[];
     const tmpStarCmd = await instance.parseTextParams(instance.config.startCommand);
     if (os.platform() === "win32") {
       // windows: cmd.exe /c {{startCommand}}

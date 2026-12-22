@@ -83,7 +83,7 @@ class DiskLimitService {
         instance
           .execPreset("kill")
           .then(() => {})
-          .catch((err) => {});
+          .catch(() => {});
       }
     }
   }

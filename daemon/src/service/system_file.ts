@@ -13,16 +13,7 @@ import { normalizedJoin } from "../tools/filepath";
 import { resolvePhysicalPath } from "../tools/path_link_check";
 
 const ERROR_MSG_01 = $t("TXT_CODE_system_file.illegalAccess");
-const ERROR_PATH_NOT_FOUND = $t("TXT_CODE_96281410");
 const MAX_EDIT_SIZE = 1024 * 1024 * 5;
-
-interface IFile {
-  name: string;
-  size: number;
-  time: string;
-  type: number;
-  mode: number;
-}
 
 export default class FileManager {
   public cwd: string = ".";
@@ -132,7 +123,7 @@ export default class FileManager {
     const dirents = await fs.readdir(this.toAbsolutePath(), { withFileTypes: true });
 
     // Filter search results and create basic file info with type
-    let filteredItems = await Promise.all(
+    const filteredItems = await Promise.all(
       dirents
         .filter(
           (dirent) =>
@@ -145,7 +136,9 @@ export default class FileManager {
             // see #2124
             try {
               type = (await fs.stat(this.toAbsolutePath(dirent.name))).isFile() ? 1 : 0;
-            } catch {}
+            } catch {
+              // A dangling link: list it as a directory-like entry (type 0).
+            }
           }
           return { name: dirent.name, type };
         })
@@ -174,7 +167,7 @@ export default class FileManager {
           mode,
           type: item.type
         };
-      } catch (error: any) {
+      } catch {
         return {
           name: item.name,
           size: 0,
@@ -315,7 +308,7 @@ export default class FileManager {
       }
     } catch (err: any) {
       const reason = String(err?.message);
-      if (reason.includes("Malicious entry")) throw new Error(ERROR_MSG_01);
+      if (reason.includes("Malicious entry")) throw new Error(ERROR_MSG_01, { cause: err });
       if (reason !== "Bad archive" && reason !== "Archive read error") throw err;
 
       // other archive
@@ -418,7 +411,10 @@ export default class FileManager {
           filesPath.push(this.toAbsolutePath(iterator));
           totalSize += fs.statSync(this.toAbsolutePath(iterator))?.size;
         }
-      } catch (error: any) {}
+      } catch {
+        // Paths that cannot be resolved or stat'ed are left out, like those
+        // check() rejects.
+      }
     }
     if (totalSize > MAX_TOTAL_FIELS_SIZE)
       throw new Error($t("TXT_CODE_system_file.unzipLimit", { max: MAX_ZIP_GB }));

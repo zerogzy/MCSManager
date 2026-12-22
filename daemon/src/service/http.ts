@@ -19,7 +19,7 @@ export function initKoa() {
         maxFiles: 1
       },
       jsonLimit: "10mb",
-      onError(err, ctx) {
+      onError(err) {
         logger.error("koaBody Lib Error:", err);
       }
     })

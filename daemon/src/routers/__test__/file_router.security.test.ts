@@ -450,7 +450,7 @@ describe("file_router security: per-instance workspace isolation (real FileManag
     const escapeTarget = raw("link", "..", "escape-marker.txt");
 
     // 1) the value handed to fs must never be the un-normalized 'link/..' shape
-    let returned: string | null = null;
+    let returned: string | null;
     try {
       returned = fm.toAbsolutePath(escapeTarget);
     } catch {

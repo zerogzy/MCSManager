@@ -92,7 +92,10 @@ export default class FileWriter {
     let locked = false;
     try {
       if (lockfile.checkSync(this.path)) locked = true;
-    } catch {}
+    } catch {
+      // checkSync() throws when the file does not exist yet: nothing holds a
+      // lock on it then.
+    }
     if (locked) {
       throw new Error("File is locked");
     }
@@ -263,7 +266,7 @@ export default class FileWriter {
     if (start > end) return;
 
     let i = 0;
-    let ranges = this.received;
+    const ranges = this.received;
     while (i < ranges.length && ranges[i].end < start - 1) i++;
 
     let mergeStart = start,

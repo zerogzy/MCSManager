@@ -158,7 +158,9 @@ async function killInstance(inst: any) {
   if (inst.status() !== Instance.STATUS_STOP) {
     try {
       await inst.execPreset("kill");
-    } catch (err) {}
+    } catch {
+      // The process may exit on its own meanwhile; the wait below checks the outcome.
+    }
   }
   await waitFor(() => inst.status() === Instance.STATUS_STOP, 20000, "instance stopped");
 }
@@ -190,7 +192,7 @@ function isPidAlive(pid?: number | string | null): boolean {
   try {
     process.kill(Number(pid), 0);
     return true;
-  } catch (err) {
+  } catch {
     return false;
   }
 }
@@ -287,10 +289,14 @@ afterAll(async () => {
             await container.kill().catch(() => {});
             await container.remove({ force: true }).catch(() => {});
           }
-        } catch (err) {}
+        } catch {
+          // Best-effort cleanup of leftover containers.
+        }
       }
     }
-  } catch (err) {}
+  } catch {
+    // Best-effort cleanup: Docker may be unavailable on this machine.
+  }
   process.chdir(originalCwd);
   fs.removeSync(tmpDir);
 }, 60000);
@@ -513,7 +519,9 @@ describe("General process instance interactive lifecycle (real)", () => {
     if (inst.status() === Instance.STATUS_STOP) return;
     try {
       await inst.execPreset("stop");
-    } catch (err) {}
+    } catch {
+      // The process may exit on its own meanwhile; the wait below checks the outcome.
+    }
     await waitFor(() => inst.status() === Instance.STATUS_STOP, 30000, "instance stopped");
   }
 

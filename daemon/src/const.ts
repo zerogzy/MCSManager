@@ -2,7 +2,7 @@ import os from "os";
 import path from "path";
 
 function loadSteamCmdPath() {
-  let targetPath = path.normalize(
+  const targetPath = path.normalize(
     path.join(
       process.cwd(),
       "lib",

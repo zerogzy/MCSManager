@@ -8,18 +8,18 @@ import * as protocol from "../service/protocol";
 import { routerApp } from "../service/router_app";
 
 // Get the image list of this system
-routerApp.on("environment/images", async (ctx, data) => {
+routerApp.on("environment/images", async (ctx) => {
   try {
     const docker = new DockerManager().getDocker();
     const result = await docker.listImages();
     protocol.response(ctx, result);
-  } catch (error: any) {
+  } catch {
     protocol.responseError(ctx, $t("TXT_CODE_environment_router.dockerInfoErr"));
   }
 });
 
 // Get the list of containers in this system
-routerApp.on("environment/containers", async (ctx, data) => {
+routerApp.on("environment/containers", async (ctx) => {
   try {
     const docker = new DockerManager().getDocker();
     const result = await docker.listContainers();
@@ -30,7 +30,7 @@ routerApp.on("environment/containers", async (ctx, data) => {
 });
 
 // Get the network list of this system
-routerApp.on("environment/networkModes", async (ctx, data) => {
+routerApp.on("environment/networkModes", async (ctx) => {
   try {
     const docker = new DockerManager().getDocker();
     const result = await docker.listNetworks();

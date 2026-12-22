@@ -86,7 +86,8 @@ export async function decompress(
       throw new Error(
         $t("TXT_CODE_f0512848", {
           message: error?.message
-        })
+        }),
+        { cause: error }
       );
     }
   };
@@ -94,7 +95,7 @@ export async function decompress(
   if (await check7zipStatus()) {
     try {
       return await use7zip(zipPath, dest);
-    } catch (error) {
+    } catch {
       // if 7zip is not working, try to use unzip
       return await tryUnzip();
     }
@@ -237,7 +238,7 @@ async function use7zip(sourceZip: string, destDir: string): Promise<boolean> {
         details: error.message.substring(0, 200)
       })
     );
-    throw new Error($t("TXT_CODE_ec7fc405", { message: simpleErrorMsg }));
+    throw new Error($t("TXT_CODE_ec7fc405", { message: simpleErrorMsg }), { cause: error });
   }
 }
 

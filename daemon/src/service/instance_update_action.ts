@@ -99,7 +99,7 @@ export class InstanceUpdateAction extends AsyncTask {
     }
   }
 
-  public async onError(err: Error) {}
+  public async onError(_err: Error) {}
   public toObject(): IAsyncTaskJSON {
     throw new Error("Method not implemented.");
   }

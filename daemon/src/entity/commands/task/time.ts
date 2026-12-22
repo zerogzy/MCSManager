@@ -24,7 +24,7 @@ export default class TimeCheck implements ILifeCycleTask {
     }, 1000 * 60 * 60);
   }
 
-  async stop(instance: Instance) {
+  async stop(_instance: Instance) {
     clearInterval(this.task);
   }
 }

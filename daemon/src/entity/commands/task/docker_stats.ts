@@ -166,7 +166,7 @@ export default class DockerStatsTask implements ILifeCycleTask {
         txTotal: txBytes,
         startedAt: instance.startTimestamp
       });
-    } catch (error) {
+    } catch {
       // ignore error
     } finally {
       this.isUpdating = false;

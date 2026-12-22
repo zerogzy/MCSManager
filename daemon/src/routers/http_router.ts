@@ -117,7 +117,7 @@ router.post("/upload/:key", async (ctx) => {
         counter++;
       }
 
-      let fileSaveRelativePath = path.normalize(path.join(uploadDir, tempFileSaveName));
+      const fileSaveRelativePath = path.normalize(path.join(uploadDir, tempFileSaveName));
 
       if (!fileManager.checkPath(fileSaveRelativePath))
         throw new Error("Access denied: Invalid destination");

@@ -98,7 +98,7 @@ export async function checkSafeUrl(url: string) {
   try {
     await resolveSafeUrl(url);
     return true;
-  } catch (error) {
+  } catch {
     return false;
   }
 }

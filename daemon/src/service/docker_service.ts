@@ -134,7 +134,7 @@ export class DockerManager {
       });
       // Set the current image creation progress
       DockerManager.setBuilderProgress(dockerImageName, 2);
-    } catch (error: any) {
+    } catch {
       // Set the current image creation progress
       DockerManager.setBuilderProgress(dockerImageName, -1);
     }
@@ -177,7 +177,7 @@ export class DockerManager {
       platforms.push(nativePlatform);
 
       return platforms;
-    } catch (error: any) {
+    } catch {
       // fallback: determine platform from Node.js os module
       const osType = os.platform() === "win32" ? "windows" : "linux";
       const nodeArch = os.arch();
@@ -202,7 +202,7 @@ export class DockerManager {
     try {
       // try to get manifest from registry using Docker Registry HTTP API V2
       return await this.getImagePlatformsFromRegistry(imageName);
-    } catch (error: any) {
+    } catch {
       // if we can't determine platforms, return empty array
       return [];
     }
@@ -304,7 +304,7 @@ export class DockerManager {
               }
 
               resolve(platforms);
-            } catch (parseError) {
+            } catch {
               resolve([]);
             }
           });
@@ -321,7 +321,7 @@ export class DockerManager {
 
         req.end();
       });
-    } catch (error: any) {
+    } catch {
       return [];
     }
   }

@@ -481,7 +481,6 @@ describe("rename across a real mount point (design D12, Linux as root)", () => {
 describe("limits of a move across a real mount point (design D12 second review, Linux as root)", () => {
   const canMount =
     process.platform === "linux" && typeof process.getuid === "function" && process.getuid() === 0;
-  const MiB = 1024 * 1024;
 
   /** Mount a tmpfs at `dir` for the duration of `fn`. */
   async function withTmpfs(dir: string, size: string, fn: () => Promise<void>) {

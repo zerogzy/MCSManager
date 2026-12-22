@@ -351,8 +351,6 @@ routerApp.on("file/compress", async (ctx, data) => {
         await fileManager.unzip(source, targets, code, ownership);
       }
       protocol.response(ctx, true);
-    } catch (error: any) {
-      throw error;
     } finally {
       fileTaskEnd();
     }

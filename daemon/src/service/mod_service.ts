@@ -124,7 +124,9 @@ export class ModService {
             description: mod.description,
             type: "mod"
           };
-        } catch (e) { }
+        } catch {
+          // Not a parsable mcmod.info: fall through to the other loaders' metadata.
+        }
       }
 
       // Quilt
@@ -179,7 +181,7 @@ export class ModService {
           type: "plugin"
         };
       }
-    } catch (e) {
+    } catch {
       // Ignore parse errors
     } finally {
       if (ready) await zip.close().catch(() => {});
@@ -272,7 +274,7 @@ export class ModService {
                   hash: hash,
                   folder: dirName.toLowerCase()
                 });
-              } catch (err) {
+              } catch {
                 result.push({
                   name: file,
                   version: "Unknown",

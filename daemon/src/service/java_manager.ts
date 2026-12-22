@@ -159,7 +159,7 @@ class JavaManager {
             }
           }
         }
-      } catch (error) {
+      } catch {
         // If scan fails, use original javaPath
       }
     }
@@ -180,7 +180,7 @@ class JavaManager {
     // if (java.info.downloading) throw new Error($t("TXT_CODE_887fee99"));
     if (java.usingInstances.length) throw new Error($t("TXT_CODE_ea8ea5d1"));
 
-    let javaPath = java.path;
+    const javaPath = java.path;
     if (!javaPath) throw new Error($t("TXT_CODE_82c8bca3"));
 
     await fs.remove(javaPath);

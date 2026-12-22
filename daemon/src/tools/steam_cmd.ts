@@ -1,4 +1,4 @@
-import axios from "axios";
+import axios, { type AxiosResponse } from "axios";
 import fs from "fs-extra";
 import path from "path";
 import { pipeline, Readable } from "stream";
@@ -23,27 +23,33 @@ export async function downloadSteam(url: string): Promise<string> {
   const tmpPath = path.normalize(path.join(process.cwd(), "lib", "tmp_steamcmd.zip"));
   logger.info(`Starting Steam command line tool download: ${url} --> ${tmpPath}`);
 
-  return new Promise(async (resolve, reject) => {
+  let response: AxiosResponse<Readable>;
+  try {
+    // Ensure target directory exists
+    const targetDir = path.dirname(tmpPath);
+    if (!fs.existsSync(targetDir)) {
+      fs.mkdirsSync(targetDir);
+    }
+
+    // Remove existing file if it exists
+    if (fs.existsSync(tmpPath)) {
+      fs.removeSync(tmpPath);
+    }
+
+    // Download file
+    response = await axios<Readable>({
+      url: url,
+      responseType: "stream",
+      timeout: 1000 * 60 * 10, // 10 minutes timeout
+      headers: getCommonHeaders(url)
+    });
+  } catch (error: any) {
+    // Callers have always received the message, not the Error.
+    throw error.message || error;
+  }
+
+  return new Promise((resolve, reject) => {
     try {
-      // Ensure target directory exists
-      const targetDir = path.dirname(tmpPath);
-      if (!fs.existsSync(targetDir)) {
-        fs.mkdirsSync(targetDir);
-      }
-
-      // Remove existing file if it exists
-      if (fs.existsSync(tmpPath)) {
-        fs.removeSync(tmpPath);
-      }
-
-      // Download file
-      const response = await axios<Readable>({
-        url: url,
-        responseType: "stream",
-        timeout: 1000 * 60 * 10, // 10 minutes timeout
-        headers: getCommonHeaders(url)
-      });
-
       // Create write stream
       const writeStream = fs.createWriteStream(path.normalize(tmpPath));
 

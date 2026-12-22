@@ -67,7 +67,7 @@ logger.info($t("TXT_CODE_app.welcome"));
 const koaApp = koa.initKoa();
 
 // Listen for Koa errors
-koaApp.on("error", (error) => {
+koaApp.on("error", () => {
   // Block all Koa framework error
   // When Koa is attacked by a short connection flood, it is easy for error messages to swipe the screen, which may indirectly affect the operation of some applications
 });

@@ -1,8 +1,6 @@
 import { promisify } from "util";
 import { exec } from "child_process";
 import Instance from "../entity/instance/instance";
-import { chown } from "fs/promises";
-import { $t } from "../i18n";
 
 // Promisify the exec function to use async/await
 const execAsync = promisify(exec);
@@ -45,7 +43,9 @@ export async function getLinuxSystemId(username: string): Promise<{ uid: number;
 
     return { uid, gid };
   } catch (error: any) {
-    throw new Error(`Unable to retrieve UID/GID for user "${sanitizedUsername}": ${error.message}`);
+    throw new Error(`Unable to retrieve UID/GID for user "${sanitizedUsername}": ${error.message}`, {
+      cause: error
+    });
   }
 }
 

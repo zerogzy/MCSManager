@@ -167,7 +167,7 @@ export class SftpServer {
         error?.code === "EADDRINUSE" ? `SFTP port ${port} is already in use` : error?.message;
       this.lastError = `${reason ?? error}`;
       this.options.log.warn(`SFTP listener failed to bind ${ip || "*"}:${port}: ${this.lastError}`);
-      throw new Error(this.lastError);
+      throw new Error(this.lastError, { cause: error });
     }
   }
 

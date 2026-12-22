@@ -14,7 +14,7 @@ export default class GeneralRestartCommand extends InstanceCommand {
       instance.setLock(true);
       try {
         await instance.execPreset("stop");
-      } catch (error) {
+      } catch {
         // ignore error
       }
       const startCount = instance.startCount;

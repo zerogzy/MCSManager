@@ -171,7 +171,7 @@ class DownloadManager {
         try {
           safeTarget = await resolveSafeUrl(currentUrl);
         } catch (err) {
-          throw new Error(`Refusing unsafe download URL: ${currentUrl}`);
+          throw new Error(`Refusing unsafe download URL: ${currentUrl}`, { cause: err });
         }
 
         const response = await axios({
@@ -221,7 +221,8 @@ class DownloadManager {
       }
       if (err.response?.status === 403) {
         throw new Error(
-          `Access denied (403) for ${url}. This might be a premium plugin or Cloudflare protection.`
+          `Access denied (403) for ${url}. This might be a premium plugin or Cloudflare protection.`,
+          { cause: err }
         );
       }
       throw err;

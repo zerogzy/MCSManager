@@ -85,7 +85,7 @@ export async function check7zipStatus(): Promise<boolean> {
       return true;
     }
     return false;
-  } catch (error: any) {
+  } catch {
     // ignore error
     return false;
   }

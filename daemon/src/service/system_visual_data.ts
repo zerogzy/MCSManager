@@ -75,11 +75,6 @@ class VisualDataSubsystem {
   eventCount(eventName: string) {
     return this.countMap.get(eventName);
   }
-
-  // Trigger log event
-  emitLogEvent(eventName: string, source: any) {
-    const time = new Date().toLocaleString();
-  }
 }
 
 export default new VisualDataSubsystem();

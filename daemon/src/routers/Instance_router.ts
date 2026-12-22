@@ -73,7 +73,7 @@ routerApp.on("instance/select", (ctx, data) => {
     searchTags = targetTag.map((v) => String(v).trim());
   }
 
-  let result = queryWrapper.select<Instance>((v) => {
+  const result = queryWrapper.select<Instance>((v) => {
     if (v.config.tag) allTags.push(...v.config.tag);
     if (InstanceSubsystem.isGlobalInstance(v)) return false;
     if (
@@ -165,11 +165,13 @@ routerApp.on("instance/detail", async (ctx, data) => {
     const instance = InstanceSubsystem.getInstance(instanceUuid);
     if (!instance) throw new Error($t("TXT_CODE_3bfb9e04"));
     let processInfo = null;
-    let space = 0;
+    const space = 0;
     try {
       // Parts that may be wrong due to file permissions, avoid affecting the acquisition of the entire configuration
       processInfo = await instance.forceExec(new ProcessInfoCommand());
-    } catch (err: any) {}
+    } catch {
+      // processInfo stays null; the rest of the detail is still returned.
+    }
     protocol.msg(ctx, "instance/detail", {
       instanceUuid: instance.instanceUuid,
       started: instance.startCount,
@@ -481,7 +483,7 @@ routerApp.on("instance/stop_asynchronous", (ctx, data) => {
     task
       .stop(instance)
       .then(() => {})
-      .catch((err) => {});
+      .catch(() => {});
   } else {
     return protocol.error(
       ctx,

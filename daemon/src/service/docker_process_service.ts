@@ -191,11 +191,7 @@ export class SetupDockerContainer extends AsyncTask {
       );
     });
 
-    try {
-      await instance.forceExec(new DockerPullCommand(this.imageOverride?.trim()));
-    } catch (error: any) {
-      throw error;
-    }
+    await instance.forceExec(new DockerPullCommand(this.imageOverride?.trim()));
 
     // Command text parsing
     let commandList: string[];
@@ -323,7 +319,7 @@ export class SetupDockerContainer extends AsyncTask {
       memorySwappiness = dockerConfig.memorySwappiness;
 
     // container name check
-    let containerName = dockerConfig.containerName || `MCSM-${instance.instanceUuid.slice(0, 6)}`;
+    const containerName = dockerConfig.containerName || `MCSM-${instance.instanceUuid.slice(0, 6)}`;
     if (containerName && (containerName.length > 64 || containerName.length < 2)) {
       throw new Error($t("TXT_CODE_instance.invalidContainerName", { v: containerName }));
     }
@@ -632,15 +628,21 @@ export class SetupDockerContainer extends AsyncTask {
 
     try {
       await this.container?.kill();
-    } catch (error) {}
+    } catch {
+      // Docker refuses to kill a container that has already exited.
+    }
     try {
       await this.container?.remove();
-    } catch (error) {}
+    } catch {
+      // Already removed (e.g. by Docker's AutoRemove).
+    }
 
     if (containerId) {
       try {
         await NetworkLimitService.getInstance().clearBandwidthLimit(containerId);
-      } catch (error) {}
+      } catch {
+        // Best-effort cleanup.
+      }
     }
   }
 
@@ -663,7 +665,7 @@ export class SetupDockerContainer extends AsyncTask {
     }
   }
 
-  public async onError(err: Error) {}
+  public async onError(_err: Error) {}
 
   public toObject() {}
 }
@@ -722,12 +724,12 @@ export class DockerProcessAdapter extends EventEmitter implements IInstanceProce
     }
     try {
       this.stream.write(data);
-    } catch (error) {
+    } catch {
       this.handleStreamLost(this.streamGeneration);
     }
   }
 
-  public async kill(s?: string) {
+  public async kill(_signal?: string) {
     this.stopping = true;
     this.clearReconnectTimer();
     try {
@@ -757,7 +759,9 @@ export class DockerProcessAdapter extends EventEmitter implements IInstanceProce
     this.closeStream();
     try {
       await this.container?.remove();
-    } catch (error: any) {}
+    } catch {
+      // Already removed (e.g. by Docker's AutoRemove).
+    }
   }
 
   private async attachStream() {
@@ -867,7 +871,9 @@ export class DockerProcessAdapter extends EventEmitter implements IInstanceProce
     this.closeStream();
     try {
       await this.container?.remove();
-    } catch (error) {}
+    } catch {
+      // Already removed (e.g. by Docker's AutoRemove).
+    }
     this.emit("exit", code);
   }
 

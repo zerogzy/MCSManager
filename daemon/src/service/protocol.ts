@@ -52,9 +52,7 @@ export function responseError(
   err: Error | string,
   config?: IResponseErrorConfig
 ) {
-  let errinfo: any = "";
-  if (err) errinfo = err.toString();
-  else errinfo = err;
+  const errinfo: any = err ? err.toString() : err;
   const packet = new Packet(ctx.uuid, STATUS_ERR, ctx.event, errinfo);
   // Ignore
   if (String(err).includes(IGNORE) && ctx.event) return ctx.socket.emit(ctx.event, packet);

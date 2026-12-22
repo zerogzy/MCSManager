@@ -6,9 +6,9 @@ import StorageSubsystem from "../common/system_storage";
 import logger from "../service/log";
 
 function builderPassword() {
-  const a = `${v4().replace(/\-/gim, "")}`;
+  const a = `${v4().replace(/-/gim, "")}`;
   const b = a.slice(0, a.length / 2 - 1);
-  const c = `${v4().replace(/\-/gim, "")}`;
+  const c = `${v4().replace(/-/gim, "")}`;
   return b + c;
 }
 

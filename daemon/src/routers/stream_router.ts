@@ -84,7 +84,7 @@ routerApp.on("stream/input", async (ctx, data) => {
     const instanceUuid = ctx.session?.stream?.instanceUuid;
     const instance = InstanceSubsystem.getInstance(instanceUuid);
     await instance?.execPreset("command", command);
-  } catch (error: any) {
+  } catch {
     // Ignore potential high frequency exceptions here
   }
 });
@@ -97,7 +97,7 @@ routerApp.on("stream/write", async (ctx, data) => {
     const instance = InstanceSubsystem.getInstance(instanceUuid);
     // run without command execution
     if (instance?.process) instance.process.write(buf);
-  } catch (error: any) {
+  } catch {
     // Ignore potential high frequency exceptions here
   }
 });
@@ -118,7 +118,7 @@ routerApp.on("stream/resize", async (ctx, data) => {
       }
     });
     if (instance) await instance.execPreset("resize");
-  } catch (error: any) {
+  } catch {
     // Ignore potential high frequency exceptions here
   }
 });

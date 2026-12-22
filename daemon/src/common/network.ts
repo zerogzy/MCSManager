@@ -15,7 +15,7 @@ export function getCommonHeaders(url?: string) {
     try {
       const urlObj = new URL(url);
       headers["Referer"] = urlObj.origin;
-    } catch (e) {
+    } catch {
       // Ignore invalid URL
     }
   }

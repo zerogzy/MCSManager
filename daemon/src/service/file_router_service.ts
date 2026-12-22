@@ -24,7 +24,7 @@ export function getWindowsDisks() {
     const letter = String.fromCharCode(i);
     try {
       if (fs.existsSync(`${letter}:\\`)) res.push(letter);
-    } catch (error) {
+    } catch {
       // ignore error
     }
   }

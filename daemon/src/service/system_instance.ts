@@ -88,8 +88,8 @@ class InstanceSubsystem extends EventEmitter {
         // All instances are all function schedulers
         instance
           .forceExec(new FunctionDispatcher())
-          .then((v) => {})
-          .catch((v) => {});
+          .then(() => {})
+          .catch(() => {});
         this.addInstance(instance);
       } catch (error: any) {
         logger.error(
@@ -109,7 +109,7 @@ class InstanceSubsystem extends EventEmitter {
       );
       if (globalConfig?.nickname !== GLOBAL_INSTANCE_KEY)
         throw new Error("Global instance config is not valid");
-    } catch (error: any) {
+    } catch {
       // if global instance config is not valid, create a new one
       // create default global instance config if not exists
       globalConfig = new InstanceConfig();
@@ -222,7 +222,7 @@ class InstanceSubsystem extends EventEmitter {
       StorageSubsystem.delete("InstanceConfig", instanceUuid);
       InstanceControl.deleteInstanceAllTask(instanceUuid);
       instanceTrendService.deleteInstance(instanceUuid);
-      if (deleteFile) fs.remove(instance.absoluteCwdPath(), (err) => {});
+      if (deleteFile) fs.remove(instance.absoluteCwdPath(), () => {});
       return true;
     }
     throw new Error($t("TXT_CODE_3bfb9e04"));
@@ -231,7 +231,9 @@ class InstanceSubsystem extends EventEmitter {
   forward(targetInstanceUuid: string, socket: Socket) {
     try {
       this.instanceStream.requestForward(socket, targetInstanceUuid);
-    } catch (err) {}
+    } catch {
+      // Unknown instance: there is nothing to forward.
+    }
   }
 
   stopForward(targetInstanceUuid: string, socket: Socket) {
@@ -240,12 +242,14 @@ class InstanceSubsystem extends EventEmitter {
       if (!instance) throw new Error($t("TXT_CODE_3bfb9e04"));
       instance.watchers.delete(socket.id);
       this.instanceStream.cannelForward(socket, targetInstanceUuid);
-    } catch (err) {}
+    } catch {
+      // Unknown instance: there is no forward to stop.
+    }
   }
 
   forEachForward(instanceUuid: string, callback: (socket: Socket) => void) {
-    this.instanceStream.forwardViaCallback(instanceUuid, (_socket: Socket) => {
-      callback(_socket);
+    this.instanceStream.forwardViaCallback(instanceUuid, (socket: Socket) => {
+      callback(socket);
     });
   }
 

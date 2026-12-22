@@ -74,7 +74,7 @@ routerApp.on("auth", (ctx, data) => {
     } else {
       protocol.msg(ctx, "auth", false);
     }
-  } catch (e) {
+  } catch {
     protocol.msg(ctx, "auth", false);
   }
 });

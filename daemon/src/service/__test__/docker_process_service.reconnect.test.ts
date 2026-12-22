@@ -269,7 +269,9 @@ async function forceRemoveById(containerId?: string): Promise<void> {
   try {
     const direct = new Docker({ socketPath: DOCKER_SOCKET });
     await direct.getContainer(containerId).remove({ force: true });
-  } catch (error) {}
+  } catch {
+    // Already removed (or never created): nothing to clean up.
+  }
 }
 
 beforeAll(async () => {

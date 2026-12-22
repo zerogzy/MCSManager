@@ -177,7 +177,7 @@ export default class DockerPullCommand extends InstanceCommand {
                     streamError = new Error(errorText);
                   }
                 }
-              } catch (parseError) {
+              } catch {
                 // not JSON, just log it as a string message
                 logger.debug(`Docker pull non-JSON data: ${line}`);
               }
@@ -285,7 +285,7 @@ export default class DockerPullCommand extends InstanceCommand {
         instance.println("ERROR", errorMessage);
       }
 
-      throw new Error(errorMessage);
+      throw new Error(errorMessage, { cause: err });
     } finally {
       this.stopped(instance);
     }
