@@ -3,11 +3,25 @@ const nodeExternals = require("webpack-node-externals");
 
 /**
  * Optional native-acceleration packages that are loaded by their consumers
- * inside try/catch with a pure-JS fallback (e.g. ws / socket.io). We never want
- * webpack to bundle a `.node` binary, so in bundle mode these stay external.
- * At runtime they are simply absent and the consumer falls back to pure JS.
+ * inside try/catch with a pure-JS fallback (ws loads bufferutil and
+ * utf-8-validate, ssh2 loads cpu-features). We never want webpack to bundle a
+ * `.node` binary, so in bundle mode these stay external.
  */
 const OPTIONAL_NATIVE_EXTERNALS = ["bufferutil", "utf-8-validate", "cpu-features"];
+
+/**
+ * The externals type must be spelled out per entry. webpack's default
+ * externalsType is "var", which compiles an external to a global-variable
+ * lookup (`if (typeof bufferutil === 'undefined') throw ...;
+ * module.exports = bufferutil;`), not a require; for a hyphenated name such as
+ * `utf-8-validate` that lookup is a subtraction expression and throws a
+ * ReferenceError instead of MODULE_NOT_FOUND. The "commonjs" type makes the
+ * bundle emit `module.exports = require("<name>")`, so a missing package throws
+ * a real MODULE_NOT_FOUND that the consumer's try/catch handles.
+ */
+const OPTIONAL_NATIVE_EXTERNALS_COMMONJS = Object.fromEntries(
+  OPTIONAL_NATIVE_EXTERNALS.map((name) => [name, `commonjs ${name}`])
+);
 
 /**
  * BUNDLE=1 => production packaging: inline the entire dependency tree (every
@@ -18,16 +32,21 @@ const OPTIONAL_NATIVE_EXTERNALS = ["bufferutil", "utf-8-validate", "cpu-features
 const BUNDLE = process.env.BUNDLE === "1";
 
 /**
- * Externalize native `.node` binary requires (e.g. ssh2's `sshcrypto.node`) as
- * CommonJS so webpack emits `module.exports = require("...")` instead of trying
- * to parse the binary (build error) or emitting invalid JS. These binaries are
- * pure acceleration: their consumers load them inside `try { } catch { }` and
- * fall back to pure JS. At runtime the require throws MODULE_NOT_FOUND (no
- * node_modules shipped) and the consumer catches it -> pure-JS path.
+ * Externalize native `.node` binary requires (e.g. ssh2's
+ * `./crypto/build/Release/sshcrypto.node`) as CommonJS so webpack emits
+ * `module.exports = require("...")` instead of trying to parse the binary
+ * (build error). The type goes in the returned string ("commonjs <request>"):
+ * an object such as `{ commonjs: request }` only supplies the request for the
+ * "commonjs" type while the module still compiles with the default "var" type,
+ * which emits `module.exports = undefined`. These binaries are pure
+ * acceleration: their consumers load them inside `try { } catch { }` and fall
+ * back to pure JS. The request is relative, so at runtime it resolves next to
+ * app.js, where no binary is shipped: the require throws MODULE_NOT_FOUND and
+ * the consumer takes the pure-JS path.
  */
 function externalNativeNodeBinary({ request }, callback) {
   if (typeof request === "string" && /\.node$/.test(request)) {
-    return callback(null, { commonjs: request });
+    return callback(null, `commonjs ${request}`);
   }
   callback();
 }
@@ -65,7 +84,7 @@ module.exports = {
   },
   externalsPresets: { node: true },
   externals: BUNDLE
-    ? [...OPTIONAL_NATIVE_EXTERNALS, externalNativeNodeBinary]
+    ? [OPTIONAL_NATIVE_EXTERNALS_COMMONJS, externalNativeNodeBinary]
     : [
         nodeExternals({
           allowlist: ["mcsmanager-common"]
