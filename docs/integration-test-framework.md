@@ -9,13 +9,13 @@
 ## 2. 运行
 
 ```bash
-# 前置：用 BUNDLE=1 构建三个包 + 准备运行依赖（见 2.1）
-export BUNDLE=1      # PowerShell：$env:BUNDLE = "1"；cmd：set BUNDLE=1
-cd common && npm run build && cd ../panel && npm run build && cd ../daemon && npm run build
-
-cd common && npm run test:integration          # 运行全部套件
-cd common && npm run test:integration:build    # 先构建 common → panel → daemon，再运行（同样要先设 BUNDLE=1）
+# 前置：准备运行依赖（见 2.1），然后在 common/ 下：
+npm run test:integration:build    # 用 BUNDLE=1 构建 common → panel → daemon，再运行全部套件
+npm run test:integration          # 已经构建过时，只运行全部套件
+node test/integration/build.mjs   # 只构建（BUNDLE=1），不运行
 ```
+
+`test/integration/build.mjs` 自己给子进程设置 `BUNDLE=1`，在 bash、PowerShell、cmd 下用法一样，不需要先手动设环境变量。
 
 **要用 `BUNDLE=1` 构建。** 发布包（`build.sh` / `build.bat`）就是 `BUNDLE=1` 构建：所有 npm 包和语言包打进一个 `app.js`，不带 `node_modules`。CI 的集成测试也用 `BUNDLE=1` 构建（`.github/workflows/test.yml` 的 "Build panel and daemon (integration prerequisite)" 一步），这样测到的就是用户实际运行的产物，能发现只在打包后才出现的问题（动态 `require` 没打进包、语言包漏了、`.node` 原生模块的退回处理、依赖按 `__dirname` 找文件等）。
 
@@ -31,8 +31,8 @@ node node_modules/vitest/vitest.mjs run --config test/integration/vitest.config.
 
 | 路径 | 来源 |
 | --- | --- |
-| `panel/production/app.js` | `BUNDLE=1` 下 `cd panel && npm run build` |
-| `daemon/production/app.js` | `BUNDLE=1` 下 `cd daemon && npm run build` |
+| `panel/production/app.js` | `cd common && node test/integration/build.mjs`（等同于 `BUNDLE=1` 下 `cd panel && npm run build`） |
+| `daemon/production/app.js` | 同上（等同于 `BUNDLE=1` 下 `cd daemon && npm run build`） |
 | `daemon/lib/pty_<os>_<arch>`、`daemon/lib/file_zip_<os>_<arch>` | `install-dependents.sh`，或 CI 里 `wget --input-file=lib-urls.txt` |
 | `panel/data/market_cache.json` | 复制 `common/test/integration/fixtures/market_cache.json`（CI 就是这么做的） |
 

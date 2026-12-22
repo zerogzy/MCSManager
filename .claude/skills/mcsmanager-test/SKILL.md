@@ -42,7 +42,7 @@ The old mock route suites (`panel/src/app/routers/__test__/*`, `daemon/src/route
 | ---------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | `common`   | `npm test`                              | vitest, 9 pure unit tests (`system_storage` 6 + `upgrade` 3); see §6 cwd quirk                                  |
 | `common`   | `npm run test:integration`             | vitest real-process integration: 6 suites (`auth/user/instance/files/streams/docker`) + `_smoke` proof. Build prerequisite + sequential runner; see §4 |
-| `common`   | `npm run test:integration:build`       | Convenience: builds common → panel → daemon then runs `npm run test:integration`                                |
+| `common`   | `npm run test:integration:build`       | Convenience: builds common → panel → daemon with `BUNDLE=1` (`test/integration/build.mjs`) then runs `run.mjs`   |
 | `daemon`   | `npm test`                              | vitest, the 2 kept real-disk/process suites (`Instance_router.integration` 12 + `file_router.security` 24). `pool: "forks"` + `process.chdir` quirk applies — see §6 |
 | `panel`    | `npm test`                              | vitest, the kept pure unit tests (`login_ban` 23 + `integration_test_mode` 8)                                  |
 | `frontend` | `npm test`                              | vitest (jsdom); run `npm run type-check` first when TS types changed (§7)                                     |
@@ -62,7 +62,7 @@ The old mock route suites (`panel/src/app/routers/__test__/*`, `daemon/src/route
 The canonical backend integration layer. Boots a REAL daemon + panel (panel started with `--unsafe-integration-test-mode=<key>`) in an isolated tmp workspace, then drives the backend over REAL HTTP + socket.io (no mocks).
 
 - **Run:** `cd common && npm run test:integration` → runs `common/test/integration/run.mjs`, which invokes each suite file ONE AT A TIME (`vitest run --config test/integration/vitest.config.ts suites/<name>.test.ts`). Each suite's `globalSetup` boots a fresh daemon+panel on the default ports 23333/24444 then tears them down. Sequential runner → every suite boots its own daemon+panel on the same fixed ports, so multiple files in one invocation would race the shared ports/state. Do NOT collapse the suites into one vitest invocation.
-- **Build prerequisite (load-bearing):** the runner requires pre-built `panel/production/app.js` + `daemon/production/app.js` (**built with `BUNDLE=1`**, the same self-contained bundle `build.sh`/`build.bat` ship and CI tests) + `daemon/lib/<pty|file_zip>_<os>_<arch>` + `panel/data/market_cache.json`; else `run.mjs` errors with the build commands. `run.mjs` only checks the files exist, not how they were built — set `BUNDLE=1` yourself (`export BUNDLE=1`; PowerShell `$env:BUNDLE = "1"`). A plain build (no `BUNDLE`) also runs, but loads deps from `node_modules` and misses bundle-only breakage; use it only for quick iteration. Convenience: `BUNDLE=1` then `cd common && npm run test:integration:build` (builds common → panel → daemon then runs). After editing panel/daemon SOURCE, rebuild before re-running integration.
+- **Build prerequisite (load-bearing):** the runner requires pre-built `panel/production/app.js` + `daemon/production/app.js` (**built with `BUNDLE=1`**, the same self-contained bundle `build.sh`/`build.bat` ship and CI tests) + `daemon/lib/<pty|file_zip>_<os>_<arch>` + `panel/data/market_cache.json`; else `run.mjs` errors with the build commands. `run.mjs` only checks the files exist, not how they were built. Build them with `cd common && node test/integration/build.mjs` (sets `BUNDLE=1` for the child builds itself, so it works the same in bash, PowerShell and cmd), or build and run in one step with `cd common && npm run test:integration:build`. A plain build (no `BUNDLE`) also runs, but loads deps from `node_modules` and misses bundle-only breakage; use it only for quick iteration. After editing panel/daemon SOURCE, rebuild before re-running integration.
 - **Framework reference:** [`docs/integration-test-framework.md`](../../../docs/integration-test-framework.md) — boot model, the `lib/` API, how to add a suite, current suite list with `it` counts. Read it before changing or adding suites.
 - **Suites:** 14 suites run by `run.mjs` (order = its `SUITES` array; a new suite file MUST be added there or it never runs). Baseline 2026-12-07 on Linux + Docker: 180 passed + 1 skipped (`files` `download_from_url`, network-bound). `_smoke` (3) is not in `SUITES`; run it on its own.
 - **The `--unsafe-integration-test-mode=<key>` boundary:** the key (passed as `x-request-api-key`) bypasses ONLY `panel/src/app/middleware/permission.ts` (level/token/session/speedLimit). It does NOT bypass `preCheckMiddleware` (multipart uploads go daemon-direct via the `stream_channel`/mission passport) NOR the per-instance `router.use` gates (`instance_operate_router`/`filemananger_router`/…` read `ctx.session.uuid`, empty under the key → 403). Per-instance operations therefore use a REAL login (owner/admin cookie + `?token=`).
@@ -87,7 +87,7 @@ The docker + instance real lifecycle is covered in **two** real-Docker / real-pr
 - Image `node:22-alpine` (both suites pull it automatically if missing → needs network). Any image with `node` on its `PATH` works; the docker cases run the interactive fixture as `node test.mjs`.
 - `ping` on the host for the in-process bash suite (`iputils-ping`)
 - **`node` on `PATH`** for the process suites (their start command is literally `node test.mjs`; the fixture itself needs nothing but Node builtins).
-- **The common suite has an extra build prerequisite:** pre-built `panel/production/app.js` + `daemon/production/app.js` (built with `BUNDLE=1`) + `daemon/lib/<pty|file_zip>_<os>_<arch>` + `panel/data/market_cache.json`. `BUNDLE=1` then `cd common && npm run test:integration:build` provides it (builds common → panel → daemon then runs). See AGENTS.md §9.
+- **The common suite has an extra build prerequisite:** pre-built `panel/production/app.js` + `daemon/production/app.js` (built with `BUNDLE=1`) + `daemon/lib/<pty|file_zip>_<os>_<arch>` + `panel/data/market_cache.json`. `cd common && npm run test:integration:build` provides the two `app.js` (builds common → panel → daemon with `BUNDLE=1`, then runs). See AGENTS.md §9.
 - Never hardcode credentials in the repo. If `sudo` prompts, obtain the password out-of-band from the user.
 
 ### 5.2 Commands
@@ -96,9 +96,8 @@ The docker + instance real lifecycle is covered in **two** real-Docker / real-pr
 
 ```bash
 # from the repo root
-# Build prerequisite applies; build the shipped bundle (PowerShell: $env:BUNDLE = "1")
-export BUNDLE=1
-# this rebuilds common → panel → daemon then runs all suites:
+# Build prerequisite applies. This builds the shipped bundle (BUNDLE=1, set by
+# test/integration/build.mjs) for common → panel → daemon, then runs all suites:
 cd common && npm run test:integration:build
 # …or, if panel/daemon are already built:
 cd common && npm run test:integration
@@ -194,7 +193,7 @@ Both suites use skip / early-return patterns; an unavailable Docker daemon makes
 
 | Symptom | Cause / fix |
 | --- | --- |
-| `run.mjs` errors with "Build prerequisite missing" | Common suite needs pre-built `panel/production/app.js` + `daemon/production/app.js` + `daemon/lib/*` + `panel/data/market_cache.json`. Set `BUNDLE=1`, then `cd common && npm run test:integration:build`. |
+| `run.mjs` errors with "Build prerequisite missing" | Common suite needs pre-built `panel/production/app.js` + `daemon/production/app.js` + `daemon/lib/*` + `panel/data/market_cache.json`. Run `cd common && npm run test:integration:build` (builds with `BUNDLE=1`). |
 | Docker tests "pass" instantly as non-root | No socket access → early return / `it.skip`. Re-run the in-process suite with `sudo` (§5.2 b1). The common suite stays visibly SKIPPED off-Linux by design. |
 | Process cases "pass" instantly / 0s duration | `nodeOk` false (`node` not on `PATH`) or the in-process gate was bound at collect time — see §5.5. Re-run verbose; cases must take ~30–60s total. |
 | `process.chdir() is not supported in workers` | `pool` in `daemon/vitest.config.ts` (or `common/vitest.config.ts`) was changed to `"threads"`; restore `pool: "forks"`. |

@@ -15,7 +15,7 @@
     "pub": "npm publish",
     "test": "vitest run",
     "test:integration": "node test/integration/run.mjs",
-    "test:integration:build": "npm run build && npm --prefix ../panel run build && npm --prefix ../daemon run build && node test/integration/run.mjs"
+    "test:integration:build": "node test/integration/build.mjs && node test/integration/run.mjs"
   },
   "dependencies": {
     "@types/fs-extra": "^11.0.4",

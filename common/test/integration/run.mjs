@@ -62,7 +62,10 @@ function prereq() {
   if (missing.length) {
     console.error("\n[run.mjs] Build prerequisite missing:\n  " + missing.join("\n  "));
     console.error(
-      "\nBuild first:\n  cd common && npm run build && cd ../panel && npm run build && cd ../daemon && npm run build"
+      "\nBuild first (BUNDLE=1, like CI and build.sh/build.bat), from common/:\n" +
+        "  node test/integration/build.mjs\n" +
+        "or build and run in one step:\n" +
+        "  npm run test:integration:build"
     );
     console.error(
       "(and install platform binaries via install-dependents.sh if daemon/lib is empty)\n"
