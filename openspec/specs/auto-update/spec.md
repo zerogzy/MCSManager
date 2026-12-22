@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Governs how panel and daemon discover, compare, download and apply self-updates from an operator-configured source that defaults to the official GitHub Release, including fail-closed version checking and safe archive application.
+Governs how panel and daemon discover, compare, download and apply self-updates from an operator-configured source that defaults to this fork's (zerogzy/MCSManager) GitHub Release, including fail-closed version checking and safe archive application.
 
 ## Requirements
 

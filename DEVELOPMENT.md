@@ -20,7 +20,7 @@
 #### 1. 下载源代码
 
 ```bash
-git clone https://github.com/MCSManager/MCSManager.git
+git clone https://github.com/zerogzy/MCSManager.git
 cd MCSManager
 ```
 

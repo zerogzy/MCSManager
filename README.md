@@ -129,7 +129,7 @@ mkdir /opt/mcsmanager/
 cd /opt/mcsmanager/
 
 # 下载MCSManager。
-wget https://github.com/MCSManager/MCSManager/releases/latest/download/mcsmanager_linux_release.tar.gz
+wget https://github.com/zerogzy/MCSManager/releases/latest/download/mcsmanager_linux_release.tar.gz
 tar -zxf mcsmanager_linux_release.tar.gz
 
 # 安装依赖库。
@@ -162,7 +162,7 @@ node -v
 npm -v
 
 # 使用 curl 下载文件
-curl -L https://github.com/MCSManager/MCSManager/releases/latest/download/mcsmanager_linux_release.tar.gz -o mcsmanager_linux_release.tar.gz
+curl -L https://github.com/zerogzy/MCSManager/releases/latest/download/mcsmanager_linux_release.tar.gz -o mcsmanager_linux_release.tar.gz
 
 # 解压文件（与原命令相同）
 tar -zxf mcsmanager_linux_release.tar.gz
