@@ -74,7 +74,7 @@ async function daemonRequest<T>(daemonId: string, event: string, data?: any): Pr
   } catch (error: any) {
     // Old daemons never answer sftp/* (request timeout).
     if (error instanceof RemoteRequestTimeoutError) {
-      throw new Error($t("TXT_CODE_sftp.nodeUnsupported"));
+      throw new Error($t("TXT_CODE_sftp.nodeUnsupported"), { cause: error });
     }
     throw error;
   }

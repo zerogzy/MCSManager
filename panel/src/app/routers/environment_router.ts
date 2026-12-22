@@ -211,7 +211,7 @@ router.post("/dockerhub_image_platforms", permission({ level: ROLE.ADMIN }), asy
           }
         );
         token = tokenResponse.data.token || tokenResponse.data.access_token || "";
-      } catch (tokenError) {
+      } catch {
         // continue without token for public images
       }
     } else {
@@ -247,7 +247,7 @@ router.post("/dockerhub_image_platforms", permission({ level: ROLE.ADMIN }), asy
     }
 
     ctx.body = platforms;
-  } catch (err: any) {
+  } catch {
     // Return empty array on error (graceful fallback)
     ctx.body = [];
   }

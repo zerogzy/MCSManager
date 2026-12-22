@@ -66,7 +66,7 @@ class RedisStorageSubsystem implements IStorage {
   public async load(category: string, classz: any, uuid: string) {
     if (!this.checkFileName(uuid))
       throw new Error(`UUID ${uuid} does not conform to specification`);
-    let result = await this.get(category + ":" + uuid);
+    const result = await this.get(category + ":" + uuid);
     if (result == null) {
       return null;
     }
@@ -79,11 +79,10 @@ class RedisStorageSubsystem implements IStorage {
    * Return all identifiers related to this class through the class definition
    */
   public async list(category: string) {
-    let result: string[] = [];
-    let m = Array<string>();
-    result = await this.keys(category + "*");
+    const m = Array<string>();
+    const result: string[] = await this.keys(category + "*");
     if (result != null && result.length != 0) {
-      for (let i of result) m.push(i.replace(category + ":", ""));
+      for (const i of result) m.push(i.replace(category + ":", ""));
     }
     return m;
   }

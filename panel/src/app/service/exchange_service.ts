@@ -114,8 +114,8 @@ export async function requestUseRedeem(
 }
 
 function formatInstanceData(instance: IAdvancedInstanceInfo): IInstanceInfoProtocol {
-  let ports: string[] = instance.docker?.ports ?? [];
-  let portRules: Array<IPortInfo> = [];
+  const ports: string[] = instance.docker?.ports ?? [];
+  const portRules: Array<IPortInfo> = [];
   if (ports?.length > 0) {
     ports.forEach((line: string) => {
       // line = "23333:24444/tcp"

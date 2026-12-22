@@ -2,7 +2,6 @@ import http from "http";
 import { Server, Socket } from "socket.io";
 import { logger } from "./log";
 import { TerminalBridge } from "./terminal_bridge";
-import { systemConfig } from "../setting";
 
 export default class SocketService {
   public static server: Server;

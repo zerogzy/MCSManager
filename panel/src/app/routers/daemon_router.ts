@@ -56,7 +56,7 @@ router.get(
     let tagList: string[] = [];
     try {
       tagList = JSON.parse(tag);
-    } catch (error) {
+    } catch {
       // ignore
     }
     const result = await new RemoteRequest(remoteService).request("instance/select", {
@@ -102,7 +102,7 @@ router.get(
             maxPage: instanceResult.maxPage || 1,
             page: instanceResult.page || 1
           };
-        } catch (err: any) {
+        } catch {
           result[remoteService.uuid] = {
             instances: [],
             maxPage: 1,
@@ -156,10 +156,10 @@ router.get("/remote_services_system", permission({ level: ROLE.ADMIN }), async (
   const result = new Array();
   for (const iterator of RemoteServiceSubsystem.services.entries()) {
     const remoteService = iterator[1];
-    let instancesInfo = null;
+    let instancesInfo;
     try {
       instancesInfo = await new RemoteRequest(remoteService).request("info/overview");
-    } catch (err) {
+    } catch {
       continue;
     }
     result.push(instancesInfo);
@@ -176,7 +176,7 @@ router.get("/remote_services", permission({ level: ROLE.ADMIN }), async (ctx) =>
     let instancesInfo = [];
     try {
       instancesInfo = await new RemoteRequest(remoteService).request("instance/overview");
-    } catch (err) {
+    } catch {
       // ignore request errors
     }
     // send remote command if connection is available

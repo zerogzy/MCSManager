@@ -154,7 +154,7 @@ _  /  / / / /___  ____/ /_  /  / / / /_/ /_  / / / /_/ /_  /_/ //  __/  /
   });
 
   // Listen for Koa errors
-  app.on("error", (error) => {
+  app.on("error", () => {
     // Block all Koa framework level events
     // When Koa is attacked by a short connection flood, it is easy for error messages to swipe the screen, which may indirectly affect the operation of some applications
   });
@@ -189,7 +189,7 @@ _  /  / / / /___  ____/ /_  /  / / / /_/ /_  / / / /_/ /_  /_/ //  __/  /
         maxFiles: 1
       },
       jsonLimit: "10mb",
-      onError(err, ctx) {
+      onError(err) {
         logger.error("koaBody Lib Error:", err);
       }
     })

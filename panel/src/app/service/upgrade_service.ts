@@ -226,7 +226,9 @@ export async function performUpgrade(): Promise<IUpgradeResult> {
         })
       ).overlays;
     } catch (e) {
-      throw new Error(`${$t("TXT_CODE_AUTOUPDATE_B_APPLY_FAILED")}: ${(e as Error).message}`);
+      throw new Error(`${$t("TXT_CODE_AUTOUPDATE_B_APPLY_FAILED")}: ${(e as Error).message}`, {
+        cause: e
+      });
     }
     log(`Overlay complete: ${overlays.length} file(s) replaced (${overlays.slice(0, 12).join(", ")}${overlays.length > 12 ? ", ..." : ""}).`);
 

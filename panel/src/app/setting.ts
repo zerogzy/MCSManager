@@ -25,8 +25,8 @@ export function initSystemConfig() {
   }
 }
 
-export function saveSystemConfig(_systemConfig: SystemConfig) {
-  StorageSystem.store("SystemConfig", "config", _systemConfig);
+export function saveSystemConfig(config: SystemConfig) {
+  StorageSystem.store("SystemConfig", "config", config);
 }
 
 export { systemConfig };

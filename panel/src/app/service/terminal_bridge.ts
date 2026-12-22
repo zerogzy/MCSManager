@@ -4,7 +4,6 @@ import { logger } from "./log";
 import { timeUuid } from "./password";
 import RemoteRequest from "./remote_command";
 import RemoteServiceSubsystem from "./remote_service";
-import type RemoteService from "../entity/remote_service";
 import { verifyProxyToken, revokeStreamNonce } from "./gateway_token";
 import type { ProxyBinding } from "./gateway_token";
 

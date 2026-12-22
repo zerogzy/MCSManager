@@ -147,7 +147,9 @@ class OperationLogger {
     if (this.#buffer.size === 0) return;
     try {
       this.write(this.takeBuffer(), true);
-    } catch {}
+    } catch {
+      // Best-effort flush.
+    }
   }
 
   checkBufferQueue() {
@@ -238,7 +240,9 @@ class OperationLogger {
   async runRetention() {
     try {
       await this.pruneFiles();
-    } catch {}
+    } catch {
+      // Best-effort retention.
+    }
   }
 
   private async pruneFiles() {

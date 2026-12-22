@@ -75,7 +75,7 @@ export async function checkSafeUrl(url: string) {
     }
 
     return true;
-  } catch (error) {
+  } catch {
     return false;
   }
 }

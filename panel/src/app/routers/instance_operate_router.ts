@@ -365,7 +365,7 @@ router.put(
           "instance/process_config/file",
           { instanceUuid, fileName, config: null, type }
         );
-      } catch (err) {
+      } catch {
         configBefore = null;
       }
 

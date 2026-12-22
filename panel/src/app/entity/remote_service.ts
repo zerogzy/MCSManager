@@ -76,7 +76,7 @@ export default class RemoteService {
       logger.info($t("TXT_CODE_daemonInfo.disconnect", { v: daemonInfo }));
       await this.onDisconnect();
     });
-    this.socket.on("connect_error", async (error: Error) => {
+    this.socket.on("connect_error", async () => {
       await this.onDisconnect();
     });
   }

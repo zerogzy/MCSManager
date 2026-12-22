@@ -279,7 +279,7 @@ router.post("/multi_kill", permission({ level: ROLE.ADMIN }), async (ctx) => {
             });
           });
         })
-        .catch((err) => {});
+        .catch(() => {});
     });
     ctx.body = true;
   } catch (err) {
@@ -306,7 +306,7 @@ router.post("/multi_restart", permission({ level: ROLE.ADMIN }), async (ctx) => 
             });
           });
         })
-        .catch((err) => {});
+        .catch(() => {});
     });
     ctx.body = true;
   } catch (err) {
@@ -353,7 +353,7 @@ router.get("/quick_install_list", permission({ level: ROLE.USER }), async (ctx) 
         ctx.body = JSON.parse(cachedData);
         return;
       }
-    } catch (error) {
+    } catch {
       // Cache file doesn't exist, continue to fetch new data
     }
 
@@ -368,7 +368,7 @@ router.get("/quick_install_list", permission({ level: ROLE.USER }), async (ctx) 
     fs.writeFile(MARKET_CACHE_FILE_PATH, JSON.stringify(res.data), "utf-8").catch((err) => {
       logger.warn(`Failed to write quick install cache file at ${MARKET_CACHE_FILE_PATH}: ${err}`);
     });
-  } catch (err) {
+  } catch {
     ctx.body = [];
   }
 });
@@ -389,7 +389,7 @@ router.all(
       });
       if (response.status !== 200) throw new Error("Response code != 200");
       ctx.body = response.data;
-    } catch (err) {
+    } catch {
       ctx.body = [];
     }
   }

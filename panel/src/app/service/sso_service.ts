@@ -75,7 +75,7 @@ export async function getOIDCConfig(): Promise<oidc.Configuration> {
     cachedConfig = null;
     cachedConfigKey = "";
     logger.error("[SSO] OIDC discovery failed: " + err.message);
-    throw new Error("OIDC discovery failed. Check server logs for details.");
+    throw new Error("OIDC discovery failed. Check server logs for details.", { cause: err });
   }
 }
 
@@ -85,7 +85,10 @@ export async function verifyIssuer(issuer: string, clientId: string, clientSecre
     await oidc.discovery(issuerUrl, clientId, clientSecret, buildClientAuth());
   } catch (err: any) {
     logger.error("[SSO] Issuer verification failed: " + err.message);
-    throw new Error(`SSO Issuer verification failed: unable to reach ${issuer}/.well-known/openid-configuration`);
+    throw new Error(
+      `SSO Issuer verification failed: unable to reach ${issuer}/.well-known/openid-configuration`,
+      { cause: err }
+    );
   }
 }
 

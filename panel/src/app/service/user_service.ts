@@ -137,7 +137,7 @@ class UserSubsystem {
 
   checkUser(info: IUser, code2FA?: string, totpDriftToleranceSteps: number = 0) {
     const inputPassword = info.passWord || "";
-    for (const [uuid, user] of this.objects) {
+    for (const user of this.objects.values()) {
       if (user.userName === info.userName) {
         if (
           user.open2FA &&

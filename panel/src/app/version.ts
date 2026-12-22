@@ -66,7 +66,7 @@ export function specifiedDaemonVersion() {
   try {
     const data: any = JSON.parse(fs.readFileSync(PACKAGE_JSON, { encoding: "utf-8" }));
     return data.daemonVersion ?? "1.0.0";
-  } catch (error: any) {
+  } catch {
     return "1.0.0";
   }
 }
@@ -90,7 +90,7 @@ export async function checkBusinessMode() {
       systemConfig.businessMode = false;
     }
     saveSystemConfig(systemConfig);
-  } catch (error: any) {
+  } catch {
     // ignore
   }
 }

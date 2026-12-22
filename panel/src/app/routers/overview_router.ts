@@ -26,7 +26,7 @@ router.get("/", permission({ level: ROLE.ADMIN, token: false }), async (ctx) => 
       let remoteInfo: any = {};
       try {
         remoteInfo = await new RemoteRequest(remoteService).request("info/overview");
-      } catch (err) {
+      } catch {
         // ignore request errors and continue looping
       }
       // assign some identifier value

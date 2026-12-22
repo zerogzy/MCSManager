@@ -57,7 +57,7 @@ router.del("/", permission({ level: ROLE.ADMIN }), async (ctx: Koa.Parameterized
     // (harden-sftp-server design D7).
     if (hadSftpAccess) await syncSftpNow();
     ctx.body = true;
-  } catch (error: any) {
+  } catch {
     ctx.throw(500, $t("TXT_CODE_router.user.deleteFailure") as string);
   }
 });

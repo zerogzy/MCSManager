@@ -237,7 +237,7 @@ router.post(
   }),
   async (ctx) => {
     try {
-      const { daemonId, uuid, fileName, type, uploadId } = ctx.request.body;
+      const { daemonId, uuid, fileName, type } = ctx.request.body;
       const remoteService = RemoteServiceSubsystem.getInstance(daemonId);
       if (type === "download") {
         const result = await new RemoteRequest(remoteService).request(

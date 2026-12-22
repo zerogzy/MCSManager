@@ -11,6 +11,17 @@
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true,
     "target": "ES2018",
+    // The ES2018 target default (lib.es2018.full.d.ts) plus Error `cause`
+    // (ES2022) for `new Error(msg, { cause })`, which Node 26 has.
+    "lib": [
+      "ES2018",
+      "ES2022.Error",
+      "DOM",
+      "DOM.Iterable",
+      "DOM.AsyncIterable",
+      "WebWorker.ImportScripts",
+      "ScriptHost"
+    ],
     "moduleResolution": "node",
     "sourceMap": true,
     "outDir": "dist",

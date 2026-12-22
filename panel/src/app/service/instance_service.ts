@@ -124,7 +124,7 @@ export async function getInstancesByUuid(
           docker: instancesInfo.config.docker || {},
           info: instancesInfo.info || {}
         });
-      } catch (error) {
+      } catch {
         // ignore error
         continue;
       }
@@ -201,7 +201,7 @@ export async function getAppMarketList() {
         const cachedData = await fs.readFile(MARKET_CACHE_FILE_PATH, "utf-8");
         return JSON.parse(cachedData) as IQuickStartTemplate;
       }
-    } catch (error) {
+    } catch {
       // Cache file doesn't exist, continue to fetch new data
     }
     // Fetch new data from remote server

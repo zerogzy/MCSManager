@@ -22,7 +22,7 @@ async function statistics() {
 setInterval(async () => {
   try {
     return await statistics();
-  } catch (error: any) {
+  } catch {
     // ignore
   }
 }, 1000 * 60 * 60 * 24);

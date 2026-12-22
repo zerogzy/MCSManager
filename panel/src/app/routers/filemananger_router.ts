@@ -226,7 +226,7 @@ router.put(
           { instanceUuid, target },
           100000
         );
-      } catch (err) {
+      } catch {
         textBefore = null;
       }
 

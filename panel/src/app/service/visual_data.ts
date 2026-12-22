@@ -77,7 +77,9 @@ class VisualDataSubsystem {
       for (const iterator of RemoteServiceSubsystem.services.entries()) {
         try {
           remoteInfoList.push(await new RemoteRequest(iterator[1]).request("info/overview"));
-        } catch (err) {}
+        } catch {
+          // An unreachable node is left out of this round of statistics.
+        }
       }
       let totalInstance = 0;
       let runningInstance = 0;

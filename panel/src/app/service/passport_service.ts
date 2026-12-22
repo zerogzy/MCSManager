@@ -94,7 +94,7 @@ export async function bind2FA(ctx: Koa.ParameterizedContext) {
     );
     userSystem.edit(user.uuid, { secret, open2FA: false });
     return qrCode;
-  } catch (err) {
+  } catch {
     user.secret = "";
   }
 }
@@ -151,7 +151,7 @@ export async function register(
 }
 
 export function getUserPermission(ctx: Koa.ParameterizedContext): number {
-  let user: User | undefined | null = undefined;
+  let user: User | undefined | null;
   if (isApiRequest(ctx)) {
     user = getUuidByApiKey(getApiKey(ctx));
   } else {
@@ -176,7 +176,7 @@ export function getUserFromCtx(ctx: Koa.ParameterizedContext) {
       return user || undefined;
     }
     return userSystem.getInstance(ctx.session?.["uuid"] || "") || undefined;
-  } catch (error) {
+  } catch {
     return undefined;
   }
 }

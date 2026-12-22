@@ -287,7 +287,7 @@ router.put("/setting", permission({ level: ROLE.ADMIN }), async (ctx) => {
         .map((s) => s.trim().toLowerCase())
         .filter(Boolean);
       for (const h of hosts) {
-        let ok = false;
+        let ok: boolean;
         try {
           const u = new URL(`http://${h}`);
           ok =
@@ -376,7 +376,7 @@ router.delete("/layout", permission({ level: ROLE.ADMIN }), async (ctx) => {
 // [Top-level Permission]
 // Upload file to asserts directory, only administrator can upload
 router.post("/upload_assets", permission({ level: ROLE.ADMIN }), async (ctx) => {
-  let files = ctx.request.files?.file;
+  const files = ctx.request.files?.file;
   let tmpFile: formidable.File | undefined;
   if (Array.isArray(files)) {
     tmpFile = files[0];

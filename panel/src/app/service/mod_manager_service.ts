@@ -146,7 +146,7 @@ class ModManagerService {
 
       this.setCache(hash, result);
       return result;
-    } catch (err) {
+    } catch {
       return null;
     }
   }
@@ -284,14 +284,6 @@ class ModManagerService {
       if (/^\d+/.test(potentialVersion)) {
         vn = potentialVersion;
       }
-    }
-
-    // If the result is still the same as the original (minus extension),
-    // and it's very long/ugly, try a more aggressive approach
-    if (vn.includes("-") || vn.includes("_")) {
-      const parts = vn.split(/[-_\s]+/);
-      // If the last part looks like a version number (e.g., 0.0.8), maybe just use that?
-      // But that's risky. Let's stick to the current logic but ensure it's robust.
     }
 
     return vn;
@@ -647,7 +639,7 @@ class ModManagerService {
         ...v,
         project_type: projectType
       }));
-    } catch (err) {
+    } catch {
       return null;
     }
   }
@@ -668,7 +660,9 @@ class ModManagerService {
         });
         modData = modRes.data.data;
         projectName = modData.name;
-      } catch (e) {}
+      } catch {
+        // The project details only add the name; the file list below works without it.
+      }
 
       const res = await this.requestWithRetry({
         method: "GET",
@@ -794,11 +788,15 @@ class ModManagerService {
                   if (vRes.data?.name) {
                     versionNamesMap[item.version.id] = vRes.data.name;
                   }
-                } catch (e) {}
+                } catch {
+                  // Optional: this version is listed without its name.
+                }
               }
             })
           );
-        } catch (e) {}
+        } catch {
+          // Optional: versions are listed without their names.
+        }
       }
 
       const hits = data.map((item: any) => ({
@@ -845,7 +843,9 @@ class ModManagerService {
           }
         });
         resourceName = resourceRes.data.name;
-      } catch (e) {}
+      } catch {
+        // Optional: file names fall back to the project id.
+      }
 
       const res = await this.requestWithRetry({
         method: "GET",
@@ -858,7 +858,7 @@ class ModManagerService {
       const versions = res.data;
       return versions.map((v: any, index: number) => {
         // Clean resource name for filename
-        const safeName = resourceName.replace(/[\\\/\:\*\?\"\<\>\|]/g, "_").replace(/\s+/g, "_");
+        const safeName = resourceName.replace(/[\\/:*?"<>|]/g, "_").replace(/\s+/g, "_");
         // Use version-less download URL for the latest version to bypass SpigotMC Cloudflare via Spiget CDN
         // Spiget API returns versions sorted by releaseDate descending (newest first)
         const isLatest = index === 0;
