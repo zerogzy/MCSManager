@@ -45,7 +45,7 @@ export interface JavaImageInfo {
   bareMajor: boolean;
 }
 
-export interface JavaEnvironment {
+interface JavaEnvironment {
   name: string;
   version: number;
 }
@@ -202,7 +202,7 @@ export function buildJavaEnvironments(
   };
 }
 
-export function isJavaFamilyMinecraftType(type: unknown) {
+function isJavaFamilyMinecraftType(type: unknown) {
   if (typeof type !== "string") return false;
   return (
     type === "minecraft/java" ||

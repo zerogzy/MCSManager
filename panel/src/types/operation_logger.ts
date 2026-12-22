@@ -32,7 +32,7 @@ export enum OperationLoggerAction {
   SystemConfigChange = "system_config_change"
 }
 
-export type GlobalGeneralOptions = {
+type GlobalGeneralOptions = {
   operation_id: string;
   operation_time: string;
   operation_level: "info" | "warning" | "error";
@@ -41,97 +41,97 @@ export type GlobalGeneralOptions = {
   operator_source?: "api";
 };
 
-export type InstanceGeneralOptions = {
+type InstanceGeneralOptions = {
   instance_id: string;
   daemon_id: string;
   instance_name?: string;
   daemon_name?: string;
 } & GlobalGeneralOptions;
 
-export type InstanceStartOptions = {
+type InstanceStartOptions = {
   type: "instance_start";
 } & InstanceGeneralOptions;
 
-export type InstanceStopOptions = {
+type InstanceStopOptions = {
   type: "instance_stop";
 } & InstanceGeneralOptions;
 
-export type InstanceRestartOptions = {
+type InstanceRestartOptions = {
   type: "instance_restart";
 } & InstanceGeneralOptions;
 
-export type InstanceUpdateOptions = {
+type InstanceUpdateOptions = {
   type: "instance_update";
 } & InstanceGeneralOptions;
 
-export type InstanceKillOptions = {
+type InstanceKillOptions = {
   type: "instance_kill";
 } & InstanceGeneralOptions;
 
-export type InstanceConfigChangeOptions = {
+type InstanceConfigChangeOptions = {
   type: "instance_config_change";
   config_before?: any;
   config_after?: any;
 } & InstanceGeneralOptions;
 
-export type InstanceCreateOptions = {
+type InstanceCreateOptions = {
   type: "instance_create";
 } & InstanceGeneralOptions;
 
-export type InstanceDeleteOptions = {
+type InstanceDeleteOptions = {
   type: "instance_delete";
 } & InstanceGeneralOptions;
 
-export type InstanceFileDownloadFromUrlOptions = {
+type InstanceFileDownloadFromUrlOptions = {
   type: "instance_file_download_from_url";
   url: string;
   file: string;
 } & InstanceGeneralOptions;
 
-export type InstanceFileUploadOptions = {
+type InstanceFileUploadOptions = {
   type: "instance_file_upload";
   file?: string;
 } & InstanceGeneralOptions;
 
-export type InstanceFileUpdateOptions = {
+type InstanceFileUpdateOptions = {
   type: "instance_file_update";
   file?: string;
 } & InstanceGeneralOptions;
 
-export type InstanceFileDownloadOptions = {
+type InstanceFileDownloadOptions = {
   type: "instance_file_download";
   file: string;
 } & InstanceGeneralOptions;
 
-export type InstanceFileDeleteOptions = {
+type InstanceFileDeleteOptions = {
   type: "instance_file_delete";
   // Deletion is always a batch operation
   file: string | string[];
 } & InstanceGeneralOptions;
 
-export type InstanceTaskCreateOptions = {
+type InstanceTaskCreateOptions = {
   type: "instance_task_create";
   task_name: string;
 } & InstanceGeneralOptions;
 
-export type InstanceTaskDeleteOptions = {
+type InstanceTaskDeleteOptions = {
   type: "instance_task_delete";
   task_name: string;
 } & InstanceGeneralOptions;
 
-export type DaemonCreateOptions = {
+type DaemonCreateOptions = {
   type: "daemon_create";
   daemon_id: string;
   daemon_name?: string;
 } & GlobalGeneralOptions;
 
-export type DaemonRemoveOptions = {
+type DaemonRemoveOptions = {
   type: "daemon_remove";
   daemon_id: string;
   daemon_name?: string;
 } & GlobalGeneralOptions;
 
-export type DaemonConfigChangeOptions = {
+type DaemonConfigChangeOptions = {
   type: "daemon_config_change";
   daemon_id: string;
   daemon_name?: string;
@@ -139,17 +139,17 @@ export type DaemonConfigChangeOptions = {
   config_after?: any;
 } & GlobalGeneralOptions;
 
-export type UserCreateOptions = {
+type UserCreateOptions = {
   type: "user_create";
   target_user_name: string;
 } & GlobalGeneralOptions;
 
-export type UserDeleteOptions = {
+type UserDeleteOptions = {
   type: "user_delete";
   target_user_name: string;
 } & GlobalGeneralOptions;
 
-export type UserConfigChangeOptions = {
+type UserConfigChangeOptions = {
   type: "user_config_change";
   target_user_name?: string;
   password_reset?: boolean;
@@ -157,54 +157,54 @@ export type UserConfigChangeOptions = {
   config_after?: any;
 } & GlobalGeneralOptions;
 
-export type UserLoginOptions = {
+type UserLoginOptions = {
   type: "user_login";
   login_result: boolean;
   login_method?: string;
 } & GlobalGeneralOptions;
 
-export type SsoUnbindOptions = {
+type SsoUnbindOptions = {
   type: "sso_unbind";
   target_user_name: string;
 } & GlobalGeneralOptions;
 
-export type SystemConfigChangeOptions = {
+type SystemConfigChangeOptions = {
   type: "system_config_change";
   config_before?: any;
   config_after?: any;
 } & GlobalGeneralOptions;
 
-export type InstanceFileRenameOptions = {
+type InstanceFileRenameOptions = {
   type: "instance_file_rename";
   file_before: string;
   file_after: string;
 } & InstanceGeneralOptions;
 
-export type InstanceFileMoveOptions = {
+type InstanceFileMoveOptions = {
   type: "instance_file_move";
   file_before: string;
   file_after: string;
 } & InstanceGeneralOptions;
 
-export type InstanceFileCompressOptions = {
+type InstanceFileCompressOptions = {
   type: "instance_file_compress";
   file: string;
   targets?: string[];
 } & InstanceGeneralOptions;
 
-export type InstanceFileDecompressOptions = {
+type InstanceFileDecompressOptions = {
   type: "instance_file_decompress";
   file: string;
   target_dir?: string;
 } & InstanceGeneralOptions;
 
-export type UserApiKeyChangeOptions = {
+type UserApiKeyChangeOptions = {
   type: "user_apikey_change";
   target_user_name: string;
   enabled: boolean;
 } & GlobalGeneralOptions;
 
-export type InstanceFileSftpSessionOptions = {
+type InstanceFileSftpSessionOptions = {
   type: "instance_file_sftp_session";
   // SFTP user (may differ from the operator when logged by the daemon summary).
   sftp_user_name: string;
@@ -221,7 +221,7 @@ export type InstanceFileSftpSessionOptions = {
 
 // The user's SFTP password was generated, reset or disabled. Neither the password
 // nor its hash is ever logged.
-export type UserSftpPasswordChangeOptions = {
+type UserSftpPasswordChangeOptions = {
   type: "user_sftp_password_change";
   target_user_name: string;
   action: "generate" | "reset" | "disable";

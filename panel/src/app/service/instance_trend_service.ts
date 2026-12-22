@@ -97,7 +97,7 @@ export interface TrendListNode {
   select(page: number, pageSize: number, condition: TrendListCondition): Promise<SelectPage>;
 }
 
-export interface TrendListEntry {
+interface TrendListEntry {
   daemonId: string;
   nodeName: string;
   supportsTrend: boolean;

@@ -1,7 +1,7 @@
 import { Mutex } from "async-mutex";
 
 export const mutexMap = new WeakMap<Function, Mutex>();
-export const mutexIdMap = new Map<string, Mutex>();
+const mutexIdMap = new Map<string, Mutex>();
 
 export async function execWithMutex<T>(fn: () => Promise<T>): Promise<T> {
   let mutex = mutexMap.get(fn);

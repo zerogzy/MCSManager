@@ -69,7 +69,7 @@ export enum RequestAction {
   SSO_TOKEN = "sso_token"
 }
 
-export interface IPortInfo {
+interface IPortInfo {
   host: number;
   container: number;
   protocol: string;

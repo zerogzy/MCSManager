@@ -244,4 +244,3 @@ class TerminalBridgeImpl {
 
 const TerminalBridge = new TerminalBridgeImpl();
 export { TerminalBridge };
-export default TerminalBridge;

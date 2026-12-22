@@ -41,5 +41,3 @@ export function browserFacingAddr(ctx: any): string {
   // ctx.request.host already honors reverseProxyMode (X-Forwarded-Host).
   return ctx.request.host || "";
 }
-
-export default { browserFacingAddr };

@@ -383,5 +383,4 @@ class ProxyDataPlaneImpl {
 
 // Singleton.
 const ProxyDataPlane = new ProxyDataPlaneImpl();
-export { ProxyDataPlane };
 export default ProxyDataPlane;
