@@ -106,6 +106,10 @@ Commit rule, set by the user: commit on `feat/instance-trend-charts` without ask
   - Memory: "100% = 2 GB" in the title, "214.18 MB / 2 GB" and "10.5%" in the tooltip. Before 12:39 UTC on 16 December the container had a limit of 5.79 GB, and the tooltip shows that limit there.
   - Not seen with real data: a band whose left edge lies inside the 6 or 24 hour range. `eee` has no such stop; the checks with made-up data in group 4 cover it.
 
+## Small changes after the user's check (outside the plan)
+
+- 2026-12-22: opening a trend page from the instance trend list kept the list's scroll position, so the page opened in the middle of the charts. The list now scrolls the window to the top after the navigation. The list test checks it and fails without the change. The type check and lint of the two files pass.
+
 ## Workflow follow-up
 
 - The user checks the page on the test server.

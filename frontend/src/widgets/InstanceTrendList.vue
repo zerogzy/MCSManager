@@ -90,12 +90,14 @@ const liveText = (row: Partial<InstanceTrendListEntry>, key: string) => {
   return "—";
 };
 
-const openTrend = (row: InstanceTrendListEntry) => {
+const openTrend = async (row: InstanceTrendListEntry) => {
   if (!canOpen(row)) return;
-  router.push({
+  await router.push({
     path: TREND_PAGE_PATH,
     query: { daemonId: row.daemonId, instanceId: row.instanceUuid }
   });
+  // The router keeps the window's scroll position; the trend page starts at its header.
+  window.scrollTo({ top: 0 });
 };
 
 const columns = computed<TableColumnType<InstanceTrendListEntry>[]>(() => [
