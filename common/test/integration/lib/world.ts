@@ -109,7 +109,7 @@ const FINDINGS_HTML = path.join(HERE, "..", "FINDINGS.html");
 // current process holds). Called from stopRuntime() on every suite teardown;
 // safe to call from a test file's afterAll as well.
 export function writeFindings() {
-  let all: Finding[] = [];
+  let all: Finding[];
   try {
     all = JSON.parse(fs.readFileSync(FINDINGS_JSON, "utf-8"));
   } catch {

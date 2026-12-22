@@ -1,4 +1,4 @@
-import { ChildProcess, exec, execSync, SpawnOptionsWithoutStdio } from "child_process";
+import { ChildProcess, execSync, SpawnOptionsWithoutStdio } from "child_process";
 import fs from "fs";
 import os from "os";
 import child_process from "child_process";
@@ -54,7 +54,10 @@ export class ProcessWrapper extends EventEmitter {
         try {
           this.emit("exit", code);
           this.destroy();
-        } catch (error: any) {}
+        } catch {
+          // A throwing "exit" listener or destroy() must not keep the promise
+          // below from settling: the exit code decides the result.
+        }
         if (timeTask) clearTimeout(timeTask);
         if (code !== 0) return reject(new Error(this.errMsg.exitErr));
         return resolve(true);
@@ -134,7 +137,7 @@ export function killProcess(
       killLinuxProcessTree(pid);
       return true;
     }
-  } catch (err) {
+  } catch {
     return signal ? process.kill(signal) : process.kill("SIGKILL");
   }
   return signal ? process.kill(signal) : process.kill("SIGKILL");
@@ -173,7 +176,7 @@ function listLinuxChildPids(pid: number): number[] {
       .split(/\s+/)
       .map((item) => Number(item.trim()))
       .filter((item) => Number.isInteger(item) && item > 0);
-  } catch (error) {
+  } catch {
     return [];
   }
 }
@@ -186,7 +189,7 @@ function readLinuxChildrenFromProc(pid: number): number[] | null {
       .split(/\s+/)
       .map((item) => Number(item.trim()))
       .filter((item) => Number.isInteger(item) && item > 0);
-  } catch (error) {
+  } catch {
     return null;
   }
 }

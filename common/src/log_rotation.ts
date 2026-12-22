@@ -207,7 +207,10 @@ export const rotatingFileAppender = {
     const warn: LogRotationWarn = (message: string) => {
       try {
         appendRaw(`[log-rotation] ${message}${eol}`);
-      } catch {}
+      } catch {
+        // The warning goes to the very log file that just failed: there is
+        // nowhere else to report it, and rotation must go on regardless.
+      }
     };
 
     const rotate = () => {

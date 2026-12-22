@@ -355,7 +355,7 @@ describe("instance: lifecycle + config (bare, no network)", () => {
     expect(r.httpStatus, `command: ${JSON.stringify(r.raw).slice(0, 200)}`).toBe(200);
 
     const accepted = r.httpStatus === 200;
-    let outputlogHas = false;
+    let outputlogHas: boolean;
     try {
       outputlogHas = await waitFor(
         async () => {
@@ -737,7 +737,7 @@ describe("instance: more config + lifecycle options (appended)", () => {
     });
     expect(cmd.httpStatus, `command under pty: ${JSON.stringify(cmd.raw).slice(0, 200)}`).toBe(200);
 
-    let saw = false;
+    let saw: boolean;
     try {
       saw = await waitFor(
         async () => {
@@ -792,7 +792,7 @@ describe("instance: more config + lifecycle options (appended)", () => {
       token: u1().token,
       query: { daemonId: di(), uuid: iu(), command: "echo logmarker" }
     });
-    let o: any = null;
+    let o: any;
     try {
       o = await waitFor(
         async () => {

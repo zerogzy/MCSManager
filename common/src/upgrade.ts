@@ -13,10 +13,8 @@ import path from "path";
 import { pipeline } from "stream";
 
 // node-stream-zip has no bundled types in this version; import it loosely.
-// eslint-disable-next-line @typescript-eslint/no-var-requires
 const StreamZip: any = require("node-stream-zip");
 // compressing (tar-stream based) has no bundled types; import it loosely.
-// eslint-disable-next-line @typescript-eslint/no-var-requires
 const compressing: any = require("compressing");
 
 type LogFn = (msg: string) => void;
@@ -137,7 +135,7 @@ export async function fetchJson(url: string, timeoutMs = 15000): Promise<any> {
       try {
         resolve(JSON.parse(Buffer.concat(chunks).toString("utf-8")));
       } catch (e) {
-        reject(new Error(`Invalid JSON from ${url}`));
+        reject(new Error(`Invalid JSON from ${url}`, { cause: e }));
       }
     });
     res.on("error", reject);
@@ -375,7 +373,7 @@ const OVERLAY_SKIP_TOP_DIRS = new Set(["data", "logs", "__upgrade_staging", "nod
 async function listFilesRecursive(dir: string): Promise<string[]> {
   const out: string[] = [];
   async function walk(d: string) {
-    let entries: string[] = [];
+    let entries: string[];
     try {
       entries = await fs.readdir(d);
     } catch {
@@ -402,7 +400,7 @@ async function listFilesRecursive(dir: string): Promise<string[]> {
  *  `markerFile`. Returns undefined if not found. */
 async function findPackageRoot(extractDir: string, markerFile: string): Promise<string | undefined> {
   if (fs.existsSync(path.join(extractDir, markerFile))) return extractDir;
-  let entries: string[] = [];
+  let entries: string[];
   try {
     entries = await fs.readdir(extractDir);
   } catch {

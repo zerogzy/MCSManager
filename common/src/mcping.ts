@@ -37,7 +37,7 @@ export default class PingMinecraftServer {
 
   getStatus() {
     return new Promise<MinecraftPingResponse>((resolve, reject) => {
-      var start_time = new Date().getTime();
+      const start_time = new Date().getTime();
       this.client = net.connect(
         {
           host: this.host,
@@ -48,7 +48,7 @@ export default class PingMinecraftServer {
           this.status.latency = Math.round(new Date().getTime() - start_time);
           // 0xFE packet identifier for a server list ping
           // 0x01 server list ping's payload (always 1)
-          let data = Buffer.from([0xfe, 0x01]);
+          const data = Buffer.from([0xfe, 0x01]);
           this?.client?.write(data);
         }
       );
@@ -56,7 +56,7 @@ export default class PingMinecraftServer {
       // The client can also receive data from the server by reading from its socket.
       this?.client?.on("data", (response: any) => {
         // Check the readme for a simple explanation
-        var server_info = response.toString().split("\x00\x00");
+        const server_info = response.toString().split("\x00\x00");
 
         this.status = {
           online: true,
@@ -98,7 +98,7 @@ export default class PingMinecraftServer {
   }
 
   async asyncStatus() {
-    let status = await this.getStatus();
+    const status = await this.getStatus();
     return status;
   }
 }

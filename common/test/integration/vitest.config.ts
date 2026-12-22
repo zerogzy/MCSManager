@@ -2,7 +2,7 @@ import { defineConfig } from "vitest/config";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 // One vitest invocation PER suite file (the runner calls vitest once per file).
 // globalSetup boots a fresh daemon+panel pair for that invocation and tears it down
@@ -14,11 +14,11 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // `include` ("test/integration/suites/**") matches real files. The panel config
 // uses the same shape (root=panel/, include="test/integration/**").
 export default defineConfig({
-  root: path.resolve(__dirname, "../.."),
+  root: path.resolve(HERE, "../.."),
   test: {
     include: ["test/integration/suites/**/*.test.ts"],
     environment: "node",
-    globalSetup: path.resolve(__dirname, "globalSetup.ts"),
+    globalSetup: path.resolve(HERE, "globalSetup.ts"),
     testTimeout: 180000,
     hookTimeout: 180000,
     passWithNoTests: false

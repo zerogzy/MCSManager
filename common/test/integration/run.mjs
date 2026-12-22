@@ -4,8 +4,8 @@ import { execSync, spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const REPO = path.resolve(__dirname, "../../..");
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const REPO = path.resolve(HERE, "../../..");
 
 // security.* order matters within the group: security_auth runs LAST because it
 // ends with the destructive login-failure ban (bans 127.0.0.1 for 10 min in that
@@ -84,7 +84,7 @@ function runSuite(name) {
       file,
       "--reporter=verbose"
     ],
-    { cwd: path.resolve(__dirname, "../.."), stdio: "inherit" }
+    { cwd: path.resolve(HERE, "../.."), stdio: "inherit" }
   );
   return r.status;
 }
@@ -92,8 +92,8 @@ function runSuite(name) {
 prereq();
 // Fresh findings artifact for a full run (suites merge into it via addFinding).
 try {
-  const fi = path.join(__dirname, "FINDINGS.json");
-  const fh = path.join(__dirname, "FINDINGS.html");
+  const fi = path.join(HERE, "FINDINGS.json");
+  const fh = path.join(HERE, "FINDINGS.html");
   if (existsSync(fi)) rmSync(fi);
   if (existsSync(fh)) rmSync(fh);
 } catch {

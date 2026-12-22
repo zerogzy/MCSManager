@@ -16,7 +16,6 @@ import {
   setupSecurityWorld,
   di,
   u1,
-  u2,
   adm
 } from "../lib";
 
