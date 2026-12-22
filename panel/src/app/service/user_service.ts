@@ -122,7 +122,10 @@ class UserSubsystem {
   validateUserName(userName?: string) {
     if (typeof userName !== "string") return false;
     if (userName.length < 1 || userName.length > 64) return false;
-    if (/[\u0000-\u001f\u007f]/.test(userName)) return false;
+    for (let i = 0; i < userName.length; i++) {
+      const code = userName.charCodeAt(i);
+      if (code <= 0x1f || code === 0x7f) return false;
+    }
     if (userName.trim().length === 0) return false;
     return true;
   }
