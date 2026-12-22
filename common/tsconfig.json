@@ -11,10 +11,12 @@
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true,
     "target": "ES2018",
-    // The ES2018 target default (lib.es2018.full.d.ts) plus Error `cause`
-    // (ES2022) for `new Error(msg, { cause })`, which Node 26 has.
+    // The ES2018 target default (lib.es2018.full.d.ts) plus String
+    // `replaceAll` (ES2021) and Error `cause` (ES2022) for
+    // `new Error(msg, { cause })`, both of which Node 26 has.
     "lib": [
       "ES2018",
+      "ES2021.String",
       "ES2022.Error",
       "DOM",
       "DOM.Iterable",

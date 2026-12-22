@@ -62,10 +62,10 @@ export default class PingMinecraftServer {
           online: true,
           host: this.host,
           port: this.port,
-          version: server_info[2].replace(/\u0000/g, ""),
-          motd: server_info[3].replace(/\u0000/g, ""),
-          current_players: server_info[4].replace(/\u0000/g, ""),
-          max_players: server_info[5].replace(/\u0000/g, ""),
+          version: server_info[2].replaceAll("\0", ""),
+          motd: server_info[3].replaceAll("\0", ""),
+          current_players: server_info[4].replaceAll("\0", ""),
+          max_players: server_info[5].replaceAll("\0", ""),
           latency: this.status.latency
         };
 
