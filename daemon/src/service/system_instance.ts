@@ -377,7 +377,13 @@ class InstanceSubsystem extends EventEmitter {
     this.instances.forEach((instance) => {
       if (!this.isGlobalInstance(instance)) newArr.push(instance);
     });
-    newArr = newArr.sort((a, b) => (a.config.nickname > a.config.nickname ? 1 : -1));
+    // By nickname, the same string comparison as instance/select uses. Returning 0
+    // for equal nicknames keeps them in insertion order (Array.prototype.sort is stable).
+    newArr = newArr.sort((a, b) => {
+      if (a.config.nickname > b.config.nickname) return 1;
+      if (a.config.nickname < b.config.nickname) return -1;
+      return 0;
+    });
     return newArr;
   }
 
