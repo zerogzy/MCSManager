@@ -6,6 +6,7 @@ import { summarizeTrend, useInstanceTrend } from "@/hooks/useInstanceTrend";
 import { matchPreset, type TimeWindow } from "@/hooks/useTrendViewport";
 import { t } from "@/lang/i18n";
 import { TREND_NODE_OFFLINE, TREND_NODE_OUTDATED } from "@/services/apis/instanceTrend";
+import { scrollContainersToTop } from "@/tools/dom";
 import { formatMemory } from "@/tools/trendFormat";
 import type { LayoutCard } from "@/types";
 import { INSTANCE_STATUS, INSTANCE_STATUS_CODE } from "@/types/const";
@@ -145,8 +146,13 @@ const status = computed(() => {
 
 const back = () => router.push({ path: "/overview" });
 
+/** The first element of the page, to scroll the page back to its top when it opens. */
+const pageTop = ref<HTMLElement>();
+
 let refreshTimer: ReturnType<typeof setInterval> | undefined;
 onMounted(() => {
+  // Opened from a scrolled list, the page would start in the middle of its charts.
+  if (pageTop.value) scrollContainersToTop(pageTop.value);
   load();
   refreshTimer = setInterval(autoRefresh, TREND_REFRESH_MS);
 });
@@ -161,7 +167,7 @@ defineExpose({ rangeKey, range, summary, autoRefresh, onRangeChange, onRangeMove
 <template>
   <card-panel :full-height="false">
     <template #body>
-      <div class="trend-bar">
+      <div ref="pageTop" class="trend-bar">
         <a-tooltip :title="t('TXT_CODE_instanceTrend.back')">
           <a-button
             class="trend-back"

@@ -151,19 +151,14 @@ describe("InstanceTrendList.vue", () => {
     expect(old.classes()).toContain("disabled");
     expect(old.text()).toContain("TXT_CODE_instanceTrend.nodeOutdated");
 
-    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
     await host.trigger("click");
     await old.trigger("click");
     expect(mocks.push).not.toHaveBeenCalled();
     await docker.trigger("click");
-    await flushPromises();
     expect(mocks.push).toHaveBeenCalledWith({
       path: "/overview/instance_trend",
       query: { daemonId: "d1", instanceId: "docker" }
     });
-    // The trend page opens at its top, not at the list's scroll position.
-    expect(scrollTo).toHaveBeenCalledWith({ top: 0 });
-    scrollTo.mockRestore();
   });
 
   it("paginates with the panel's total and 10 / 20 / 50 per page", async () => {

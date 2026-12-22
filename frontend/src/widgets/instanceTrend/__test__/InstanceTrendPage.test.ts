@@ -276,6 +276,22 @@ describe("InstanceTrend page", () => {
     expect(subtitle()).toBeUndefined();
   });
 
+  it("opens at its top, not at the scroll position of the page before", async () => {
+    // The app scrolls inside a container, which keeps its position across pages.
+    const scroller = document.createElement("div");
+    let top = 1275;
+    Object.defineProperty(scroller, "scrollTop", { get: () => top, set: (v) => (top = v) });
+    document.body.appendChild(scroller);
+    wrapper = mount(InstanceTrend, {
+      props: { card: { id: "c", type: "InstanceTrend", title: "", meta: {} } as any, now: () => NOW },
+      attachTo: scroller
+    });
+    await flushPromises();
+    expect(top).toBe(0);
+    wrapper.unmount();
+    scroller.remove();
+  });
+
   it("goes back to the Data Monitor page", async () => {
     await mountPage();
     const back = wrapper.find(".trend-bar button");

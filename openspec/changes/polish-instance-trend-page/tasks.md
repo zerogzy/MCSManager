@@ -108,7 +108,9 @@ Commit rule, set by the user: commit on `feat/instance-trend-charts` without ask
 
 ## Small changes after the user's check (outside the plan)
 
-- 2026-12-22: opening a trend page from the instance trend list kept the list's scroll position, so the page opened in the middle of the charts. The list now scrolls the window to the top after the navigation. The list test checks it and fails without the change. The type check and lint of the two files pass.
+- 2026-12-22: opening a trend page from the instance trend list kept the list's scroll position, so the page opened in the middle of the charts.
+  - First attempt (`e93506ac`): the list scrolled the window to the top after the navigation. Its unit test passed, but in Chrome on the test server the page still opened at 412 px: the window never scrolls here. The app scrolls inside `#app-mount-point` (`overflow: auto` in `index.html`), or the main area in the sidebar layout. Reverted.
+  - Fix: when the trend page mounts, it scrolls every container above it back to the top (`scrollContainersToTop` in `tools/dom.ts`). A new page test checks it and fails without the change (1275 instead of 0). Type check and lint of the changed files pass.
 
 ## Workflow follow-up
 
