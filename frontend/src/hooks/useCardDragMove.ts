@@ -43,18 +43,18 @@ export function useCardDragMove() {
     }
   };
 
-  const dragover = (e: DragEvent, id: string) => {
+  const dragover = (e: DragEvent) => {
     if (!containerState.isDesignMode) return;
     e.preventDefault();
   };
 
-  const dragenter = (e: DragEvent, id: string) => {
+  const dragenter = (e: DragEvent) => {
     if (!containerState.isDesignMode) return;
     addDragClass(e.currentTarget as HTMLElement);
     e.preventDefault();
   };
 
-  const dragleave = (e: DragEvent, id: string) => {
+  const dragleave = (e: DragEvent) => {
     if (!containerState.isDesignMode) return;
     if (!(e.currentTarget as HTMLElement)?.contains(e.relatedTarget as HTMLLIElement)) {
       removeDragClass(e.target as HTMLElement);

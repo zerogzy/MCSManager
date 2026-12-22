@@ -301,7 +301,7 @@ onMounted(() => {
             <a-menu>
               <a-menu-item>
                 <a-upload
-                  v-model:file-list="fileList"
+                  v-model:fileList="fileList"
                   accept=".json"
                   :max-count="1"
                   :show-upload-list="false"

@@ -26,7 +26,9 @@ const editImgSrc = async () => {
   try {
     urlSrc.value = (await openInputDialog(t("TXT_CODE_45364559"))) as string;
     setMetaValue("url", urlSrc.value);
-  } catch (error: any) {}
+  } catch {
+    // The input dialog was closed: keep the current URL.
+  }
 };
 
 const myIframe = ref<HTMLIFrameElement | null>(null);

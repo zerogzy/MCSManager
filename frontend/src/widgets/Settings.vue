@@ -442,7 +442,7 @@ const refreshPanelUpgradeInfo = async () => {
   try {
     const { execute } = getPanelUpgradeInfo();
     panelUpgradeInfo.value = (await execute({})).value;
-  } catch (error: any) {
+  } catch {
     // silent: keep last known state
   } finally {
     panelUpgradeLoading.value = false;

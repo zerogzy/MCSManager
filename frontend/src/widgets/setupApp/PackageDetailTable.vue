@@ -57,6 +57,7 @@ function getCellText(record: QuickStartPackages, dataIndex: string): string {
   return String(v);
 }
 
+// eslint-disable-next-line unused-imports/no-unused-vars -- kept on purpose: the platform column design waits for the upstream merge
 function platformDisplayText(platform: string): string {
   return String(platform).toLowerCase() === "all" ? t("TXT_CODE_all_platform") : platform;
 }

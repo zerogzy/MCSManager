@@ -64,11 +64,8 @@ export interface RouterConfig {
 }
 
 export enum ROLE {
-  // eslint-disable-next-line no-unused-vars
   ADMIN = 10,
-  // eslint-disable-next-line no-unused-vars
   USER = 1,
-  // eslint-disable-next-line no-unused-vars
   GUEST = 0
 }
 

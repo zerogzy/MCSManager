@@ -18,7 +18,6 @@ type OperationRenderer = {
     title: string;
     render: (
       // This variable is actually used internally. Fix the plugin's false positive error.
-      // eslint-disable-next-line no-unused-vars
       item: Extract<OperationLoggerItem, { type: K }>
     ) => TextRenderResult;
   };
@@ -403,7 +402,7 @@ export const useOperationLog = () => {
     const data = renderer.data;
     const text = renderer[textType] || "--";
 
-    return text.replace(/\<\<\s*([\w_]+)\s*\>\>/g, (_, key: string) => data[key] ?? "--");
+    return text.replace(/<<\s*([\w_]+)\s*>>/g, (_, key: string) => data[key] ?? "--");
   };
 
   const getColorByLevel = (level: OperationLoggerItem["operation_level"]) => {

@@ -284,7 +284,6 @@ class UploadService {
     url: string,
     password: string,
     options: UploadOptions,
-    // eslint-disable-next-line no-unused-vars
     beforeMounted?: (uploadFile: UploadFiles) => void
   ) {
     const tempId = Date.now().toString();
@@ -457,7 +456,7 @@ class UploadService {
       return;
     }
     const currentFile = this.files.get(this.current)!;
-    let progress = currentFile.uploadedSize;
+    const progress = currentFile.uploadedSize;
 
     this.uiData.value = {
       current: [progress, currentFile.file.size],

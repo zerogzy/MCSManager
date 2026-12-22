@@ -14,6 +14,8 @@
 // SMOKE_BROWSER_CHANNEL (a Playwright channel) or SMOKE_BROWSER_PATH (an
 // executable). There is no "skip": without a browser the check fails.
 
+/* global document -- only used inside page.waitForFunction(), which runs in the browser */
+
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";

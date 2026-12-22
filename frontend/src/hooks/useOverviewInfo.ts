@@ -33,15 +33,15 @@ function computeResponseData(v: Ref<IPanelOverviewResponse | undefined>) {
   currentState.totalInstance = totalInstance;
   currentState.runningInstance = runningInstance;
 
-  let cpu = Number(currentState.system.cpu * 100).toFixed(0);
-  let mem = Number((currentState.system.freemem / currentState.system.totalmem) * 100).toFixed(0);
+  const cpu = Number(currentState.system.cpu * 100).toFixed(0);
+  const mem = Number((currentState.system.freemem / currentState.system.totalmem) * 100).toFixed(0);
 
   currentState.cpu = Number(cpu);
   currentState.mem = Number(mem);
 
   const newNodes = v.value?.remote as ComputedNodeInfo[] | undefined;
   if (newNodes) {
-    for (let node of newNodes) {
+    for (const node of newNodes) {
       if (!node.system || !node.instance || !node.cpuMemChart) continue;
       const free = Number(node.system.freemem / 1024 / 1024 / 1024).toFixed(1);
       const total = Number(node.system.totalmem / 1024 / 1024 / 1024).toFixed(1);

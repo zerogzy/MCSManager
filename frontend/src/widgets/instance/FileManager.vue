@@ -483,7 +483,7 @@ onUnmounted(() => {
                 <a-menu>
                   <a-menu-item key="uploadFile">
                     <a-upload
-                      v-model:file-list="fileList"
+                      v-model:fileList="fileList"
                       :before-upload="() => false"
                       multiple
                       :on-change="onFileSelect"

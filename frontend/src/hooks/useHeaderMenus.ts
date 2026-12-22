@@ -55,7 +55,6 @@ export type SidebarAppDropdownEntry = {
   customClass?: string[];
   menus: { value: string | number; title: string }[];
   // Param name for type semantics only; overlay passes key
-  // eslint-disable-next-line no-unused-vars -- type param name
   click: (menuKey: string) => void;
 };
 
@@ -298,7 +297,7 @@ export function useHeaderMenus() {
             icon: item.icon,
             customClass: item.customClass,
             menus: item.menus,
-            click: item.click as (_: string) => void
+            click: item.click as (key: string) => void
           };
         }
         return {

@@ -27,7 +27,6 @@ const { tagTips } = useInstanceTagTips();
 const { removeTag, addTag, instanceTags, saveTags, saveLoading, instanceTagsTips } =
   useInstanceTags(props.instanceId, props.daemonId, props.tags, tagTips.value);
 
-// eslint-disable-next-line no-unused-vars
 let resolve: (tags: string[]) => void;
 const open = ref(false);
 
@@ -64,8 +63,8 @@ const submit = async () => {
 
 const openDialog = () => {
   open.value = true;
-  return new Promise<string[]>((_resolve) => {
-    resolve = _resolve;
+  return new Promise<string[]>((res) => {
+    resolve = res;
   });
 };
 

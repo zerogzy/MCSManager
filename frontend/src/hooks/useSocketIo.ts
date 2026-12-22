@@ -6,13 +6,9 @@ import { io } from "socket.io-client";
 import { ref } from "vue";
 import type { ComputedNodeInfo } from "./useOverviewInfo";
 
-// eslint-disable-next-line no-unused-vars
 export enum SocketStatus {
-  // eslint-disable-next-line no-unused-vars
   Connected = 1,
-  // eslint-disable-next-line no-unused-vars
   Connecting = 2,
-  // eslint-disable-next-line no-unused-vars
   Error = 0
 }
 

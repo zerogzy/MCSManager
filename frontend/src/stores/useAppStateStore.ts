@@ -54,7 +54,7 @@ export const useAppStateStore = createGlobalState(() => {
       }
     } catch (err: any) {
       console.error(err);
-      throw new Error(err.message);
+      throw new Error(err.message, { cause: err });
     }
 
     if (isLogged.value != wasLogged) {

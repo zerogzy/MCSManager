@@ -101,7 +101,6 @@ export function useMarketPackages(options: UseMarketPackagesOptions = {}) {
     const k = searchForm.keyword?.trim() ?? "";
     if (!k) return true;
     const lower = k.toLowerCase();
-    const record = item as unknown as Record<string, unknown>;
     const textFields: string[] = [item.title ?? "", item.description ?? ""];
     return textFields.some((t) => t.toLowerCase().includes(lower));
   };

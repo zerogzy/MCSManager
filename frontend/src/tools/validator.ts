@@ -34,7 +34,7 @@ export function reportErrorMsg(error: any = {}) {
   message.error(getValidatorErrorMsg(error, t("TXT_CODE_6a365d01")));
 }
 
-export const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)[\x00-\x7F]{9,36}$/;
+export const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)\p{ASCII}{9,36}$/u;
 
 export function isLocalNetworkIP(ip: string): boolean {
   // Return false if empty string or invalid format

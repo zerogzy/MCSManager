@@ -1,5 +1,3 @@
-/* eslint-disable no-unused-vars */
-
 // Deeply traverse all keys of an object and execute a callback.
 // If the callback returns true,
 // keep the key; otherwise, delete it.

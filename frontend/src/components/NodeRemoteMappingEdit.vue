@@ -45,7 +45,7 @@ const props = defineProps({
 });
 
 const emit = defineEmits({
-  "update:value": (value: RemoteMappingItem[]) => true
+  "update:value": (_value: RemoteMappingItem[]) => true
 });
 
 const remoteMappings = useVModel(props, "value", emit);

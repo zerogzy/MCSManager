@@ -2,7 +2,7 @@ import { init, graphic, type ECharts } from "echarts";
 import { onMounted, onUnmounted, ref } from "vue";
 
 export function useSimpleChart(dom: string) {
-  let chart = ref<ECharts>();
+  const chart = ref<ECharts>();
 
   onMounted(() => {
     chart.value = init(document.getElementById(dom));
@@ -21,7 +21,7 @@ export function useSimpleChart(dom: string) {
 }
 
 export function useOverviewChart(dom: string) {
-  let chart = ref<ECharts>();
+  const chart = ref<ECharts>();
 
   onMounted(() => {
     chart.value = init(document.getElementById(dom));

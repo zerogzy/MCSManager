@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars */
 import { TYPE_UNIVERSAL } from "@/hooks/useInstance";
 import { t } from "@/lang/i18n";
 import type { QuickStartPackages } from ".";

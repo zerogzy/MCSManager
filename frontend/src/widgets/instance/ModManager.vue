@@ -91,7 +91,6 @@ watch(headerSearchQuery, searchMods);
 const {
   searchFilters,
   searchLoading,
-  searched,
   searchResults,
   searchTotal,
   searchPage,
@@ -106,12 +105,11 @@ const {
   showVersionModal,
   selectedMod,
   versions,
-  versionsLoading,
-  formatDate
+  versionsLoading
 } = useModSearch(instanceId!, daemonId!, () => mods.value, loadMods, folders);
 
 const openExternal = (mod: any) => {
-  const { source, id, slug, name } = mod;
+  const { source, id, slug } = mod;
   const baseUrlMap: Record<string, string> = {
     Modrinth: `https://modrinth.com/project/${slug || id}`,
     CurseForge: `https://www.curseforge.com/projects/${id}`,

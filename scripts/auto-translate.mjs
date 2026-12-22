@@ -31,7 +31,7 @@ export class AiChatSession {
     this.apiKey = apiKey;
   }
 
-  async sendMessage(userInput = "", onStream = (text = "") => {}) {
+  async sendMessage(userInput = "", onStream = () => {}) {
     try {
       const openai = new OpenAI({
         baseURL: "https://api.deepseek.com",
@@ -78,7 +78,7 @@ async function getApiKey() {
   try {
     const apiKey = await readFile("./ai-api.key", "utf8");
     return apiKey;
-  } catch (error) {
+  } catch {
     console.error(
       "Error reading API key, please create 'ai-api.key' file, and put your API key in it."
     );
@@ -89,10 +89,9 @@ async function getApiKey() {
 /**
  * Translate a list of texts to a target language
  * @param {{key:string, text:string}[]} textList - Text array to translate
- * @param {string} targetLanguage - Target language (e.g., "zh-CN", "en-US")
  * @returns {Promise<{key:string, text:string}[]>} - Translated text array
  */
-async function translateText(chatAiSession, textList = [], targetLanguage = "") {
+async function translateText(chatAiSession, textList = []) {
   const result = await chatAiSession.sendMessage(JSON.stringify(textList), (text) => {
     process.stdout.write(text || "");
   });
@@ -132,7 +131,7 @@ async function checkAndFillMissingKeys() {
     const json = JSON.parse(content);
 
     // Find missing keys
-    const missingKeys = standardKeys.filter((key) => !json.hasOwnProperty(key));
+    const missingKeys = standardKeys.filter((key) => !Object.hasOwn(json, key));
 
     if (missingKeys.length === 0) {
       console.log(`✅ ${file} has no missing key-value pairs`);
@@ -157,7 +156,7 @@ async function checkAndFillMissingKeys() {
     try {
       // Call translation function
       console.log(`🌍 Translating to ${targetLanguage}...`);
-      const translatedTexts = await translateText(chatAiSession, textsToTranslate, targetLanguage);
+      const translatedTexts = await translateText(chatAiSession, textsToTranslate);
 
       // Merge translation results into current language JSON
       for (const translatedItem of translatedTexts) {

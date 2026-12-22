@@ -111,7 +111,7 @@ function cleanup() {
   killPattern("update-test-server.mjs");
   [9999, 23333, 24444].forEach(killPort);
   [9999, 23333, 24444].forEach(killPort);
-  try { restorePristine(); } catch {}
+  try { restorePristine(); } catch { /* best-effort cleanup */ }
 }
 
 // ---- HTTP ----
@@ -138,7 +138,7 @@ async function httpReq(method, urlPath, body, token) {
 async function pollUntil(label, fn, timeoutMs, intervalMs = 1500) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
-    try { if (await fn()) return true; } catch {}
+    try { if (await fn()) return true; } catch { /* not ready yet: poll again */ }
     await sleep(intervalMs);
   }
   err(`poll timeout: ${label}`); return false;
@@ -273,7 +273,7 @@ function buildPackages() {
     try {
       // cwd = d; archive includes "../escape.txt" (parent) and "app.js"
       makeZip(path.join(outDir, "malicious.zip"), ["../escape.txt", "app.js"], d);
-    } catch (e) {
+    } catch {
       slipSupported = false;
     }
     // verify the zip actually contains a "../" entry; some zip builds normalise it away
@@ -625,5 +625,5 @@ async function main() {
   process.exit(process.exitCode || 0);
 }
 
-process.on("exit", () => { try { cleanup(); } catch {} });
+process.on("exit", () => { try { cleanup(); } catch { /* best-effort cleanup */ } });
 main().catch((e) => { err("verification failed:", e?.stack || e); cleanup(); process.exit(1); });

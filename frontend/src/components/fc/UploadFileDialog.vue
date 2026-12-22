@@ -14,7 +14,6 @@ const props = defineProps<MountComponent>();
 const uploadControl = new AbortController();
 const open = ref(false);
 const percentComplete = ref(0);
-// eslint-disable-next-line no-unused-vars
 let componentResolve: (filePath: string) => void;
 
 const openDialog = (): Promise<string> => {

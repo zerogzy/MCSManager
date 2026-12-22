@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars */
 import { ref } from "vue";
 
 export function useDialog<T = any>(props: any) {
@@ -8,9 +7,9 @@ export function useDialog<T = any>(props: any) {
 
   const openDialog = async () => {
     isVisible.value = true;
-    return new Promise<T | undefined>((_resolve, _reject) => {
-      resolve = _resolve;
-      reject = _reject;
+    return new Promise<T | undefined>((res, rej) => {
+      resolve = res;
+      reject = rej;
     });
   };
 

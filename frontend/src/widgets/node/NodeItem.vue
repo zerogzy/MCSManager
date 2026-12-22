@@ -69,7 +69,7 @@ const tryConnectNode = async (uuid: string, showMsg = true) => {
       }
     });
     if (showMsg) message.success(t("TXT_CODE_7f0c746d"));
-  } catch (error: any) {
+  } catch {
     reportErrorMsg(t("TXT_CODE_6a365d01"));
   }
 };
@@ -134,7 +134,7 @@ const refreshDaemonUpgradeInfo = async () => {
   try {
     const { execute } = getDaemonUpgradeInfo();
     daemonUpgradeInfo.value = (await execute({ params: { uuid } })).value;
-  } catch (error: any) {
+  } catch {
     // silent: keep last known state
   }
 };
@@ -177,7 +177,6 @@ const detailList = (node: ComputedNodeInfo) => [
 interface NodeOperation {
   title: string;
   icon: FunctionalComponent;
-  // eslint-disable-next-line no-unused-vars -- type param name
   click: (node: ComputedNodeInfo) => void;
   condition?: () => boolean;
   warning?: boolean;

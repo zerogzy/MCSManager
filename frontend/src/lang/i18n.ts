@@ -172,7 +172,6 @@ const isEN = () => {
   return getCurrentLang() === "en_us";
 };
 
-// eslint-disable-next-line no-unused-vars
 export type TranslateFn = (...args: any[]) => string;
 
 const isEmptyTranslation = (value: unknown): boolean =>

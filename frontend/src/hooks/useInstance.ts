@@ -201,7 +201,7 @@ export interface InstanceConfigs {
 }
 
 export function getInstanceConfigByType(type: string) {
-  let result: InstanceConfigs[] = [];
+  const result: InstanceConfigs[] = [];
   INSTANCE_CONFIGS.forEach((v) => {
     if (v.category.includes(type)) result.push(v);
   });

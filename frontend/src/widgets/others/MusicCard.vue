@@ -44,7 +44,9 @@ const uploadMusic = async (type: UploadType) => {
       message.success(t("TXT_CODE_9d498b20"));
     }
     setMetaValue("musicUrl", musicUrl.value);
-  } catch (error: any) {}
+  } catch {
+    // The input dialog was closed: keep the current URL.
+  }
 };
 
 let wavesurfer: WaveSurfer | null = null;

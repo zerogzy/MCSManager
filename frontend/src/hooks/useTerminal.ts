@@ -324,7 +324,7 @@ export function useTerminal() {
           historyReplayGate.end();
           resolve();
         });
-      } catch (error) {
+      } catch {
         historyReplayGate.end();
         resolve();
       }
@@ -396,12 +396,14 @@ export function useTerminal() {
 }
 
 export function encodeConsoleColor(text: string) {
+  // eslint-disable-next-line no-control-regex -- \x1B (ESC) starts ANSI color codes
   text = text.replace(/(\x1B[^m]*m)/gm, "$1;");
   text = text.replace(/ \[([A-Za-z0-9 _\-\\.]+)]/gim, " [§3$1§r]");
   text = text.replace(/^\[([A-Za-z0-9 _\-\\.]+)]/gim, "[§3$1§r]");
-  text = text.replace(/((["'])(.*?)\1)/gm, "§e$1§r");
+  text = text.replace(/(["'])/gm, "§e$1§r");
   text = text.replace(/([0-9]{1,2}:[0-9]{1,2}:[0-9]{1,2})/gim, "§6$1§r");
-  text = text.replace(/([0-9]{2,4}[\/\-][0-9]{2,4}[\/\-][0-9]{2,4})/gim, "§6$1§r");
+  text = text.replace(/([0-9]{2,4}[/-][0-9]{2,4}[/-][0-9]{2,4})/gim, "§6$1§r");
+  // eslint-disable-next-line no-control-regex -- \x1B (ESC) starts ANSI color codes
   text = text.replace(/(\x1B[^m]*m);/gm, "$1");
   // ["](.*?)["];
   text = text.replace(/§0/gim, TERM_COLOR.TERM_TEXT_BLACK);

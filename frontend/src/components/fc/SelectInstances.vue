@@ -104,7 +104,7 @@ const initInstancesData = async () => {
         instance_name: operationForm.value.instanceName.trim()
       }
     });
-  } catch (err) {
+  } catch {
     return reportErrorMsg(t("TXT_CODE_e109c091"));
   }
 };

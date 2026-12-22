@@ -89,12 +89,6 @@ const formatNetworkSpeed = (bytes?: number) =>
     binary: false
   }) + "/s";
 
-const formatTrafficUsage = (bytes?: number) =>
-  prettyBytes(bytes ?? 0, {
-    ...prettyBytesConfig,
-    binary: false
-  });
-
 const refreshList = () => {
   setTimeout(() => {
     emits("refreshList");

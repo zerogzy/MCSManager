@@ -8,7 +8,7 @@ const beforeEnter = (el: any) => {
 };
 
 const enter = (el: any, done: () => void) => {
-  let delay = el.dataset.index * Number(props.delay ?? 100);
+  const delay = el.dataset.index * Number(props.delay ?? 100);
   setTimeout(() => {
     el.style.transition = "opacity 0.2s";
     el.style.opacity = 1;

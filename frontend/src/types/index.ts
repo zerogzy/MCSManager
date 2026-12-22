@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars */
 import type { Dayjs } from "dayjs";
 import type { INSTANCE_STATUS_CODE, ScheduleCreateType } from "./const";
 

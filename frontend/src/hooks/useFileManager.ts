@@ -222,8 +222,8 @@ export const useFileManager = (instanceId: string = "", daemonId: string = "") =
     const result = driveLetter ? [driveLetter] : ["/"];
 
     parts.forEach((_, index) => {
-      const _currentPath = "/" + parts.slice(0, index + 1).join("/");
-      result.push(index < parts.length - 1 ? _currentPath + "/" : _currentPath);
+      const segmentPath = "/" + parts.slice(0, index + 1).join("/");
+      result.push(index < parts.length - 1 ? segmentPath + "/" : segmentPath);
     });
 
     return result;
@@ -625,7 +625,7 @@ export const useFileManager = (instanceId: string = "", daemonId: string = "") =
     const { execute } = getFileListApi();
     const pageSize = 100;
     let page = 0;
-    let total = 0;
+    let total: number;
 
     do {
       const res = await execute({
@@ -910,9 +910,9 @@ export const useFileManager = (instanceId: string = "", daemonId: string = "") =
     }
   };
 
-  const selectChanged = (_selectedRowKeys: Key[], selectedRows: DataType[]) => {
+  const selectChanged = (keys: Key[], selectedRows: DataType[]) => {
     selectionData.value = selectedRows;
-    selectedRowKeys.value = _selectedRowKeys;
+    selectedRowKeys.value = keys;
   };
 
   const pushSelected = (key: Key, row: DataType) => {

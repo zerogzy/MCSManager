@@ -17,7 +17,7 @@ const { openInputDialog } = useAppToolsStore();
 const { addCardHeight, reduceCardHeight, addCardWidth, reduceCardWidth, deleteCard, editCardName } =
   useCardOperation();
 
-let btns = arrayFilter([
+const btns = arrayFilter([
   {
     tipText: t("TXT_CODE_153f705d"),
     icon: CloseOutlined,

@@ -22,7 +22,6 @@ export const number2permission = (permission: number) => {
     }
     if (num - 1 >= 0) {
       arr.push("1");
-      num -= 1;
     }
     return arr;
   };

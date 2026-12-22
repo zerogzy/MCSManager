@@ -23,27 +23,22 @@ interface Description {
 export function getDescriptionByTitle(description: Description, title: string = "") {
   const arr: string[] = title.split("/");
 
-  function _exec(keys: string[], _description: Description) {
-    if (!_description) return null;
+  function findDescription(keys: string[], node: Description) {
+    if (!node) return null;
     const currentTitle: string | undefined = keys.shift();
     if (keys.length !== 0) {
-      return _exec(keys, _description[currentTitle!]);
+      return findDescription(keys, node[currentTitle!]);
     } else {
-      return _description[currentTitle!];
+      return node[currentTitle!];
     }
   }
 
-  return _exec(arr, description);
+  return findDescription(arr, description);
 }
 
 export function jsonToMap(json: JsonData, topTitle = "", map = {}) {
   for (const key in json) {
-    let title = null;
-    if (topTitle) {
-      title = `${topTitle}/${key}`;
-    } else {
-      title = `${key}`;
-    }
+    const title = topTitle ? `${topTitle}/${key}` : `${key}`;
     const value = json[key];
     if (value === null || value === "") {
       Object.defineProperty(map, title, {
@@ -142,10 +137,10 @@ export const dockerPortsParse = (ports: string[]) => {
     }
   }
 
-  let p = isIPv6(ports.join(":")) ? joinArr.split(":") : ports;
+  const p = isIPv6(ports.join(":")) ? joinArr.split(":") : ports;
 
-  let p1 = [],
-    p2 = [];
+  const p1 = [];
+  const p2 = [];
 
   for (let i = 0; i < p.length; i++) {
     if (

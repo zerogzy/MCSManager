@@ -13,6 +13,9 @@
   "exclude": ["src/**/__test__/*"],
   "compilerOptions": {
     "composite": true,
+    // @vue/tsconfig's ES2020 + Error `cause` (ES2022), which every browser in
+    // Vite 7's default build target supports.
+    "lib": ["ES2020", "ES2022.Error", "DOM", "DOM.Iterable"],
     "paths": {
       "@/*": ["./src/*"],
       "@languages": ["../languages/*"]

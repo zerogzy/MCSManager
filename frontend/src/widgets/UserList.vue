@@ -214,7 +214,7 @@ const userDialog = ref({
   resolve: async () => {
     try {
       await formRef.value?.validateFields();
-    } catch (err) {
+    } catch {
       return;
     }
     try {

@@ -20,9 +20,7 @@ const fullScreen = ref(false);
 
 const { isPhone } = useScreen();
 
-// eslint-disable-next-line no-unused-vars
 let resolve: (t: string) => void;
-// eslint-disable-next-line no-unused-vars
 let reject: (e: Error) => void;
 
 const props = defineProps<{
@@ -48,16 +46,16 @@ const initKeydownListener = () => {
   useKeyboardEventsHooks.startKeydownListener();
 };
 
-const openDialog = (_path: string, _fileName: string) => {
+const openDialog = async (targetPath: string, targetFileName: string) => {
   fullScreen.value = isPhone.value;
-  path.value = _path;
-  fileName.value = _fileName;
+  path.value = targetPath;
+  fileName.value = targetFileName;
   open.value = true;
   initKeydownListener();
-  return new Promise(async (_resolve, _reject) => {
-    await render();
-    resolve = _resolve;
-    reject = _reject;
+  await render();
+  return new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
   });
 };
 

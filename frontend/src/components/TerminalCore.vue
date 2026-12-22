@@ -6,7 +6,6 @@ import { t } from "@/lang/i18n";
 import { getInstanceOutputLog } from "@/services/apis/instance";
 import { useLayoutContainerStore } from "@/stores/useLayoutContainerStore";
 import { CodeOutlined, DeleteOutlined, LoadingOutlined, SendOutlined } from "@ant-design/icons-vue";
-import { Terminal } from "@xterm/xterm";
 import { message } from "ant-design-vue";
 import { onMounted, ref } from "vue";
 import { encodeConsoleColor, type UseTerminalHook } from "../hooks/useTerminal";
@@ -50,9 +49,7 @@ const terminalDomId = `terminal-window-${getRandomId()}`;
 const socketError = ref<Error>();
 const { isXhrPollError, xhrPollErrorReason } = useXhrPollError(socketError);
 
-let term: Terminal | undefined;
-
-let inputRef = ref<HTMLElement | null>(null);
+const inputRef = ref<HTMLElement | null>(null);
 
 const handleSendCommand = () => {
   if (focusHistoryList.value) return;
@@ -100,7 +97,9 @@ events.once("detail", async () => {
         await writeHistoryLog(value);
       }
     }
-  } catch (error: any) {}
+  } catch {
+    // The history log is optional: without it the terminal simply starts empty.
+  }
 });
 
 const refreshPage = () => {
@@ -117,7 +116,7 @@ onMounted(async () => {
         daemonId
       });
     }
-    term = await initTerminal();
+    await initTerminal();
   } catch (error: any) {
     console.error(error);
     throw error;

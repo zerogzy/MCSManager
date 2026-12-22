@@ -68,9 +68,9 @@ const showCardOperator = (card: ILayoutCard) => {
           :design-mode="containerState.isDesignMode"
           :draggable="containerState.isDesignMode"
           @dragstart="(e: DragEvent) => dragstart(e, card.id)"
-          @dragover="(e: DragEvent) => dragover(e, card.id)"
-          @dragleave="(e: DragEvent) => dragleave(e, card.id)"
-          @dragenter="(e: DragEvent) => dragenter(e, card.id)"
+          @dragover="(e: DragEvent) => dragover(e)"
+          @dragleave="(e: DragEvent) => dragleave(e)"
+          @dragenter="(e: DragEvent) => dragenter(e)"
           @drop="(e: DragEvent) => drop(e, card.id)"
         />
 

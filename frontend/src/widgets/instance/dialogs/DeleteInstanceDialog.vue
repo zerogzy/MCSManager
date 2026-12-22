@@ -7,7 +7,6 @@ import { batchDelete } from "@/services/apis/instance";
 import { reportErrorMsg } from "@/tools/validator";
 
 const props = defineProps<{
-  // eslint-disable-next-line no-unused-vars
   emitResult: (ok: boolean) => void;
   destroyComponent: () => void;
   instanceId: string;

@@ -220,7 +220,7 @@ const instanceOperations = computed(() =>
             autoInstall: true,
             onlyDockerTemplate: isDockerMode.value
           });
-        } catch (error: any) {
+        } catch {
           // ignore
         }
       },

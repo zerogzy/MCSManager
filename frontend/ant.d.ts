@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars */
 import { ComponentOptions } from "vue";
 
 export {};

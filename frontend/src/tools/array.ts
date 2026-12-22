@@ -1,5 +1,3 @@
-/* eslint-disable no-unused-vars */
-
 export interface ConditionFilterItem {
   condition?: (index?: number) => boolean;
 }

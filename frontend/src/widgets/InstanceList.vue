@@ -216,7 +216,7 @@ const initInstancesData = async (resetPage?: boolean, daemonId?: string, instanc
 
       tableTreeData.value = newTreeData;
     }
-  } catch (err) {
+  } catch {
     return reportErrorMsg(t("TXT_CODE_e109c091"));
   } finally {
     isGlobalLoading.value = false;

@@ -50,7 +50,7 @@ const handleDelete = async (deletedInstance: UserInstance) => {
 const assignApp = async () => {
   try {
     const selectedInstances = await useSelectInstances(dataSource.value);
-    let warningInstances: string[] = [];
+    const warningInstances: string[] = [];
     for (const instance of selectedInstances || []) {
       if (instance?.processType !== "docker") warningInstances.push(instance.nickname);
     }

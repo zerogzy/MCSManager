@@ -54,17 +54,11 @@ const props = defineProps<{
 const emit = defineEmits(["update", "save-template"]);
 const open = ref(false);
 
-// eslint-disable-next-line no-unused-vars
 enum TabSettings {
-  // eslint-disable-next-line no-unused-vars
   Template,
-  // eslint-disable-next-line no-unused-vars
   Basic,
-  // eslint-disable-next-line no-unused-vars
   Docker,
-  // eslint-disable-next-line no-unused-vars
   Advanced,
-  // eslint-disable-next-line no-unused-vars
   ResLimit
 }
 const activeKey = ref<TabSettings>(TabSettings.Basic);
@@ -283,7 +277,7 @@ const loadNetworkModes = async () => {
       }
     });
     if (modes.value) networkModes.value = modes.value;
-  } catch (err: any) {
+  } catch {
     // ignore
   }
 };

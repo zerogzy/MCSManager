@@ -8,9 +8,9 @@ import dayjs from "dayjs";
 export function useSchedule(instanceId: string, daemonId: string) {
   const createTaskTypeInterval = async (newTask: ScheduleTaskForm) => {
     const arr = newTask.cycle;
-    let ps = Number(arr[0]);
-    let pm = Number(arr[1]);
-    let ph = Number(arr[2]);
+    const ps = Number(arr[0]);
+    const pm = Number(arr[1]);
+    const ph = Number(arr[2]);
     const rs = ps + pm * 60 + ph * 60 * 60;
     newTask.time = rs.toString();
     await createTask(newTask);

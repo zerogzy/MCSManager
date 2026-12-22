@@ -115,7 +115,7 @@ const setUnzipCode = async (code: string) => {
 const finalConfirm = async () => {
   try {
     await formRef.value?.validate();
-  } catch (err: any) {
+  } catch {
     return reportErrorMsg(t("TXT_CODE_47e21c80"));
   }
   const thisModal = Modal.confirm({

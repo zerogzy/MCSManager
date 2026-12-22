@@ -73,10 +73,12 @@ const markdownTextToHTML = (md: string) => {
 
     <template v-else #body>
       <div class="full-card-body-container">
+        <!-- eslint-disable vue/no-v-html -- markdownToHTML() sanitizes the HTML (see tools/__test__/safe.test.ts) -->
         <div
           class="previews global-markdown-html h-100"
           v-html="markdownTextToHTML(textContent)"
         ></div>
+        <!-- eslint-enable vue/no-v-html -->
       </div>
     </template>
   </CardPanel>

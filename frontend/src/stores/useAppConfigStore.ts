@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars */
 import logo from "@/assets/logo.png";
 import { getCurrentLang, setLanguage } from "@/lang/i18n";
 import { AppTheme, THEME_KEY } from "@/types/const";

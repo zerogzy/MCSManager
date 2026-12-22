@@ -305,7 +305,7 @@ export function useModSearch(
             ])
           });
         });
-      } catch (e) {
+      } catch {
         return; // User cancelled
       }
     } else if (hasPlugins && !hasMods) {
