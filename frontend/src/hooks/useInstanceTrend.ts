@@ -1,0 +1,89 @@
+import {
+  instanceTrendHistory,
+  type InstanceTrendResponse,
+  type TrendBucket
+} from "@/services/apis/instanceTrend";
+import { ref, shallowRef } from "vue";
+
+export const MINUTE_MS = 60_000;
+export const HOUR_MS = 60 * MINUTE_MS;
+export const DAY_MS = 24 * HOUR_MS;
+
+/**
+ * Bucket size for a visible span (design.md §3): at most 6 h → 1 minute,
+ * 24 h → 5, 7 d → 30, otherwise 120. Keeps a chart at about 360 to 720 points.
+ */
+export function chooseBucketMinutes(spanMs: number): number {
+  if (spanMs <= 6 * HOUR_MS) return 1;
+  if (spanMs <= DAY_MS) return 5;
+  if (spanMs <= 7 * DAY_MS) return 30;
+  return 120;
+}
+
+export interface TrendSummary {
+  /** Bytes received (download) and sent (upload) in the range; null when unknown. */
+  download: number | null;
+  upload: number | null;
+  /** Averages over the minutes with data; null without data. */
+  cpu: number | null;
+  mem: number | null;
+}
+
+/** The four summary numbers of the range (spec "Trend Summary Numbers"). */
+export function summarizeTrend(buckets: TrendBucket[]): TrendSummary {
+  let download: number | null = null;
+  let upload: number | null = null;
+  let minutes = 0;
+  let cpu = 0;
+  let mem = 0;
+  for (const b of buckets) {
+    if (b.rx !== null) download = (download ?? 0) + b.rx;
+    if (b.tx !== null) upload = (upload ?? 0) + b.tx;
+    // Bucket values are averages over their minutes: weight them back.
+    minutes += b.minutes;
+    cpu += b.cpu * b.minutes;
+    mem += b.mem * b.minutes;
+  }
+  return {
+    download,
+    upload,
+    cpu: minutes ? cpu / minutes : null,
+    mem: minutes ? mem / minutes : null
+  };
+}
+
+/** Loads one instance's history for a range; each call replaces the previous result. */
+export function useInstanceTrend(daemonId: () => string, instanceUuid: () => string) {
+  const data = shallowRef<InstanceTrendResponse>();
+  const error = ref<string>();
+  const loading = ref(false);
+  let sequence = 0;
+
+  const load = async (from: number, to: number, bucketMinutes = chooseBucketMinutes(to - from)) => {
+    const id = ++sequence;
+    loading.value = true;
+    try {
+      const state = await instanceTrendHistory().execute({
+        params: {
+          daemonId: daemonId(),
+          uuid: instanceUuid(),
+          from: Math.floor(from),
+          to: Math.floor(to),
+          bucket: bucketMinutes
+        },
+        forceRequest: true
+      });
+      if (id !== sequence) return undefined; // a newer request superseded this one
+      data.value = state.value;
+      error.value = undefined;
+      return state.value;
+    } catch (err: any) {
+      if (id === sequence) error.value = String(err?.message ?? err);
+      return undefined;
+    } finally {
+      if (id === sequence) loading.value = false;
+    }
+  };
+
+  return { data, error, loading, load };
+}

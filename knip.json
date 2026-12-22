@@ -10,7 +10,10 @@
         "config": ["vitest.config.ts", "test/integration/vitest.config.ts"]
       }
     },
-    "daemon": {},
+    "daemon": {
+      "entry": ["test/fixtures/*.mjs"],
+      "ignoreBinaries": ["mount", "umount", "setsid"]
+    },
     "panel": {},
     "frontend": {}
   }

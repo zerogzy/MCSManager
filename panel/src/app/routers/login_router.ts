@@ -96,6 +96,7 @@ router.all(
     const user = getUserFromCtx(ctx);
     if (user && user.permission >= ROLE.USER) {
       settings.canFileManager = systemConfig?.canFileManager || false;
+      settings.canSftp = systemConfig?.canSftp || false;
       settings.allowUsePreset = systemConfig?.allowUsePreset || false;
       settings.allowChangeCmd = systemConfig?.allowChangeCmd || false;
       settings.panelId = systemConfig?.panelId || "";

@@ -3,6 +3,7 @@ import { constants as fsConstants } from "fs";
 import path from "path";
 import type Instance from "../entity/instance/instance";
 import { $t } from "../i18n";
+import { descriptorPath, O_PATH, procFdAvailable } from "./fd_path";
 import { getLinuxSystemId } from "./system_user";
 
 export interface FileOwnership {
@@ -77,10 +78,34 @@ export async function syncPathOwnershipWithinRoot(
   // does not control access to the target, so leave symlinks and special files alone.
   if (!targetInfo.isFile() && !targetInfo.isDirectory()) return;
 
+  if (procFdAvailable() && O_PATH) {
+    // The entry is named, not opened: an O_PATH descriptor runs no device open and
+    // assigns no terminal, also when the entry or a parent directory was swapped
+    // after the lstat above. Its kernel path is authoritative, and chown through
+    // its magic link changes exactly that inode (harden-sftp-server design D1).
+    const pathFd = await fs.open(targetPath, O_PATH | fsConstants.O_NOFOLLOW);
+    try {
+      const found = await fs.fstat(pathFd);
+      if (found.dev !== targetInfo.dev || found.ino !== targetInfo.ino) {
+        throw new Error($t("TXT_CODE_file_ownership.targetChanged"));
+      }
+      if (!isInside(rootRealPath, await descriptorPath(pathFd))) {
+        throw new Error($t("TXT_CODE_file_ownership.outsideWorkspace"));
+      }
+      await fs.chown(`/proc/self/fd/${pathFd}`, ownership.uid, ownership.gid);
+    } finally {
+      await fs.close(pathFd);
+    }
+    return;
+  }
+
+  // Without /proc (e.g. a container without it): open without following the
+  // entry, never as a controlling terminal, and compare with the lstat.
   const flags =
     fsConstants.O_RDONLY |
     fsConstants.O_NOFOLLOW |
     fsConstants.O_NONBLOCK |
+    (fsConstants.O_NOCTTY ?? 0) |
     (targetInfo.isDirectory() ? fsConstants.O_DIRECTORY : 0);
   const fd = await fs.open(targetPath, flags);
   try {

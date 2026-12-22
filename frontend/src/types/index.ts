@@ -92,6 +92,7 @@ export interface Settings {
   loginCheckIp: boolean;
   loginInfo: string;
   canFileManager: boolean;
+  canSftp: boolean;
   language: string;
   presetPackAddr: string;
   redisUrl: string;
@@ -280,6 +281,7 @@ export interface PanelStatus {
     businessId: string;
     // Only returned for logged-in users
     canFileManager?: boolean;
+    canSftp?: boolean;
     allowUsePreset?: boolean;
     allowChangeCmd?: boolean;
     panelId?: string;

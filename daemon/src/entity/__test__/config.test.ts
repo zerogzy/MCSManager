@@ -167,3 +167,25 @@ describe("backup update source default (legacy mcsmanager.com manifest)", () => 
     expect(globalConfiguration.config.updateSourceUrlFallback).toBe("");
   });
 });
+
+describe("SFTP port default", () => {
+  it("fresh config defaults the SFTP port to 24446", () => {
+    fs.removeSync(configFile);
+    globalConfiguration.load();
+    expect(globalConfiguration.config.sftpPort).toBe(24446);
+  });
+
+  it("load() keeps the default when the persisted config predates the field", () => {
+    fs.mkdirsSync(path.dirname(configFile));
+    fs.writeJsonSync(configFile, { version: 2, ip: "", port: 24444 });
+    globalConfiguration.load();
+    expect(globalConfiguration.config.sftpPort).toBe(24446);
+  });
+
+  it("load() preserves a persisted custom SFTP port", () => {
+    fs.mkdirsSync(path.dirname(configFile));
+    fs.writeJsonSync(configFile, { sftpPort: 2222 });
+    globalConfiguration.load();
+    expect(globalConfiguration.config.sftpPort).toBe(2222);
+  });
+});

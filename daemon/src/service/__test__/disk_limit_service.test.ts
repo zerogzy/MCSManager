@@ -137,3 +137,17 @@ describe("DiskLimitService scan failures", () => {
     expect(logger.warn).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("DiskLimitService default value (harden-sftp-server N4)", () => {
+  it("stores the limit in bytes where the disk is not measured", async () => {
+    vi.mocked(os.platform).mockReturnValue("win32");
+    const target = instance("win", { storageUsage: 5, storageLimit: 5 });
+    const result = await service.checkDiskNow(
+      { instance: target, workspace: "/tmp/inst-win", maxSpace: 10 },
+      false
+    );
+    expect(target.info).toEqual({ storageUsage: 0, storageLimit: 10 * 1024 * MB });
+    expect(result).toMatchObject({ isFull: false, storageLimit: 10, storageUsage: 0 });
+    expect(execPromise).not.toHaveBeenCalled();
+  });
+});

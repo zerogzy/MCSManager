@@ -21,6 +21,7 @@ export const useAppStateStore = createGlobalState(() => {
     settings: {
       panelId: "",
       canFileManager: false,
+      canSftp: false,
       allowUsePreset: false,
       businessMode: false,
       businessId: "",

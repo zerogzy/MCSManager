@@ -30,6 +30,11 @@ export function resolveRealPath(absolutePath: string): string | null {
   }
 }
 
+// Components looked at per path, expanded links included. Each costs a synchronous
+// lstat, and a few dozen links can expand to tens of thousands of components.
+const MAX_STEPS = 1000;
+const MAX_LINKS = 40;
+
 function splitSegments(p: string): string[] {
   return p.split(os.platform() === "win32" ? /[\\/]/ : path.sep).filter((s) => s.length > 0);
 }
@@ -47,32 +52,48 @@ function stripExtendedPrefix(p: string): string {
  * Every component is lstat-ed in order and symbolic links are expanded in place, so a
  * following '..' applies to the directory the link resolved to — whereas
  * path.resolve()/path.normalize() collapse '..' textually and never observe the link.
- * Returns null for relative input or a cyclic/unreadable link chain (callers fail closed).
+ * Returns null for relative input, a cyclic/unreadable link chain or more than
+ * MAX_STEPS components (callers fail closed).
  */
-export function resolvePhysicalPath(absolutePath: string, maxLinks = 40): string | null {
+export function resolvePhysicalPath(absolutePath: string): string | null {
   const input = stripExtendedPrefix(absolutePath);
   if (!path.isAbsolute(input)) return null;
-  const root = path.parse(input).root;
+  let root = path.parse(input).root;
   const queue = splitSegments(input.slice(root.length));
-  const resolved: string[] = [];
   let links = 0;
+  let steps = 0;
+  const resolved: string[] = [];
+  // Full path of each resolved component.
+  const paths: string[] = [];
+  // Number of leading components not known to be missing: below a missing one
+  // nothing exists, so nothing there needs a lookup.
+  let missingAt = Infinity;
   for (let i = 0; i < queue.length; i++) {
     const seg = queue[i];
+    if (++steps > MAX_STEPS) return null;
     if (seg === ".") continue;
     if (seg === "..") {
       resolved.pop();
+      paths.pop();
+      if (resolved.length < missingAt) missingAt = Infinity;
       continue;
     }
+    const parent = paths.length > 0 ? paths[paths.length - 1] : root;
+    const candidate = parent.endsWith(path.sep) ? parent + seg : parent + path.sep + seg;
     resolved.push(seg);
-    const candidate = path.join(root, ...resolved);
+    paths.push(candidate);
+    if (resolved.length > missingAt) continue;
     let st;
     try {
       st = fs.lstatSync(candidate);
-    } catch {
+    } catch (error: any) {
+      // Too long to look up is not missing: it can still be reached through a link.
+      if (error?.code === "ENAMETOOLONG") return null;
+      missingAt = resolved.length;
       continue;
     }
     if (!st.isSymbolicLink()) continue;
-    if (++links > maxLinks) return null;
+    if (++links > MAX_LINKS) return null;
     let target: string;
     try {
       target = fs.readlinkSync(candidate);
@@ -80,15 +101,18 @@ export function resolvePhysicalPath(absolutePath: string, maxLinks = 40): string
       return null;
     }
     resolved.pop();
+    paths.pop();
     target = stripExtendedPrefix(target);
     if (path.isAbsolute(target)) {
-      const physicalTarget = resolvePhysicalPath(target, maxLinks - links);
-      if (!physicalTarget) return null;
+      // Start over at the target's root.
+      root = path.parse(target).root;
+      target = target.slice(root.length);
       resolved.length = 0;
-      resolved.push(...splitSegments(physicalTarget.slice(path.parse(physicalTarget).root.length)));
-    } else {
-      queue.splice(i + 1, 0, ...splitSegments(target));
+      paths.length = 0;
     }
+    const parts = splitSegments(target);
+    if (steps + parts.length > MAX_STEPS) return null;
+    queue.splice(i + 1, 0, ...parts);
   }
   return path.join(root, ...resolved);
 }

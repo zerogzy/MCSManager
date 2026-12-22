@@ -1,5 +1,6 @@
 import { t } from "@/lang/i18n";
 import { getOperationLog } from "@/services/apis/operationLog";
+import { convertFileSize } from "@/tools/fileSize";
 import type { OperationLoggerItem, OperationLoggerType } from "@/types/operationLog";
 import { computed, ref } from "vue";
 
@@ -26,6 +27,14 @@ type OperationRenderer = {
 const getOperatorLabel = (item: OperationLoggerItem) => {
   const operatorName = item.operator_name || item.operation_id;
   return item.operator_source ? `${operatorName} (${item.operator_source})` : operatorName;
+};
+
+const formatDuration = (ms: number) => {
+  const seconds = Math.max(0, Math.round(ms / 1000));
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = seconds % 60;
+  return h > 0 ? `${h}h ${m}m ${s}s` : m > 0 ? `${m}m ${s}s` : `${s}s`;
 };
 
 const getChangedKeys = (item: { config_after?: Record<string, any> }) => {
@@ -233,6 +242,25 @@ export const useOperationLog = () => {
         }
       })
     },
+    instance_file_sftp_session: {
+      title: t("TXT_CODE_sftp.logSessionTitle"),
+      render: (item) => ({
+        text: t("TXT_CODE_sftp.logSessionText"),
+        managementText: t("TXT_CODE_sftp.logSessionDetail"),
+        data: {
+          operator_name: getOperatorLabel(item),
+          instance_name: item.instance_name || item.instance_id,
+          uploads: String(item.uploads ?? 0),
+          upload_bytes: convertFileSize(String(item.upload_bytes ?? 0)),
+          downloads: String(item.downloads ?? 0),
+          download_bytes: convertFileSize(String(item.download_bytes ?? 0)),
+          deletions: String(item.deletions ?? 0),
+          renames: String(item.renames ?? 0),
+          source_address: item.source_address || item.operator_ip,
+          duration: formatDuration((item.ended_at ?? 0) - (item.started_at ?? 0))
+        }
+      })
+    },
     instance_task_create: {
       title: t("TXT_CODE_7f36293b"),
       render: (item) => ({
@@ -342,6 +370,20 @@ export const useOperationLog = () => {
         data: {
           operator_name: getOperatorLabel(item),
           target_user_name: item.target_user_name
+        }
+      })
+    },
+    user_sftp_password_change: {
+      title: t("TXT_CODE_sftp.logPasswordTitle"),
+      render: (item) => ({
+        text:
+          item.action === "disable"
+            ? t("TXT_CODE_sftp.logPasswordDisable")
+            : item.action === "reset"
+              ? t("TXT_CODE_sftp.logPasswordReset")
+              : t("TXT_CODE_sftp.logPasswordGenerate"),
+        data: {
+          operator_name: getOperatorLabel(item)
         }
       })
     },

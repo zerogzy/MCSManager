@@ -17,6 +17,8 @@ import InstanceShortcut from "@/widgets/instance/Shortcut.vue";
 import Terminal from "@/widgets/instance/Terminal.vue";
 import InstanceChart from "@/widgets/InstanceChart.vue";
 import InstanceList from "@/widgets/InstanceList.vue";
+import InstanceTrend from "@/widgets/instanceTrend/InstanceTrend.vue";
+import InstanceTrendList from "@/widgets/InstanceTrendList.vue";
 import LoginCard from "@/widgets/LoginCard.vue";
 import MarketEditor from "@/widgets/market/editor.vue";
 import NodeItem from "@/widgets/node/NodeItem.vue";
@@ -89,7 +91,9 @@ export const LAYOUT_CARD_TYPES: { [key: string]: any } = {
   MusicCard,
   OperationLogCard,
   AuditLog,
-  MarketEditor
+  MarketEditor,
+  InstanceTrendList,
+  InstanceTrend
 };
 
 export interface NewCardItem extends LayoutCard {
@@ -436,6 +440,18 @@ export function getLayoutCardPool() {
       meta: {},
       width: 12,
       description: t("TXT_CODE_fe933494"),
+      height: LayoutCardHeight.AUTO,
+      category: NEW_CARD_TYPE.DATA
+    },
+    {
+      id: getRandomId(),
+      // Administrators only for now; the panel enforces access on every request.
+      permission: ROLE.ADMIN,
+      type: "InstanceTrendList",
+      title: t("TXT_CODE_instanceTrend.listTitle"),
+      meta: {},
+      width: 12,
+      description: t("TXT_CODE_instanceTrend.listDescription"),
       height: LayoutCardHeight.AUTO,
       category: NEW_CARD_TYPE.DATA
     },

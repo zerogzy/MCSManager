@@ -189,7 +189,18 @@ const originRouterConfig: RouterConfig[] = [
       mainMenu: true,
       icon: AreaChartOutlined,
       permission: ROLE.ADMIN
-    }
+    },
+    children: [
+      {
+        path: "/overview/instance_trend",
+        name: t("TXT_CODE_instanceTrend.pageTitle"),
+        component: LayoutContainer,
+        meta: {
+          // Display only: the panel checks access to history on every request.
+          permission: ROLE.ADMIN
+        }
+      }
+    ]
   },
   {
     path: "/users",

@@ -16,6 +16,7 @@ export enum OperationLoggerAction {
   InstanceFileMove = "instance_file_move",
   InstanceFileCompress = "instance_file_compress",
   InstanceFileDecompress = "instance_file_decompress",
+  InstanceFileSftpSession = "instance_file_sftp_session",
   InstanceTaskCreate = "instance_task_create",
   InstanceTaskDelete = "instance_task_delete",
   DaemonCreate = "daemon_create",
@@ -25,6 +26,7 @@ export enum OperationLoggerAction {
   UserDelete = "user_delete",
   UserConfigChange = "user_config_change",
   UserApiKeyChange = "user_apikey_change",
+  UserSftpPasswordChange = "user_sftp_password_change",
   UserLogin = "user_login",
   SsoUnbind = "sso_unbind",
   SystemConfigChange = "system_config_change"
@@ -202,6 +204,29 @@ export type UserApiKeyChangeOptions = {
   enabled: boolean;
 } & GlobalGeneralOptions;
 
+export type InstanceFileSftpSessionOptions = {
+  type: "instance_file_sftp_session";
+  // SFTP user (may differ from the operator when logged by the daemon summary).
+  sftp_user_name: string;
+  source_address: string;
+  started_at: number;
+  ended_at: number;
+  uploads: number;
+  upload_bytes: number;
+  downloads: number;
+  download_bytes: number;
+  deletions: number;
+  renames: number;
+} & InstanceGeneralOptions;
+
+// The user's SFTP password was generated, reset or disabled. Neither the password
+// nor its hash is ever logged.
+export type UserSftpPasswordChangeOptions = {
+  type: "user_sftp_password_change";
+  target_user_name: string;
+  action: "generate" | "reset" | "disable";
+} & GlobalGeneralOptions;
+
 export type OperationLoggerItem =
   | InstanceStartOptions
   | InstanceStopOptions
@@ -220,6 +245,7 @@ export type OperationLoggerItem =
   | InstanceFileMoveOptions
   | InstanceFileCompressOptions
   | InstanceFileDecompressOptions
+  | InstanceFileSftpSessionOptions
   | InstanceTaskCreateOptions
   | InstanceTaskDeleteOptions
   | DaemonCreateOptions
@@ -229,6 +255,7 @@ export type OperationLoggerItem =
   | UserDeleteOptions
   | UserConfigChangeOptions
   | UserApiKeyChangeOptions
+  | UserSftpPasswordChangeOptions
   | UserLoginOptions
   | SsoUnbindOptions
   | SystemConfigChangeOptions;
