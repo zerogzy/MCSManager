@@ -9,12 +9,17 @@
 ## 2. 运行
 
 ```bash
-# 前置：构建三个包 + 准备运行依赖（见 2.1）
+# 前置：用 BUNDLE=1 构建三个包 + 准备运行依赖（见 2.1）
+export BUNDLE=1      # PowerShell：$env:BUNDLE = "1"；cmd：set BUNDLE=1
 cd common && npm run build && cd ../panel && npm run build && cd ../daemon && npm run build
 
 cd common && npm run test:integration          # 运行全部套件
-cd common && npm run test:integration:build    # 先构建 common → panel → daemon，再运行
+cd common && npm run test:integration:build    # 先构建 common → panel → daemon，再运行（同样要先设 BUNDLE=1）
 ```
+
+**要用 `BUNDLE=1` 构建。** 发布包（`build.sh` / `build.bat`）就是 `BUNDLE=1` 构建：所有 npm 包和语言包打进一个 `app.js`，不带 `node_modules`。CI 的集成测试也用 `BUNDLE=1` 构建（`.github/workflows/test.yml` 的 "Build panel and daemon (integration prerequisite)" 一步），这样测到的就是用户实际运行的产物，能发现只在打包后才出现的问题（动态 `require` 没打进包、语言包漏了、`.node` 原生模块的退回处理、依赖按 `__dirname` 找文件等）。
+
+不设 `BUNDLE` 的普通构建产物路径相同、测试也能跑，但依赖运行时从 `node_modules` 加载，测不到上面这类问题，只适合改代码时快速迭代。提交前或排查打包问题时，以 `BUNDLE=1` 的结果为准。打包构建比普通构建慢一些（本机实测 panel 约 21s → 39s，daemon 约 21s → 30s）。
 
 运行单个套件（在 `common/` 下）：
 
@@ -26,10 +31,12 @@ node node_modules/vitest/vitest.mjs run --config test/integration/vitest.config.
 
 | 路径 | 来源 |
 | --- | --- |
-| `panel/production/app.js` | `cd panel && npm run build` |
-| `daemon/production/app.js` | `cd daemon && npm run build` |
+| `panel/production/app.js` | `BUNDLE=1` 下 `cd panel && npm run build` |
+| `daemon/production/app.js` | `BUNDLE=1` 下 `cd daemon && npm run build` |
 | `daemon/lib/pty_<os>_<arch>`、`daemon/lib/file_zip_<os>_<arch>` | `install-dependents.sh`，或 CI 里 `wget --input-file=lib-urls.txt` |
 | `panel/data/market_cache.json` | 复制 `common/test/integration/fixtures/market_cache.json`（CI 就是这么做的） |
+
+`run.mjs` 只检查文件在不在，不检查 `app.js` 是不是 `BUNDLE=1` 构建的；用哪种构建由你自己保证。
 
 ### 2.2 环境限制
 

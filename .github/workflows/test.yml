@@ -96,6 +96,9 @@ jobs:
         working-directory: frontend
 
       - name: Build panel and daemon (integration prerequisite)
+        # Test the self-contained app.js that build.sh/build.bat ship, not a dev build.
+        env:
+          BUNDLE: "1"
         run: |
           npm --prefix common run build
           npm --prefix panel run build
