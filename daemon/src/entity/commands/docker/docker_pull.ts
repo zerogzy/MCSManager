@@ -6,7 +6,7 @@ import Instance from "../../instance/instance";
 import InstanceCommand from "../base/command";
 
 export function checkDockerName(name: string) {
-  const asciiRegex = /^[\x00-\x7F]+$/;
+  const asciiRegex = /^\p{ASCII}+$/u;
   return asciiRegex.test(name);
 }
 
