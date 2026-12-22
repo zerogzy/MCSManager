@@ -18,7 +18,7 @@
 //   node scripts/build-release-update-packages.mjs --tag v10.21.2 [options]
 // Options:
 //   --tag <tag>          release tag (required; GITHUB_REF_NAME is the fallback)
-//   --repo <owner/repo>  GitHub repository for the package URLs (default MCSManager/MCSManager)
+//   --repo <owner/repo>  GitHub repository for the package URLs (default zerogzy/MCSManager)
 //   --prod <dir>         production-code directory (default ./production-code)
 //   --out <dir>          output directory (default current directory)
 //   --notes <text>       release notes for the manifest `notes` field
@@ -37,7 +37,7 @@ for (let i = 2; i < process.argv.length; i++) {
 }
 
 const tag = (args.get("tag") || process.env.GITHUB_REF_NAME || "").trim();
-const repo = (args.get("repo") || "MCSManager/MCSManager").trim();
+const repo = (args.get("repo") || "zerogzy/MCSManager").trim();
 const prodDir = path.resolve(args.get("prod") || "production-code");
 const outDir = path.resolve(args.get("out") || ".");
 const notes = (

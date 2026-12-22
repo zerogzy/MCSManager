@@ -27,7 +27,7 @@ jobs:
         run: wget --input-file=lib-urls.txt --directory-prefix=production-code/daemon/lib/
 
       - name: Create update packages and manifest
-        run: node scripts/build-release-update-packages.mjs --tag "${GITHUB_REF_NAME}"
+        run: node scripts/build-release-update-packages.mjs --tag "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}"
         env:
           RELEASE_BODY: ${{ github.event.release.body }}
 
