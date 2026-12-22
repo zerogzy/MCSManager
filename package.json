@@ -15,14 +15,17 @@
     "scan-useless-key": "node scripts/useless-key-scanner.mjs ./languages en_US.json . \".js,.ts,.vue,.tsx,.jsx\" \"node_modules/\"",
     "test": "cd panel && npm run test && cd ../daemon && npm run test",
     "test:integration": "cd common && npm run test:integration",
-    "knip": "knip"
+    "knip": "knip",
+    "prepare": "husky"
   },
   "dependencies": {
     "crc": "^4.3.2",
     "i18next-scanner": "^4.4.0"
   },
   "devDependencies": {
+    "@gglint/cli": "^0.6.0",
     "concurrently": "^9.1.2",
+    "husky": "9.1.7",
     "knip": "^6.52.0",
     "openai": "^7.71.0"
   }
