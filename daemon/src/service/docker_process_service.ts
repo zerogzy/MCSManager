@@ -640,8 +640,10 @@ export class SetupDockerContainer extends AsyncTask {
     if (containerId) {
       try {
         await NetworkLimitService.getInstance().clearBandwidthLimit(containerId);
-      } catch {
-        // Best-effort cleanup.
+      } catch (error: any) {
+        logger.warn(
+          `Failed to clear the bandwidth limit of container ${containerId}: ${error?.message ?? error}`
+        );
       }
     }
   }

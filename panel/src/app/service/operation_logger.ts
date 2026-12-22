@@ -10,6 +10,7 @@ import { systemConfig } from "../setting";
 import { JsonlStorageSubsystem } from "./../common/storage/jsonl_storage";
 import { getUserFromCtx, isApiRequest } from "./passport_service";
 import RemoteServiceSubsystem from "./remote_service";
+import { logger } from "./log";
 
 type CleanPayload<T extends keyof OperationLoggerItemPayload> = Omit<
   OperationLoggerItemPayload[T],
@@ -147,8 +148,9 @@ class OperationLogger {
     if (this.#buffer.size === 0) return;
     try {
       this.write(this.takeBuffer(), true);
-    } catch {
-      // Best-effort flush.
+    } catch (error: any) {
+      // Runs while the process exits, when the async logger may not flush.
+      console.error(`Failed to flush the operation log: ${error?.message ?? error}`);
     }
   }
 
@@ -240,8 +242,8 @@ class OperationLogger {
   async runRetention() {
     try {
       await this.pruneFiles();
-    } catch {
-      // Best-effort retention.
+    } catch (error: any) {
+      logger.warn(`Operation log retention failed: ${error?.message ?? error}`);
     }
   }
 

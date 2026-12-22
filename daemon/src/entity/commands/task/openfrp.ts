@@ -34,8 +34,8 @@ export class OpenFrp {
         this.processWrapper?.kill();
       }
       this.processWrapper = undefined;
-    } catch {
-      // Stopping is best-effort.
+    } catch (error: any) {
+      logger.warn(`Failed to stop the OpenFrp process: ${error?.message ?? error}`);
     }
   }
 }
