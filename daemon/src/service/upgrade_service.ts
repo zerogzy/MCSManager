@@ -2,9 +2,9 @@
 //
 // Triggered (via panel -> socket.io "upgrade/daemon") from the web UI. The
 // daemon fetches a manifest describing the latest available build (by default
-// the GitHub Release manifest, with the legacy mcsmanager.com manifest as
-// backup source), compares the online version against its own package.json
-// version, downloads the daemon update package (.tar.gz from the official
+// this fork's GitHub Release manifest; no backup source unless one is
+// configured), compares the online version against its own package.json
+// version, downloads the daemon update package (.tar.gz from the GitHub
 // release, .zip from custom sources), extracts it, then OVERLAYS the entire
 // package onto the install directory (every file the package ships is copied
 // over). The new build only takes effect after a manual restart — the UI and

@@ -8,13 +8,16 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   compareVersions,
   DEFAULT_UPDATE_SOURCE_URL,
+  DEFAULT_UPDATE_SOURCE_URL_FALLBACK,
   extractArchive,
   extractTarGz,
   fetchJsonFromSources,
   isComparableVersion,
   LEGACY_DEFAULT_UPDATE_SOURCE_URL,
   migrateLegacyUpdateSourceUrl,
-  normalizeVersion
+  migrateLegacyUpdateSourceUrlFallback,
+  normalizeVersion,
+  OFFICIAL_UPDATE_SOURCE_URL
 } from "../upgrade";
 
 function tmpDir(prefix: string): string {
@@ -187,30 +190,75 @@ describe("isComparableVersion", () => {
   });
 });
 
+const FORK_MANIFEST_URL =
+  "https://github.com/zerogzy/MCSManager/releases/latest/download/mcsmanager_update_manifest.json";
+const OFFICIAL_MANIFEST_URL =
+  "https://github.com/MCSManager/MCSManager/releases/latest/download/mcsmanager_update_manifest.json";
+const LEGACY_MANIFEST_URL = "https://mcsmanager.com/upgrade/manifest.json";
+
+describe("update source defaults", () => {
+  it("defaults the primary source to the fork's GitHub Release manifest", () => {
+    expect(DEFAULT_UPDATE_SOURCE_URL).toBe(FORK_MANIFEST_URL);
+  });
+
+  it("defaults the backup source to empty (no backup source)", () => {
+    expect(DEFAULT_UPDATE_SOURCE_URL_FALLBACK).toBe("");
+  });
+
+  it("pins the previous defaults that the startup migration rewrites", () => {
+    expect(OFFICIAL_UPDATE_SOURCE_URL).toBe(OFFICIAL_MANIFEST_URL);
+    expect(LEGACY_DEFAULT_UPDATE_SOURCE_URL).toBe(LEGACY_MANIFEST_URL);
+  });
+});
+
 describe("migrateLegacyUpdateSourceUrl", () => {
-  it("rewrites the deprecated mcsmanager.com default to the GitHub Release manifest", () => {
-    expect(migrateLegacyUpdateSourceUrl(LEGACY_DEFAULT_UPDATE_SOURCE_URL)).toBe(
-      DEFAULT_UPDATE_SOURCE_URL
-    );
-    expect(migrateLegacyUpdateSourceUrl(`  ${LEGACY_DEFAULT_UPDATE_SOURCE_URL}  `)).toBe(
-      DEFAULT_UPDATE_SOURCE_URL
-    );
-    expect(DEFAULT_UPDATE_SOURCE_URL).toBe(
-      "https://github.com/MCSManager/MCSManager/releases/latest/download/mcsmanager_update_manifest.json"
-    );
+  it("rewrites the official GitHub Release manifest to the fork default", () => {
+    expect(migrateLegacyUpdateSourceUrl(OFFICIAL_MANIFEST_URL)).toBe(FORK_MANIFEST_URL);
+    expect(migrateLegacyUpdateSourceUrl(`  ${OFFICIAL_MANIFEST_URL}  `)).toBe(FORK_MANIFEST_URL);
+  });
+
+  it("rewrites the deprecated mcsmanager.com default straight to the fork default", () => {
+    expect(migrateLegacyUpdateSourceUrl(LEGACY_MANIFEST_URL)).toBe(FORK_MANIFEST_URL);
+    expect(migrateLegacyUpdateSourceUrl(`  ${LEGACY_MANIFEST_URL}  `)).toBe(FORK_MANIFEST_URL);
   });
 
   it("leaves operator-customized URLs and empty values untouched", () => {
     expect(migrateLegacyUpdateSourceUrl("https://mirror.example.com/manifest.json")).toBe(
       "https://mirror.example.com/manifest.json"
     );
-    expect(migrateLegacyUpdateSourceUrl(DEFAULT_UPDATE_SOURCE_URL)).toBe(DEFAULT_UPDATE_SOURCE_URL);
+    expect(migrateLegacyUpdateSourceUrl(FORK_MANIFEST_URL)).toBe(FORK_MANIFEST_URL);
     expect(migrateLegacyUpdateSourceUrl("")).toBe("");
     expect(migrateLegacyUpdateSourceUrl(undefined)).toBe("");
   });
 
-  it("pins the legacy URL as the default backup source value", () => {
-    expect(LEGACY_DEFAULT_UPDATE_SOURCE_URL).toBe("https://mcsmanager.com/upgrade/manifest.json");
+  it("is idempotent", () => {
+    for (const v of [OFFICIAL_MANIFEST_URL, LEGACY_MANIFEST_URL, "https://mirror.example.com/m.json", ""]) {
+      const once = migrateLegacyUpdateSourceUrl(v);
+      expect(migrateLegacyUpdateSourceUrl(once)).toBe(once);
+    }
+  });
+});
+
+describe("migrateLegacyUpdateSourceUrlFallback", () => {
+  it("clears the deprecated mcsmanager.com backup default", () => {
+    expect(migrateLegacyUpdateSourceUrlFallback(LEGACY_MANIFEST_URL)).toBe("");
+    expect(migrateLegacyUpdateSourceUrlFallback(`  ${LEGACY_MANIFEST_URL}  `)).toBe("");
+  });
+
+  it("leaves operator-customized URLs and empty values untouched", () => {
+    expect(migrateLegacyUpdateSourceUrlFallback("https://mirror.example.com/manifest.json")).toBe(
+      "https://mirror.example.com/manifest.json"
+    );
+    expect(migrateLegacyUpdateSourceUrlFallback(OFFICIAL_MANIFEST_URL)).toBe(OFFICIAL_MANIFEST_URL);
+    expect(migrateLegacyUpdateSourceUrlFallback("")).toBe("");
+    expect(migrateLegacyUpdateSourceUrlFallback(undefined)).toBe("");
+  });
+
+  it("is idempotent", () => {
+    for (const v of [LEGACY_MANIFEST_URL, "https://mirror.example.com/m.json", ""]) {
+      const once = migrateLegacyUpdateSourceUrlFallback(v);
+      expect(migrateLegacyUpdateSourceUrlFallback(once)).toBe(once);
+    }
   });
 });
 
@@ -306,6 +354,19 @@ describe("fetchJsonFromSources", () => {
     expect(err!.message).toContain("All update sources failed");
     expect(err!.message).toContain(deadUrl("/primary"));
     expect(err!.message).toContain(`${base}/missing`);
+  });
+
+  it("tries only the primary when the backup is empty", async () => {
+    const before = hits["/missing"] || 0;
+    const err = await fetchJsonFromSources(`${base}/missing`, DEFAULT_UPDATE_SOURCE_URL_FALLBACK, 2000).then(
+      () => null,
+      (e: Error) => e
+    );
+    expect(err).toBeTruthy();
+    expect((hits["/missing"] || 0) - before).toBe(1);
+    expect(err!.message).toContain(`${base}/missing`);
+    expect(err!.message).not.toContain("mcsmanager.com");
+    expect(err!.message).not.toContain("MCSManager/MCSManager");
   });
 
   it("rejects when no source is configured", async () => {

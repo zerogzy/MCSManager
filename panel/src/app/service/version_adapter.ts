@@ -1,5 +1,9 @@
 import { t } from "i18next";
-import { GlobalVariable, migrateLegacyUpdateSourceUrl } from "mcsmanager-common";
+import {
+  GlobalVariable,
+  migrateLegacyUpdateSourceUrl,
+  migrateLegacyUpdateSourceUrlFallback
+} from "mcsmanager-common";
 import StorageSubsystem from "../common/system_storage";
 import { systemConfig } from "../setting";
 import { hasVersionChanged } from "../version";
@@ -54,22 +58,34 @@ function upgradePresetPackAddr() {
 }
 
 /**
- * The primary auto-update source moved from the legacy mcsmanager.com hosting
- * to the official GitHub Release manifest (the same mcsmanager.com URL is now
- * the default BACKUP source, `updateSourceUrlFallback`). A persisted primary
- * `updateSourceUrl` still pointing at the legacy source is rewritten to the
- * current default; any operator-customized URL is left untouched. Idempotent:
- * after one rewrite the value no longer matches the legacy source.
+ * The update sources moved to this fork: the primary default is now the fork's
+ * GitHub Release manifest and the backup default is empty (no backup source).
+ * A persisted primary `updateSourceUrl` still holding a previous default (the
+ * official GitHub Release manifest or the legacy mcsmanager.com hosting) is
+ * rewritten to the fork default, and a persisted backup
+ * `updateSourceUrlFallback` still holding the legacy mcsmanager.com hosting is
+ * cleared. Any operator-customized URL is left untouched. Idempotent: after one
+ * rewrite neither value matches a previous default.
  */
 function upgradeUpdateSourceUrl() {
   const config = systemConfig;
   if (!config) return;
+  let changed = false;
   const migrated = migrateLegacyUpdateSourceUrl(config.updateSourceUrl);
   if (migrated !== config.updateSourceUrl) {
     logger.warn(`Upgrading update source addr from ${config.updateSourceUrl} to ${migrated}`);
     config.updateSourceUrl = migrated;
-    StorageSubsystem.store("SystemConfig", "config", config);
+    changed = true;
   }
+  const migratedFallback = migrateLegacyUpdateSourceUrlFallback(config.updateSourceUrlFallback);
+  if (migratedFallback !== config.updateSourceUrlFallback) {
+    logger.warn(
+      `Upgrading backup update source addr from ${config.updateSourceUrlFallback} to "${migratedFallback}"`
+    );
+    config.updateSourceUrlFallback = migratedFallback;
+    changed = true;
+  }
+  if (changed) StorageSubsystem.store("SystemConfig", "config", config);
 }
 
 function detectConfig() {

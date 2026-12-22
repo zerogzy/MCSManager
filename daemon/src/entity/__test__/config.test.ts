@@ -8,10 +8,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 // StorageSubsystem.DATA_PATH at collection time �?before this file's
 // beforeAll() chdirs into the throw-away temp dir.
 const DEFAULT_UPDATE_SOURCE_URL =
-  "https://github.com/MCSManager/MCSManager/releases/latest/download/mcsmanager_update_manifest.json";
-// Contract pin: the default BACKUP update source (legacy mcsmanager.com
-// manifest hosting) — same no-import rule as above.
-const LEGACY_DEFAULT_UPDATE_SOURCE_URL = "https://mcsmanager.com/upgrade/manifest.json";
+  "https://github.com/zerogzy/MCSManager/releases/latest/download/mcsmanager_update_manifest.json";
+// Contract pin: the default BACKUP update source is empty (no backup source)
+// — same no-import rule as above.
+const DEFAULT_UPDATE_SOURCE_URL_FALLBACK = "";
 
 // noOp logger: config.ts warns through it when chmod fails (must never throw).
 vi.mock("../../service/log", () => {
@@ -96,8 +96,8 @@ describe("config file permission (access key lives in data/Config/global.json)",
   });
 });
 
-describe("update source default (GitHub Release manifest)", () => {
-  it("fresh config defaults to the official GitHub Release manifest", () => {
+describe("update source default (fork GitHub Release manifest)", () => {
+  it("fresh config defaults to the fork's GitHub Release manifest", () => {
     globalConfiguration.load();
     expect(globalConfiguration.config.updateSourceUrl).toBe(DEFAULT_UPDATE_SOURCE_URL);
   });
@@ -119,18 +119,17 @@ describe("update source default (GitHub Release manifest)", () => {
   });
 });
 
-describe("backup update source default (legacy mcsmanager.com manifest)", () => {
-  it("fresh config defaults to the legacy backup manifest", () => {
+describe("backup update source default (empty, no backup source)", () => {
+  it("fresh config defaults to an empty backup source and persists it", () => {
+    fs.removeSync(configFile);
     globalConfiguration.load();
     expect(globalConfiguration.config.updateSourceUrlFallback).toBe(
-      LEGACY_DEFAULT_UPDATE_SOURCE_URL
+      DEFAULT_UPDATE_SOURCE_URL_FALLBACK
     );
-    expect(globalConfiguration.config.updateSourceUrlFallback).toBe(
-      "https://mcsmanager.com/upgrade/manifest.json"
-    );
+    expect(fs.readJsonSync(configFile).updateSourceUrlFallback).toBe("");
   });
 
-  it("load() keeps the class default when the persisted config predates the field", () => {
+  it("load() yields an empty backup source when the persisted config predates the field", () => {
     fs.mkdirsSync(path.dirname(configFile));
     fs.writeJsonSync(configFile, {
       version: 2,
@@ -140,7 +139,7 @@ describe("backup update source default (legacy mcsmanager.com manifest)", () => 
     });
     globalConfiguration.load();
     expect(globalConfiguration.config.updateSourceUrlFallback).toBe(
-      LEGACY_DEFAULT_UPDATE_SOURCE_URL
+      DEFAULT_UPDATE_SOURCE_URL_FALLBACK
     );
     expect(globalConfiguration.config.updateSourceUrl).toBe(
       "https://mirror.example.com/manifest.json"

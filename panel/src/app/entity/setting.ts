@@ -1,4 +1,4 @@
-import { DEFAULT_UPDATE_SOURCE_URL, LEGACY_DEFAULT_UPDATE_SOURCE_URL } from "mcsmanager-common";
+import { DEFAULT_UPDATE_SOURCE_URL, DEFAULT_UPDATE_SOURCE_URL_FALLBACK } from "mcsmanager-common";
 
 // Data-plane mode values. String-valued so the persisted JSON and HTTP API
 // payload stay `"direct"` / `"proxy"` (backward compatible with existing
@@ -156,10 +156,10 @@ export default class SystemConfig {
 
   // ---- Update source (manifest URL for manual self-update) ----
   // Primary source: full URL to a manifest describing available updates, e.g.
-  // the official GitHub Release manifest (DEFAULT_UPDATE_SOURCE_URL).
+  // this fork's GitHub Release manifest (DEFAULT_UPDATE_SOURCE_URL).
   updateSourceUrl = DEFAULT_UPDATE_SOURCE_URL;
-  // Backup source (LEGACY_DEFAULT_UPDATE_SOURCE_URL by default): tried when the
+  // Backup source (empty by default = no backup source): tried when the
   // primary source cannot be fetched or parsed. Feature disabled only when
   // BOTH source fields are empty.
-  updateSourceUrlFallback = LEGACY_DEFAULT_UPDATE_SOURCE_URL;
+  updateSourceUrlFallback = DEFAULT_UPDATE_SOURCE_URL_FALLBACK;
 }

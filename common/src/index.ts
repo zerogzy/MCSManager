@@ -29,6 +29,7 @@ export {
   applyUpgradePackage,
   compareVersions,
   DEFAULT_UPDATE_SOURCE_URL,
+  DEFAULT_UPDATE_SOURCE_URL_FALLBACK,
   downloadToFile,
   extractArchive,
   extractTarGz,
@@ -38,7 +39,9 @@ export {
   isComparableVersion,
   LEGACY_DEFAULT_UPDATE_SOURCE_URL,
   migrateLegacyUpdateSourceUrl,
-  normalizeVersion
+  migrateLegacyUpdateSourceUrlFallback,
+  normalizeVersion,
+  OFFICIAL_UPDATE_SOURCE_URL
 } from "./upgrade";
 export type { FetchedJsonResult } from "./upgrade";
 

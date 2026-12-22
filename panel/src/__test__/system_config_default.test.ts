@@ -2,7 +2,7 @@ import fs from "fs-extra";
 import path from "path";
 import {
   DEFAULT_UPDATE_SOURCE_URL,
-  LEGACY_DEFAULT_UPDATE_SOURCE_URL,
+  DEFAULT_UPDATE_SOURCE_URL_FALLBACK,
   StorageSubsystem
 } from "mcsmanager-common";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -80,11 +80,11 @@ describe("SystemConfig.dataPlane �?install-aware default", () => {
 });
 
 describe("SystemConfig.updateSourceUrl �?GitHub Release default", () => {
-  it("class-level default points at the official GitHub Release manifest", () => {
+  it("class-level default points at the fork's GitHub Release manifest", () => {
     const cfg = new SystemConfig();
     expect(cfg.updateSourceUrl).toBe(DEFAULT_UPDATE_SOURCE_URL);
     expect(cfg.updateSourceUrl).toBe(
-      "https://github.com/MCSManager/MCSManager/releases/latest/download/mcsmanager_update_manifest.json"
+      "https://github.com/zerogzy/MCSManager/releases/latest/download/mcsmanager_update_manifest.json"
     );
   });
 
@@ -103,18 +103,18 @@ describe("SystemConfig.updateSourceUrl �?GitHub Release default", () => {
   });
 });
 
-describe("SystemConfig.updateSourceUrlFallback �?legacy backup default", () => {
-  it("class-level default points at the legacy mcsmanager.com manifest", () => {
+describe("SystemConfig.updateSourceUrlFallback �?empty backup default", () => {
+  it("class-level default is empty (no backup source)", () => {
     const cfg = new SystemConfig();
-    expect(cfg.updateSourceUrlFallback).toBe(LEGACY_DEFAULT_UPDATE_SOURCE_URL);
-    expect(cfg.updateSourceUrlFallback).toBe("https://mcsmanager.com/upgrade/manifest.json");
+    expect(cfg.updateSourceUrlFallback).toBe(DEFAULT_UPDATE_SOURCE_URL_FALLBACK);
+    expect(cfg.updateSourceUrlFallback).toBe("");
   });
 
-  it("upgrade: a persisted config with no updateSourceUrlFallback key keeps the default", () => {
+  it("upgrade: a persisted config with no updateSourceUrlFallback key loads as empty", () => {
     writeConfig({ httpPort: 23333, updateSourceUrl: "https://mirror.example.com/manifest.json" });
     const loaded = StorageSystem.load(CATEGORY, SystemConfig, "config");
     expect(loaded, "config must load").toBeTruthy();
-    expect(loaded.updateSourceUrlFallback).toBe(LEGACY_DEFAULT_UPDATE_SOURCE_URL);
+    expect(loaded.updateSourceUrlFallback).toBe("");
   });
 
   it("upgrade: an explicit custom backup source is preserved", () => {

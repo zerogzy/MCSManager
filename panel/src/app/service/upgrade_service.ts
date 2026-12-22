@@ -1,11 +1,11 @@
 // Panel (web) self-update service.
 //
 // Triggered from the Settings page via POST /api/upgrade/panel. The panel
-// fetches a manifest describing the latest available build (by default the
-// GitHub Release manifest, with the legacy mcsmanager.com manifest as backup
-// source), compares the online version against its own package.json version,
-// downloads the web update package (.tar.gz from the official release, .zip
-// from custom sources), extracts it, then OVERLAYS the entire package onto the
+// fetches a manifest describing the latest available build (by default this
+// fork's GitHub Release manifest; no backup source unless one is configured),
+// compares the online version against its own package.json version, downloads
+// the web update package (.tar.gz from the GitHub release, .zip from custom
+// sources), extracts it, then OVERLAYS the entire package onto the
 // install directory (every file/dir the package ships — app.js, package.json,
 // public/, etc. — is copied over). The new build only takes effect after a
 // manual restart — the UI and the log tell the operator to restart the panel.
