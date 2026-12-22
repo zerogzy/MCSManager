@@ -61,7 +61,6 @@
     "@types/ssh2": "^1.15.0",
     "@types/stream-throttle": "^0.1.4",
     "@types/uuid": "^8.3.0",
-    "eslint": "^7.13.0",
     "nodemon": "^3.1.10",
     "ts-loader": "^9.5.2",
     "typescript": "^5.8.3",
