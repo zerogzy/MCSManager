@@ -15,15 +15,26 @@
     "scan-useless-key": "node scripts/useless-key-scanner.mjs ./languages en_US.json . \".js,.ts,.vue,.tsx,.jsx\" \"node_modules/\"",
     "test": "cd panel && npm run test && cd ../daemon && npm run test",
     "test:integration": "cd common && npm run test:integration",
-    "knip": "knip"
+    "knip": "knip",
+    "lint": "eslint --max-warnings 0 .",
+    "lint:fix": "eslint --fix .",
+    "test:eslint-rules": "node --test \"eslint-rules/*.test.mjs\""
   },
   "dependencies": {
     "crc": "^4.3.2",
     "i18next-scanner": "^4.4.0"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "concurrently": "^9.1.2",
+    "eslint": "^10.17.0",
+    "eslint-plugin-unused-imports": "^4.4.1",
+    "eslint-plugin-vue": "^10.13.0",
+    "globals": "^17.15.0",
     "knip": "^6.52.0",
-    "openai": "^7.71.0"
+    "openai": "^7.71.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.75.0",
+    "vue-eslint-parser": "^10.5.1"
   }
 }
