@@ -18,6 +18,7 @@ import {
 import { logger } from "../service/log";
 import { getOperationLoggerOperator, operationLogger } from "../service/operation_logger";
 import remoteService from "../service/remote_service";
+import { syncSftpNow } from "../service/sftp/sync";
 import userSystem from "../service/user_service";
 import { saveSystemConfig, systemConfig } from "../setting";
 import { checkFileName } from "../utils/safe";
@@ -66,11 +67,14 @@ router.put("/setting", permission({ level: ROLE.ADMIN }), async (ctx) => {
     if (config.dataPort != null) systemConfig.dataPort = Number(config.dataPort);
     if (config.loginInfo != null) systemConfig.loginInfo = String(config.loginInfo);
     if (config.canFileManager != null) systemConfig.canFileManager = Boolean(config.canFileManager);
+    if (config.canSftp != null) systemConfig.canSftp = Boolean(config.canSftp);
     if (config.allowUsePreset != null) systemConfig.allowUsePreset = Boolean(config.allowUsePreset);
 
     if (config.businessMode != null) systemConfig.businessMode = Boolean(config.businessMode);
     if (config.businessId != null) systemConfig.businessId = String(config.businessId);
     if (config.allowChangeCmd != null) systemConfig.allowChangeCmd = Boolean(config.allowChangeCmd);
+    if (config.allowUserInstanceTrend != null)
+      systemConfig.allowUserInstanceTrend = Boolean(config.allowUserInstanceTrend);
     if (config.registerCode != null) systemConfig.registerCode = String(config.registerCode);
     if (config.panelId != null) systemConfig.panelId = String(config.panelId);
     if (config.enableApiKey != null) systemConfig.enableApiKey = config.enableApiKey;
@@ -318,6 +322,13 @@ router.put("/setting", permission({ level: ROLE.ADMIN }), async (ctx) => {
     saveSystemConfig(systemConfig);
     checkBusinessMode();
     operationLogger.runRetention();
+    if (
+      systemConfigBefore.canSftp !== systemConfig.canSftp ||
+      systemConfigBefore.canFileManager !== systemConfig.canFileManager
+    ) {
+      // Revocation-critical: wait until every node has the new entitlement set.
+      await syncSftpNow();
+    }
     ctx.body = "OK";
     return;
   }

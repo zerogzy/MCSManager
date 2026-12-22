@@ -9,6 +9,8 @@ import permission from "../middleware/permission";
 import validator from "../middleware/validator";
 import { updateInstanceWithAudit } from "../service/instance_config_audit";
 import { getInstanceNameSafely } from "../service/instance_name_service";
+import { handleTrendRequest } from "../service/instance_trend_service";
+import userSystem from "../service/user_service";
 import { listJavaEnvironments, resolveJavaEnvironment } from "../service/java_container_service";
 import { checkInstanceAdvancedParams, getAppMarketList } from "../service/instance_service";
 import { getOperationLoggerOperator, operationLogger } from "../service/operation_logger";
@@ -502,6 +504,37 @@ router.put(
 
 // [Low-level Permission]
 // Get the terminal log of an instance
+// [Low-level Permission]
+// Resource history of one instance. Access: the ownership middleware above,
+// then canViewInstanceTrend (administrator, or the allowUserInstanceTrend setting).
+router.get(
+  "/trend",
+  permission({ level: ROLE.USER }),
+  validator({ query: { daemonId: String, uuid: String } }),
+  async (ctx) => {
+    try {
+      const daemonId = String(ctx.query.daemonId);
+      const remoteService = RemoteServiceSubsystem.getInstance(daemonId);
+      const result = await handleTrendRequest({
+        user: userSystem.getInstance(getUserUuid(ctx)),
+        config: systemConfig,
+        query: ctx.query,
+        instanceUuid: String(ctx.query.uuid),
+        node: remoteService && {
+          available: remoteService.available,
+          supportsTrend: remoteService.supportsTrend,
+          request: (event, data) => new RemoteRequest(remoteService).request(event, data)
+        },
+        forbiddenMessage: $t("TXT_CODE_permission.forbidden")
+      });
+      ctx.status = result.status;
+      ctx.body = result.body;
+    } catch (err) {
+      ctx.body = err;
+    }
+  }
+);
+
 router.get(
   "/outputlog",
   permission({ level: ROLE.USER, speedLimit: false }),

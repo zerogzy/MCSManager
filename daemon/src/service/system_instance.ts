@@ -16,6 +16,7 @@ import InstanceConfig from "../entity/instance/Instance_config";
 import { $t } from "../i18n";
 import { sleep } from "../utils/sleep";
 import logger from "./log";
+import { instanceTrendService } from "./instance_trend";
 import InstanceControl from "./system_instance_control";
 import takeoverContainer from "./takeover_container";
 
@@ -220,6 +221,7 @@ class InstanceSubsystem extends EventEmitter {
       this.instances.delete(instanceUuid);
       StorageSubsystem.delete("InstanceConfig", instanceUuid);
       InstanceControl.deleteInstanceAllTask(instanceUuid);
+      instanceTrendService.deleteInstance(instanceUuid);
       if (deleteFile) fs.remove(instance.absoluteCwdPath(), (err) => {});
       return true;
     }

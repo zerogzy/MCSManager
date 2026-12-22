@@ -1,5 +1,7 @@
 import Dockerode from "dockerode";
+import { convertGBToBytes } from "../../../service/disk_limit_service";
 import { DefaultDocker } from "../../../service/docker_service";
+import { instanceTrendService } from "../../../service/instance_trend";
 import Instance from "../../instance/instance";
 import { ILifeCycleTask } from "../../instance/life_cycle";
 
@@ -154,6 +156,16 @@ export default class DockerStatsTask implements ILifeCycleTask {
       };
 
       instance.info = { ...instance.info, ...result };
+
+      instanceTrendService.record(instance.instanceUuid, {
+        containerId,
+        cpu: result.cpuUsage,
+        memBytes: memoryUsage,
+        memLimit: stats.memory_stats.limit,
+        rxTotal: rxBytes,
+        txTotal: txBytes,
+        startedAt: instance.startTimestamp
+      });
     } catch (error) {
       // ignore error
     } finally {
@@ -190,7 +202,8 @@ export default class DockerStatsTask implements ILifeCycleTask {
       readBytes: undefined,
       writeBytes: undefined,
       storageUsage: 0,
-      storageLimit: instance.config.docker?.maxSpace ?? 0
+      // Bytes, like the measured value (it held the GB count before).
+      storageLimit: convertGBToBytes(Number(instance.config.docker?.maxSpace) || 0)
     };
   }
 }

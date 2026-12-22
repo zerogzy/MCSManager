@@ -769,3 +769,114 @@ describe("background mod installation", () => {
     error.mockRestore();
   });
 });
+
+describe("instance deletion removes resource history", () => {
+  const trendRow = (instanceUuid: string, ts: number) => ({
+    instanceUuid,
+    ts,
+    seconds: 60,
+    cpu: 10,
+    memPct: 10,
+    memBytes: 1,
+    memLimit: 10,
+    rx: 1,
+    tx: 1,
+    rxTotal: 1,
+    txTotal: 1,
+    containerId: "c0ffee012345"
+  });
+
+  it.each([false, true])("deletes only that instance's rows (deleteFile=%s)", async (deleteFile) => {
+    const { instanceTrendService } = await import("../../service/instance_trend");
+    instanceTrendService.start(path.join(tmpDir, "data", "InstanceTrend", "trend.db"), {
+      error: () => {},
+      warn: () => {}
+    });
+    const store = instanceTrendService.trendStore!;
+    expect(store).toBeDefined();
+
+    const name = `trend-delete-${deleteFile}`;
+    const target = createInstance(generalConfig(name)).uuid;
+    const kept = createInstance(generalConfig(`${name}-kept`)).uuid;
+    const now = Date.now() - (Date.now() % 60_000);
+    store.upsertRows([
+      trendRow(target, now - 120_000),
+      trendRow(target, now - 60_000),
+      trendRow(kept, now - 60_000)
+    ]);
+
+    const { socket } = invoke("instance/delete", { instanceUuids: [target], deleteFile });
+    expect(packetsFor(socket, "instance/delete")[0].status).toBe(200);
+    expect(store.newestRow(target)).toBeUndefined();
+    expect(store.newestRow(kept)?.ts).toBe(now - 60_000);
+    instanceTrendService.stop();
+  });
+
+  it("instance_trend/query answers with buckets and instance details", async () => {
+    await import("../instance_trend_router");
+    const { instanceTrendService } = await import("../../service/instance_trend");
+    instanceTrendService.start(path.join(tmpDir, "data", "InstanceTrend", "trend.db"), {
+      error: () => {},
+      warn: () => {}
+    });
+    const cfg: any = generalConfig("trend-query");
+    cfg.docker = { networkMode: "host", cpuUsage: 400 };
+    const uuid = createInstance(cfg).uuid;
+    const now = Date.now() - (Date.now() % 60_000);
+    instanceTrendService.trendStore!.upsertRows([trendRow(uuid, now - 120_000)]);
+
+    const ok = invoke("instance_trend/query", {
+      instanceUuid: uuid,
+      from: now - 3_600_000,
+      to: now,
+      bucketMinutes: 1
+    });
+    await flush();
+    const pkt = packetsFor(ok.socket, "instance_trend/query")[0];
+    expect(pkt.status).toBe(200);
+    expect(pkt.data.buckets).toHaveLength(1);
+    expect(pkt.data).toMatchObject({
+      instanceUuid: uuid,
+      networkMode: "host",
+      cpuLimit: 400,
+      processType: "general",
+      bucketMinutes: 1
+    });
+
+    const bad = invoke("instance_trend/query", {
+      instanceUuid: uuid,
+      from: now,
+      to: now - 1,
+      bucketMinutes: 1
+    });
+    await flush();
+    expect(packetsFor(bad.socket, "instance_trend/query")[0].status).toBe(500);
+
+    const missing = invoke("instance_trend/query", {
+      instanceUuid: "f".repeat(32),
+      from: now - 60_000,
+      to: now,
+      bucketMinutes: 1
+    });
+    await flush();
+    expect(packetsFor(missing.socket, "instance_trend/query")[0].status).toBe(500);
+    instanceTrendService.stop();
+  });
+
+  it("info/overview reports the instance-trend capability only while it is enabled", async () => {
+    await import("../info_router");
+    const { instanceTrendService } = await import("../../service/instance_trend");
+    const overview = async () => {
+      const { socket } = invoke("info/overview", {});
+      await waitFor(() => packetsFor(socket, "info/overview").length > 0, 20000, "overview");
+      return packetsFor(socket, "info/overview")[0].data;
+    };
+    instanceTrendService.start(path.join(tmpDir, "data", "InstanceTrend", "trend.db"), {
+      error: () => {},
+      warn: () => {}
+    });
+    expect((await overview()).features).toEqual(["instance-trend"]);
+    instanceTrendService.stop();
+    expect((await overview()).features).toEqual([]);
+  }, 30000);
+});

@@ -1,4 +1,5 @@
 import Router from "@koa/router";
+import Koa from "koa";
 import path from "path";
 import { DataPlaneMode } from "../entity/setting";
 import { ROLE } from "../entity/user";
@@ -8,11 +9,12 @@ import permission from "../middleware/permission";
 import validator from "../middleware/validator";
 import { getInstanceNameSafely } from "../service/instance_name_service";
 import { getOperationLoggerOperator, operationLogger } from "../service/operation_logger";
-import { getUserPermission, getUserUuid } from "../service/passport_service";
+import { getUserFromCtx, getUserPermission, getUserUuid } from "../service/passport_service";
 import { timeUuid } from "../service/password";
 import { isHaveInstanceByUuid, isTopPermissionByUuid } from "../service/permission_service";
 import RemoteRequest from "../service/remote_command";
 import RemoteServiceSubsystem from "../service/remote_service";
+import { getSftpDetails, SftpForbiddenError } from "../service/sftp/sftp_service";
 import { systemConfig } from "../setting";
 import GatewayToken from "../service/gateway_token";
 import { browserFacingAddr } from "../service/proxy_addr";
@@ -579,6 +581,35 @@ router.all(
     } catch (err) {
       ctx.body = err;
     }
+  }
+);
+
+// ---- SFTP (design D10) ----------------------------------------------------
+// The router.use gate above already applies the file-manager switch and the
+// instance ownership check; assertSftpAccess adds the SFTP switch and refuses
+// the global instance.
+
+async function withSftpErrors(ctx: Koa.ParameterizedContext, fn: () => Promise<unknown>) {
+  try {
+    ctx.body = await fn();
+  } catch (error: any) {
+    if (error instanceof SftpForbiddenError) {
+      ctx.status = 403;
+      ctx.body = error.message;
+      return;
+    }
+    throw error;
+  }
+}
+
+router.get(
+  "/sftp",
+  permission({ level: ROLE.USER }),
+  validator({ query: { daemonId: String, uuid: String } }),
+  async (ctx) => {
+    const daemonId = String(ctx.query.daemonId);
+    const instanceUuid = String(ctx.query.uuid);
+    await withSftpErrors(ctx, () => getSftpDetails(getUserFromCtx(ctx)!, daemonId, instanceUuid));
   }
 );
 

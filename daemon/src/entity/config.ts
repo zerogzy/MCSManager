@@ -17,6 +17,8 @@ class Config {
   public version = 2;
   public ip = "";
   public port = 24444;
+  // SFTP listen port (bound on `ip`, shared by every instance on this node)
+  public sftpPort = 24446;
   public prefix = "";
   public key = builderPassword();
   public maxFileTask = 2;
