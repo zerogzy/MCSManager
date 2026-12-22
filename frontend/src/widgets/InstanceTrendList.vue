@@ -223,7 +223,7 @@ onUnmounted(() => {
         </a-typography-text>
         <a-pagination
           v-model:current="query.page"
-          v-model:page-size="query.pageSize"
+          v-model:pageSize="query.pageSize"
           :total="result?.total ?? 0"
           :page-size-options="['10', '20', '50']"
           show-size-changer

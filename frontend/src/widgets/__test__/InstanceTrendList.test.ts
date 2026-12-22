@@ -174,6 +174,20 @@ describe("InstanceTrendList.vue", () => {
     ).toMatchObject({ page: 2, page_size: 10 });
   });
 
+  it("keeps the page size chosen in the size changer (v-model:pageSize)", async () => {
+    mocks.listExecute.mockResolvedValue(page([entry({})], 57));
+    await mountList();
+    const pager = wrapper.findComponent({ name: "APagination" });
+    // What the size changer emits when 20 / page is picked.
+    pager.vm.$emit("update:pageSize", 20);
+    pager.vm.$emit("change", 1, 20);
+    await flushPromises();
+    expect(pager.props("pageSize")).toBe(20);
+    expect(
+      mocks.listExecute.mock.calls[mocks.listExecute.mock.calls.length - 1][0].params
+    ).toMatchObject({ page: 1, page_size: 20 });
+  });
+
   it("refreshes every 5 seconds and pauses while the tab is hidden", async () => {
     vi.useFakeTimers();
     try {
