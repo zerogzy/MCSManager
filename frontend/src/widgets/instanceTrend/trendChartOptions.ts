@@ -22,7 +22,6 @@ import {
 } from "./trendGeometry";
 
 export type TrendChartKind = "traffic" | "speed" | "cpu" | "mem";
-export const TREND_CHART_KINDS: TrendChartKind[] = ["traffic", "speed", "cpu", "mem"];
 
 export const TREND_COLORS = {
   download: "#257de0",

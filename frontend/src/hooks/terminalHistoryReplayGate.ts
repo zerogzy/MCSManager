@@ -22,5 +22,3 @@ export function createTerminalHistoryReplayGate() {
     }
   };
 }
-
-export type TerminalHistoryReplayGate = ReturnType<typeof createTerminalHistoryReplayGate>;

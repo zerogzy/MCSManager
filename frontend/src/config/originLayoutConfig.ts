@@ -7,7 +7,7 @@ export enum LayoutCardHeight {
   AUTO = "unset"
 }
 
-export let ORIGIN_LAYOUT_CONFIG: IPageLayoutConfig[] = [];
+let ORIGIN_LAYOUT_CONFIG: IPageLayoutConfig[] = [];
 
 export function setAllLayoutConfig(cfg: IPageLayoutConfig[]) {
   ORIGIN_LAYOUT_CONFIG = cfg;

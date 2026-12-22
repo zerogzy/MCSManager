@@ -209,7 +209,7 @@ export function getInstanceConfigByType(type: string) {
   return JSON.parse(JSON.stringify(result));
 }
 
-export const INSTANCE_CONFIGS: InstanceConfigs[] = [
+const INSTANCE_CONFIGS: InstanceConfigs[] = [
   {
     fileName: t("TXT_CODE_9b36d5a2"),
     path: "server.properties",

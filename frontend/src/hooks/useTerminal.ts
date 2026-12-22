@@ -20,7 +20,7 @@ import { makeSocketIo } from "./useSocketIo";
 import { createTerminalHistoryReplayGate } from "./terminalHistoryReplayGate";
 import { attachTerminalTouchControls } from "./useTerminalTouch";
 
-export const TERM_COLOR = {
+const TERM_COLOR = {
   TERM_RESET: "\x1B[0m",
   TERM_TEXT_BLACK: "\x1B[0;30m", // Black §0
   TERM_TEXT_DARK_BLUE: "\x1B[0;34m", // Dark Blue §1

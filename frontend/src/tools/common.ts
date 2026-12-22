@@ -124,7 +124,7 @@ const isIPv6 = (str: string) => {
   return /\[([0-9a-fA-F:]+)\]/g.test(str);
 };
 
-export const dockerPortsParse = (ports: string[]) => {
+const dockerPortsParse = (ports: string[]) => {
   let joinArr = ports.join(":");
   let tempAddr: RegExpMatchArray | null;
   const ipMaps = new Map();
@@ -181,7 +181,7 @@ export const dockerPortsArray = (ports: string[]) => {
   return portArray;
 };
 
-export const isInt = (x: any) => {
+const isInt = (x: any) => {
   if (x === null || x === "") {
     return false;
   }

@@ -6,7 +6,7 @@ import { useAppStateStore } from "@/stores/useAppStateStore";
 import { computed } from "vue";
 import { useRoute } from "vue-router";
 
-export interface BreadcrumbItem {
+interface BreadcrumbItem {
   title: string;
   disabled: boolean;
   href: string;

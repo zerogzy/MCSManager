@@ -9,12 +9,12 @@ export interface ShopInfo {
   afterSalesGroup: string;
 }
 
-export interface PortInfoProtocol {
+interface PortInfoProtocol {
   host: number;
   container: number;
   protocol: string;
 }
-export interface InstanceInfoProtocol {
+interface InstanceInfoProtocol {
   instance_id: string;
   name: string;
   expire: number;

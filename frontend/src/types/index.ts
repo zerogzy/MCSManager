@@ -3,7 +3,6 @@ import type { INSTANCE_STATUS_CODE, ScheduleCreateType } from "./const";
 
 export type JsonData = IJsonData;
 export type MapData<T> = IMapData<T>;
-export type LayoutCardParams = ILayoutCardParams;
 export type LayoutCard = ILayoutCard;
 
 export interface LayoutWithRouter {
@@ -27,7 +26,7 @@ export enum DataPlaneMode {
   Proxy = "proxy"
 }
 
-export interface InstanceRuntimeInfo {
+interface InstanceRuntimeInfo {
   mcPingOnline: boolean;
   currentPlayers: number;
   maxPlayers: number;
@@ -234,11 +233,6 @@ export interface ContainerInfo {
 
 export type QuickStartTemplate = IQuickStartTemplate;
 export type QuickStartPackages = IQuickStartPackages;
-
-export interface LabelValueOption {
-  label: string;
-  value: string;
-}
 
 export interface MountComponent<T = any> {
   destroyComponent(delay?: number): void;

@@ -98,7 +98,7 @@ export function daemonWsAddressToHttp(wsAddr = "") {
   return wsAddr;
 }
 
-export function deleteWebsocketHeader(wsAddr: string) {
+function deleteWebsocketHeader(wsAddr: string) {
   if (wsAddr.toLocaleLowerCase().indexOf("ws://") === 0) {
     return `${wsAddr.slice(5)}`;
   } else if (wsAddr.toLocaleLowerCase().indexOf("wss://") === 0) {
@@ -107,7 +107,7 @@ export function deleteWebsocketHeader(wsAddr: string) {
   return wsAddr;
 }
 
-export function deleteHttpHeader(addr: string) {
+function deleteHttpHeader(addr: string) {
   if (addr.toLocaleLowerCase().indexOf("http://") === 0) {
     return `${addr.slice(7)}`;
   } else if (addr.toLocaleLowerCase().indexOf("https://") === 0) {

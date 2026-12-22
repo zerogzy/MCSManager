@@ -4,7 +4,7 @@ import type { LayoutCard } from "@/types";
 import { computed } from "vue";
 
 export const PLACE_HOLDER_CARD = "PLACEHOLDER";
-export const DEFAULT_PLACE_HOLDER_CARD = {
+const DEFAULT_PLACE_HOLDER_CARD = {
   id: "",
   type: PLACE_HOLDER_CARD,
   title: "",

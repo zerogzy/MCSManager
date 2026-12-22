@@ -48,7 +48,7 @@ export interface RouterMetaInfo {
   onclick?: () => void;
 }
 
-export interface RouterConfig {
+interface RouterConfig {
   path: string;
   name: string;
   component?: any;
@@ -439,4 +439,4 @@ router.beforeEach(async (to, from, next) => {
   }
 });
 
-export { originRouterConfig, router };
+export { router };

@@ -10,8 +10,6 @@ export enum AppTheme {
 
 export const THEME_KEY = "THEME_KEY";
 
-export const CARD_FIXED_HEIGHT = 200;
-
 export const TERMINAL_CODE = [
   "UTF-8",
   "GBK",
@@ -125,7 +123,7 @@ export enum ScheduleCreateType {
   SPECIFY
 }
 
-export const defaultDockerConfig: IGlobalInstanceDockerConfig = {
+const defaultDockerConfig: IGlobalInstanceDockerConfig = {
   updateCommandImage: "",
   containerName: "",
   image: "",
@@ -153,7 +151,7 @@ export const defaultDockerConfig: IGlobalInstanceDockerConfig = {
   deviceWriteBps: []
 };
 
-export const defaultInstanceJavaConfig: IInstanceJavaConfig = {
+const defaultInstanceJavaConfig: IInstanceJavaConfig = {
   id: ""
 };
 

@@ -1,7 +1,7 @@
 // Deeply traverse all keys of an object and execute a callback.
 // If the callback returns true,
 // keep the key; otherwise, delete it.
-export function deepTraverseObject<T = any>(
+function deepTraverseObject<T = any>(
   obj: any,
   filter: (key: string, value: T) => boolean,
   visited = new WeakSet(),

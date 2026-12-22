@@ -2,7 +2,7 @@ import { useDefineApi } from "@/stores/useDefineApi";
 
 // Java environments are described only by name (e.g. "zulu-jdk17") and major version;
 // raw image references never reach the browser.
-export interface JavaEnvironmentItem {
+interface JavaEnvironmentItem {
   name: string;
   version: number;
 }
