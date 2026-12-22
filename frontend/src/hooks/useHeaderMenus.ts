@@ -83,7 +83,7 @@ export function useHeaderMenus() {
   };
 
   const onClickIcon = () => {
-    window.open("https://github.com/MCSManager/MCSManager", "_blank");
+    window.open("https://github.com/zerogzy/MCSManager", "_blank");
   };
 
   const menus = computed(() => {

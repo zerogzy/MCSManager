@@ -213,7 +213,7 @@ const aboutLinks = arrayFilter([
   {
     title: "GitHub",
     icon: GithubOutlined,
-    url: "https://github.com/MCSManager/MCSManager"
+    url: "https://github.com/zerogzy/MCSManager"
   },
   {
     title: "Discord",
@@ -236,7 +236,7 @@ const contacts = arrayFilter([
   {
     title: t("TXT_CODE_26407d1f"),
     icon: BugOutlined,
-    url: "https://github.com/MCSManager/MCSManager/issues"
+    url: "https://github.com/zerogzy/MCSManager/issues"
   }
 ]);
 

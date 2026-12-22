@@ -401,6 +401,23 @@ describe("Settings.vue auto update tab", () => {
   });
 });
 
+describe("Settings.vue about tab: repository links", () => {
+  it("points the GitHub and issue links at the fork repository", async () => {
+    await mountSettings();
+    const target = wrapper
+      .findAll(".left-menu > div")
+      .find((menu) => menu.text().includes("TXT_CODE_3b4b656d"));
+    expect(target, "about menu entry exists").toBeTruthy();
+    await target!.trigger("click");
+    await flushPromises();
+
+    const hrefs = wrapper.findAll("a").map((a) => a.attributes("href"));
+    expect(hrefs).toContain("https://github.com/zerogzy/MCSManager");
+    expect(hrefs).toContain("https://github.com/zerogzy/MCSManager/issues");
+    expect(hrefs.filter((h) => h?.includes("github.com/MCSManager/MCSManager"))).toEqual([]);
+  });
+});
+
 describe("Settings.vue phone background", () => {
   const originalLayout = (): IPageLayoutConfig => ({
     page: "__settings__",
