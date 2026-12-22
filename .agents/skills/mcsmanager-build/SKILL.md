@@ -74,7 +74,7 @@ Copy-Item daemon\lib -Destination production-code\daemon\lib -Recurse   # copy o
 ```
 
 - To run `build.bat` from a script, use `cmd /c "build.bat < nul"` to skip the trailing `pause`.
-- Install dependencies before the first build: `install-dependents.bat` (which also downloads the `daemon/lib` binaries).
+- Install dependencies before the first build: `install-dependents.bat` (which also downloads the `daemon/lib` binaries). Every install runs with `strict-allow-scripts=true` (per-package `.npmrc`) and runs no third-party install script; a dependency with an unregistered install script fails the install with `ESTRICTALLOWSCRIPTS`. Review and register it as described in `docs/dependency-install-scripts.md`; never bypass with `--dangerously-allow-all-scripts` or `--ignore-scripts`.
 
 ## 5. Deploy and run
 

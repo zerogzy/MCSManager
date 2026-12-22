@@ -68,5 +68,11 @@
     "webpack": "^5.94.0",
     "webpack-cli": "^4.10.0",
     "webpack-node-externals": "^3.0.0"
+  },
+  "allowScripts": {
+    "ssh2": false,
+    "cpu-features": false,
+    "protobufjs": false,
+    "fsevents": false
   }
 }

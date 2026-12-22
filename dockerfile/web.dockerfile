@@ -15,7 +15,7 @@ WORKDIR /opt/mcsmanager/web
 
 COPY --from=builder /src/production-code/web/ /opt/mcsmanager/web/
 
-RUN npm install --production
+RUN npm install --production --strict-allow-scripts
 
 EXPOSE 23333
 

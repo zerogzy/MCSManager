@@ -29,6 +29,8 @@ jobs:
       # ESLint lives in the root package only. --ignore-scripts: the root
       # package's "install" script would otherwise install every sub-package.
       - name: Install lint dependencies (root)
+        # Skips only the root's own install/prepare scripts (the root has no dependency install
+        # scripts); the root's allowScripts policy is enforced by the test job's strict install.
         run: npm ci --ignore-scripts
 
       - name: Lint - all packages (no warnings allowed)
