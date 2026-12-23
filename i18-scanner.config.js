@@ -20,6 +20,9 @@ module.exports = {
       lineEnding: "\n"
     },
     removeUnusedKeys: false,
+    // Keys are TXT_CODE_ hashes with no plural forms: never derive "_one"/"_other"
+    // keys from a t() call's count option, whatever the installed i18next's rules.
+    plural: false,
     nsSeparator: false,
     keySeparator: false,
     interpolation: {
