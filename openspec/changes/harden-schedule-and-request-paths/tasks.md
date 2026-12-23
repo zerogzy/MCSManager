@@ -2,8 +2,8 @@
 
 ## 1. Shared schedule trigger validator
 
-- [ ] 1.1 Add `common/src/schedule_trigger.ts` (type, interval 3..2147483 as `^[0-9]{1,7}$`, cron length ≤ 100, six single-space fields, field whitelist, seconds not `*`, per-item grammar and field ranges) and export it from `common/src/index.ts`; verify with a common unit test that covers every frontend shape, each rejection branch, and a multi-hundred-kilobyte `*,*,…` string rejected in under 50 ms (`cd common && npm test`, PowerShell)
-- [ ] 1.2 Add the new `TXT_CODE_schedule_trigger.*` keys to all 12 `languages/*.json` files with matching placeholders; verify with a test or script that every key exists in all 12 files
+- [x] 1.1 Add `common/src/schedule_trigger.ts` (type, interval 3..2147483 as `^[0-9]{1,7}$`, cron length ≤ 100, six single-space fields, field whitelist, seconds not `*`, per-item grammar and field ranges) and export it from `common/src/index.ts`; verify with a common unit test that covers every frontend shape, each rejection branch, and a multi-hundred-kilobyte `*,*,…` string rejected in under 50 ms (`cd common && npm test`, PowerShell)
+- [x] 1.2 Add the new `TXT_CODE_schedule_trigger.*` keys to all 12 `languages/*.json` files with matching placeholders; verify with a test or script that every key exists in all 12 files
 
 ## 2. Daemon schedule validation and boot behavior
 
