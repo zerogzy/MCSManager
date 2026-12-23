@@ -1,12 +1,14 @@
 import fs from "fs-extra";
 import os from "os";
 import path from "path";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 let tmpDir: string;
+let originalCwd: string;
 let StorageSubsystem: InstanceType<typeof import("../system_storage").default>;
 
 beforeAll(async () => {
+  originalCwd = process.cwd();
   tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "mcsm-storage-test-"));
   process.chdir(tmpDir);
   // DATA_PATH is derived from process.cwd() at import time, so the chdir
@@ -23,6 +25,13 @@ beforeAll(async () => {
 
 afterEach(() => {
   fs.removeSync(path.join(tmpDir, "data"));
+});
+
+afterAll(() => {
+  // Leave tmpDir before deleting it: Windows refuses to remove a process's
+  // current directory.
+  process.chdir(originalCwd);
+  fs.removeSync(tmpDir);
 });
 
 class DummyConfig {
