@@ -12,7 +12,7 @@ export default defineConfig({
   build: {
     sourcemap: true,
     chunkSizeWarningLimit: 1024,
-    rollupOptions: {
+    rolldownOptions: {
       output: {
         manualChunks(path) {
           // Keep ALL of ant-design-vue (incl. its nested @ant-design/icons-vue)
