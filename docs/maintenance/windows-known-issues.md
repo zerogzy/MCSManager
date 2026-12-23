@@ -40,7 +40,7 @@
 - **现象**：本机并行跑别的重任务（例如另一个项目的 vitest，约 20 个 node 进程）时，daemon 全量单元测试里有 5~7 条 SFTP 用例超时失败（`unread_output`、`sftp_handler`、`sftp_hardening`、`workspace_fs` 里的几条）；机器空闲时单独重跑全部通过。
 - **原因**：这些用例依赖时序和默认超时，CPU 被占满时等不到。Linux 测试服务器上没有出现过。
 - **影响**：只影响本机测试结果的判读；不代表代码回归。daemon 测试用 `--maxWorkers=2`，不和别的重任务同时跑；失败时先看有没有别的 node 进程在跑（PowerShell：`Get-CimInstance Win32_Process -Filter "Name='node.exe'"`），空闲后重跑。
-- **发现日期和来源**：2026-12-22 本机排查（当时执行：有别的 vitest 在跑时成批失败，空闲时全过）；`unify-backend-typescript` 的 tasks.md G-unit 写了「SFTP cases time out in batches under load; rerun before calling it a regression」。2026-12-24 没有复现负载场景；本机空闲时 daemon 全量（`--maxWorkers=2`）634 通过、27 跳过（执行）。
+- **发现日期和来源**：2026-12-22 本机排查（当时执行：有别的 vitest 在跑时成批失败，空闲时全过）；`unify-backend-typescript` 的 tasks.md G-unit 写了「SFTP cases time out in batches under load; rerun before calling it a regression」。2026-12-24 又出现一次（执行）：另一个项目的 e2e vitest 在跑（7 个 node 进程）时，daemon 全量有 1 条失败（`sftp_hardening.test.ts` 的「lists a 20,000-entry directory completely」）；紧接着单独重跑这个文件又失败 1 条（`HookTimeoutError: Hook timed out in 10000ms`）；之后同样负载下，改动前的代码跑 1 次、改动后的代码跑 2 次，都全部通过；之后的全量（5 个 node 进程）634 通过、27 跳过。
 - **状态**：只记录。改成按进度等待、放宽超时的方案提过，没有实施。
 
 ## W4 自动更新覆盖已加载的原生二进制文件会失败

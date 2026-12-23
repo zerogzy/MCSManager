@@ -409,3 +409,114 @@ CodeQL 的语言矩阵从 `["javascript", "typescript"]` 改成 `["javascript-ty
 **仍需注意**：
 - workflow 的改动需要你推送后在 GitHub 上看实际运行结果；
 - 本文件本身原来就不符合 prettier 格式（`main` 上的版本已经如此），lint 不检查 Markdown，这次没有整体重排。
+
+---
+
+## 第三批
+
+分支 `chore/small-fixes-3`（基于 `main` 的 `10e062db`），2026-12-24。四项各一个提交，最后是这份文档的提交。证据标签同上（执行 / 工具 / 阅读）。
+
+| 项 | 提交 | 标题 |
+| --- | --- | --- |
+| C1 | `3ef4a6e2` | docs: record the Linux-only and zh_CN-only development limits |
+| C2 | `b384a501` | docs: record what a zh_CN-first string needs to pass the checks |
+| C3 | `dc436725` | test: resolve common's dependencies from the app in vitest like webpack |
+| C4 | `58e1c795` | build: upgrade gglint to 0.8.0 in the dev dependency and the action |
+
+### C1 两条阶段性开发限制写进仓库（`3ef4a6e2`）
+
+**问题**：「只专注 Linux」「语言只专注中文」两条限制只在对话和个人记忆里，仓库里没有；AGENTS.md §7 的 i18n 约定（en_US 是源文本、其他语言是它的翻译、`auto-translate.mjs` 维护其他语言）读起来像是每次都要补全所有语言。
+
+**改了什么**：
+- AGENTS.md 开头加一句指向 §11；新增 §11「当前阶段的开发限制」：11.1 只专注 Linux、11.2 语言只专注中文，各写含义、不做什么、不能删什么、验证以什么为准，并说明是阶段性限制；
+- §7 的「源文本」一条和 §7.2 指向 §11.2；顺手把 §4 里「i18n 工具（见 §6）」改成 §7（原来指错了章节）；
+- 新建 [`windows-known-issues.md`](windows-known-issues.md)，登记 W1–W5，以及不算问题的相关记录（Docker 套件在非 Linux 上跳过、`fs.chmod`、L7）。
+
+**来源核实**：
+- W1 fs-extra 不重试：design.md D10 表格 `remove`/`removeSync` 一行（阅读）；`daemon/node_modules/fs-extra` 是 11.4.1，`lib/remove/index.js` 直接调用 `fs.rm(path, { recursive: true, force: true })`，没有 `maxRetries`（执行）。D10 原文写的是 `EBUSY`/`ENOTEMPTY`/`EPERM` 三种错误码，记录里照原文写全。9.1.0 的 rimraf 重试逻辑没有重新看（本机已没有 9.1.0），沿用 design.md 的阅读结论；
+- W2 tar：同一 worktree 里 Git Bash 下 `upgrade.test.ts` 1 失败 35 通过，错误是 `tar (child): Cannot connect to C: resolve failed`；PowerShell 下 36 个全过（执行）；
+- W3 SFTP：来源是 2026-12-22 的本机排查和 tasks.md 的 G-unit 说明；这次在 C3 期间又遇到一次，见下文「整体验证」；
+- W4 自动更新覆盖原生二进制、W5 PowerShell 5.1 的 `PSModulePath`：分别从 `docs/auto-update.md` 和本文 B2 搬来链接。其他文档里没有找到别的 Windows 特有问题（阅读：对 `docs/`、`DEVELOPMENT.md`、`.agents/skills/`、归档方案搜索 `windows`）。
+
+**验证**：只改文档。新文件按 prettier 格式化；AGENTS.md 在 `main` 上就不符合 prettier 格式，没有整体重排。
+
+**风险和回滚**：`git revert 3ef4a6e2`（C2 在同两个文件上追加了内容，要先回滚 C2）。
+
+### C2 「只保证中文」会不会被检查挡住（`b384a501`）
+
+**做法**（执行）：临时在 `languages/zh_CN.json` 末尾加 `TXT_CODE_zhOnlyProbe`，在 `daemon/src/routers/info_router.ts`、`panel/src/app/routers/filemananger_router.ts`、`frontend/src/views/SsoBindLogin.vue` 各用一次，再加三个临时测试打印运行时结果；试完 `git reset` + `git checkout -- .` 撤掉，工作区确认干净。
+
+**结果**：
+
+| 检查 / 运行时 | 只有 zh_CN 有这条 key | 结论 |
+| --- | --- | --- |
+| `npm run lint -- --max-warnings 0` | 通过 | 不挡 |
+| common/daemon/panel `npm run typecheck`，前端 `npm run type-check` | 全部退出码 0 | 不挡 |
+| 单元测试 | common 219、daemon 634 通过 27 跳过、panel 393、frontend 497，全部通过 | 不挡 |
+| `npm run i18n` | 退出码 0；不碰这条 key（已经是 `TXT_CODE_` 开头），也不往 en_US 补 | 不挡 |
+| `npm run sort-lang-keys` | 退出码 0；12 个文件大量重排（`main` 上的文件本来就不是这个顺序），key 保留 | 不挡（它是整理工具） |
+| `npm run scan-useless-key` | Windows 上内存耗尽崩溃（W6）；手动把排除参数换成 `node_modules\` 运行后，这条 key 被从 zh_CN 里**删掉** | 会删 key |
+| 运行时：前端 / daemon / panel，中文 | 显示中文 | |
+| 运行时：英文、日文 | 三端都直接显示 `TXT_CODE_zhOnlyProbe` | 不回退成中文 |
+| 对照：key 同时在 zh_CN 和 en_US | 英文、日文三端都显示 en_US 的文本 | 其他语言回退到 en_US |
+
+- 没有任何检查要求 zh_CN、en_US 以外的语言齐全，**不需要放宽任何检查**。daemon/panel 的 `language_resources.test.ts`、前端 `catalogCompile.test.ts`、`initI18n.test.ts` 只要求 12 个语言文件都在、每种语言能切换、已有的 key 能渲染（阅读 + 上面的执行结果）。
+- 也没有检查会因为 en_US 缺 key 而失败；但规格「Language catalogs remain synchronized」要求 en_US 也有，运行时缺了会在非中文界面显示 key 名，`scan-useless-key` 以 en_US 为准会删掉它。所以新增文案最少改：**源码 + zh_CN.json + en_US.json**。
+- 顺带发现（执行）：`npm run i18n` 每次都会把 `frontend/src/lang/__test__/i18nComposition.test.ts` 里有意写的 `t("greet", ...)` 改写成 `TXT_CODE_2df8175b`，并往两个语言文件加 `"TXT_CODE_2df8175b": "greet"`。这在 `main` 上就是如此；`i18-scanner.config.js` 的 `input` 没有排除测试文件。没有修（改扫描范围不在这批的范围内），在 AGENTS.md §7.2 写明提交前撤掉这三处；`scan-useless-key` 除了探针 key，还删了别的 638 行（大概是动态拼接使用、扫描不到字面量的 key），也写进了 W6 的影响。
+
+**改了什么**：AGENTS.md 新增 §11.3（结论和依据），§11.2 注明 en_US 是例外，§7.2 补上测试文件被改写和「两个语言文件写入的都是字面量原文」；`windows-known-issues.md` 新增 W6。
+
+**风险和回滚**：只改文档。`git revert b384a501`。
+
+### C3 vitest 解析 common 依赖的方式和打包对齐（`dc436725`）
+
+**问题**（执行）：daemon/panel 的 vitest 配置只有两个别名，测试里 `common/src` 引用的第三方包解析到 `common/node_modules`，而 webpack 产物用的是应用自己的 `node_modules`。改动前用临时测试导入 `mcsmanager-common`，读 `require.cache` 里的路径：daemon、panel 两边 `compressing`、`fs-extra`、`iconv-lite`、`node-stream-zip`、`os-utils` 五个包全部来自 `common/node_modules`。
+
+**根因**：vitest 按导入者所在目录做 Node 解析，`common/src` 的导入者在 common 下面；`common/src/upgrade.ts` 里的 `compressing`、`node-stream-zip` 还是用 `require()` 加载的，`require()` 不经过 vitest/vite 的解析，任何 vitest 配置都管不到。
+
+**改了什么**：
+- `daemon/vitest.config.mts`、`panel/vitest.config.mts`：`resolve.dedupe` 设为 `common/package.json` 的 `dependencies` 键名（配置里直接读文件，不手抄名单；common 增减依赖时自动跟上，和 `scripts/check-backend-deps.mjs` 用的是同一份来源）；
+- `common/src/upgrade.ts`：两处 `require()` 改为 `import * as compressing from "compressing"`、`import StreamZip from "node-stream-zip"`。两个包都自带类型声明（原注释说没有，已过时），三个包的 `npm run typecheck` 0 错误，所以去掉了 `any`；
+- AGENTS.md §2 补一句：vitest 也从应用自己的 `node_modules` 解析，`common/src` 里引第三方包要用 `import`、不要用 `require()`。
+
+**验证**（执行）：
+- 改动后同一个探针：daemon 五个包全部来自 `daemon/node_modules`，panel 全部来自 `panel/node_modules`；
+- 对照：只加 `dedupe`、`upgrade.ts` 保持 `require()` 时，`compressing`、`node-stream-zip` 仍来自 `common/node_modules`，其余三个来自 daemon，说明 `upgrade.ts` 的改动是必要的；
+- common 219、daemon 634 通过 27 跳过、panel 393 通过（daemon 第一次全量有 1 条 SFTP 负载失败，见 W3 和下文）；
+- `BUNDLE=1 npm run build`：daemon、panel 都成功，警告数和以前一样（daemon 1 条、panel 2 条，都来自 log4js）；`node scripts/check-backend-deps.mjs` 通过；
+- `npm run lint` 0 问题。
+
+**没做的**：探针测试是临时的，没有留下一个永久的「解析位置」测试（要的话可以把探针改成断言，放进 daemon/panel 的测试里）。没有跑 `check-backend-deps.mjs --bundle`（它要 `build.sh` 的完整产物），common 改的只是导入写法，webpack 对 `import` 和 `require` 都按同一条 rule 解析。
+
+**风险和回滚**：测试里 common 的依赖改用应用自己的那一份；三个包的范围相同、版本相同（`fs-extra` 两边都是 11.4.1），行为不变。`upgrade.ts` 改成 ESM 导入，webpack 产物里由 `esModuleInterop` 处理默认导入，`upgrade.test.ts` 的 zip / tar.gz 用例覆盖这两个包。回滚：`git revert dc436725`。
+
+### C4 gglint 0.6.0 → 0.8.0（`58e1c795`）
+
+**变更日志**（工具：`gh api repos/corridor/gglint/releases`）：
+- 0.7.0：新增 `gglint slim claude-desktop` / `codex-desktop`，修复 `slim claude`。和 `secrets` 无关；
+- 0.8.0：`gglint secrets` 改为读取任意深度的 agent 文件（嵌套的 `AGENTS.md`、`.claude/skills/` 下的全部文件等），并说明「今天通过的仓库升级后可能出现新的发现」；新增十种 agent 的文件；减少误报（skill 里的示例、模板、`process.env.X` 等）；用 git 索引列文件。
+- 命令行用法（`secrets`、`secrets --staged`）和 action 的输入（`command`、`comment`）都没变：v0.6.0 和 v0.8.0 两个提交的 `action.yml` 只差默认版本号一行（工具：下载两份对比）。没有破坏性变更。
+
+**改了什么**：根目录 `@gglint/cli` `^0.6.0` → `^0.8.0`（`npm install -D`，lock 由 npm 生成，只变了 `@gglint/cli` 和 6 个平台包，`resolved` 全部是 `https://registry.npmjs.org`）；`agent-secrets.yml` 的 action 固定到 v0.8.0 的提交 `5c3d3568cfaa7548087beed067ee1dab28c02cb9`（`gh api .../git/ref/tags/v0.8.0`，轻量 tag，直接指向这个提交），注释写 `# v0.8.0`。
+
+**升级前后对比**（执行）：
+- 0.6.0 `gglint secrets`：检查 4 个文件，0 问题；0.8.0：检查 27 个文件，0 问题；
+- 27 个是仓库里被 git 跟踪的 agent 文件（`AGENTS.md`、`.cursor/rules/*.mdc` 3 个、`.agents/skills/**` 12 个（含 `.openspec-target`）、`.claude/skills/**` 11 个），共 30 个，减去 3 个指向 `.agents/skills` 的符号链接（`.codex/skills`、`.cursor/skills`、`.opencode/skills`）。把这 27 个文件显式传给两个版本：0.6.0 仍只检查其中 4 个，0.8.0 检查 27 个，都是 0 问题。差异完全来自 0.8.0「读任意深度」这一条，没有说不清的差异；
+- `gglint secrets --staged`（pre-commit 钩子用的形式）在 0.8.0 下正常运行，这批后两个提交的钩子都是 0.8.0 跑的；
+- `npm install-scripts ls`：没有未审查的安装脚本；`npm ci --strict-allow-scripts --dry-run` 在 darwin/arm64、linux/x64 musl、linux/x64 glibc 三种组合下都退出码 0；
+- 本机没有 actionlint，这次没有检查 workflow（只改了一个提交 sha）；没有在 GitHub 上实际运行 `agent-secrets.yml`。
+
+**风险和回滚**：之后 skill 文件里新写的内容也会被检查，可能出现以前不会报的发现（按 gglint 的提示处理，不要加忽略）。回滚：`git revert 58e1c795`，再在根目录 `npm install` 让 `node_modules` 回到 0.6.0。
+
+### 第三批整体验证（全部提交之后）
+
+全部是执行结果，在 PowerShell 里运行：
+- 根目录 `npm run lint -- --max-warnings 0`：退出码 0；
+- common / daemon / panel `npm run typecheck`：退出码都是 0；
+- 单元测试：common 7 个文件 219 个用例通过；daemon（`--maxWorkers=2`）46 个文件通过、1 个跳过，634 个用例通过、27 个跳过；panel 25 个文件 393 个用例通过；frontend 41 个文件 497 个用例通过；
+- `node scripts/check-backend-deps.mjs`：通过（5 个运行依赖范围一致，5 条 knip 豁免都是 common 的运行依赖）。
+- 过程中 daemon 第一次全量（C3 之后，另一个项目的 e2e vitest 在跑）有 1 条 SFTP 用例失败，单独重跑又失败 1 次，之后改动前后的代码都能通过，最后的全量也通过。按 W3 处理，没有排查。
+
+**顺带发现（没有处理）**：
+- `npm run knip` 在 `main` 上就以退出码 1 结束（57 个未使用导出、21 个未使用导出类型、1 个未使用枚举成员，以及 5 条「Remove from knip.json → ignoreDependencies」配置提示）。这批改动前后的输出逐行相同（执行：用改动前的 `upgrade.ts` 跑一次对比）。其中配置提示和 AGENTS.md「这份名单不能删」的说法看起来矛盾，建议单独看一下 knip 为什么认为这些豁免不再需要；
+- `npm run i18n` 改写测试文件、`scan-useless-key` 在 Windows 上崩溃，见 C2 和 W6。
