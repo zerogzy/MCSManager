@@ -115,12 +115,16 @@ async function initI18n(lang: string) {
     }
   }
 
-  i18n = createI18n({
-    allowComposition: true,
+  i18n = createAppI18n(lang, messages);
+}
+
+// The options every app i18n instance is created with (exported for tests).
+export function createAppI18n(locale: string, localeMessages: Record<string, any>) {
+  return createI18n({
     globalInjection: true,
-    locale: lang,
+    locale,
     fallbackLocale: toStandardLang("en_us"),
-    messages: messages
+    messages: localeMessages
   });
 }
 
@@ -178,19 +182,18 @@ const isEmptyTranslation = (value: unknown): boolean =>
   value === "" || value === null || value === undefined;
 
 // Resolve a translation, falling back to English when the current locale has no
-// message (missing key) or an empty string for the key. Object/array params are
-// preserved so interpolation keeps working in the English fallback.
+// message (missing key) or an empty string for the key. The first object/array
+// argument is kept as the interpolation values for the English fallback.
+//
+// The locale is passed as an option: since vue-i18n 11 a string second argument
+// is a default message, so t(key, "en_us") would return the text "en_us".
 export function resolveWithEnglishFallback(translate: TranslateFn, args: any[]): string {
   const primary = translate(...args);
   if (!isEmptyTranslation(primary)) return primary;
 
   const [key, ...rest] = args;
-  const englishArgs: any[] = [key, "en_us"];
-  for (const arg of rest) {
-    if (arg !== null && typeof arg === "object") englishArgs.push(arg);
-  }
-
-  const english = translate(...englishArgs);
+  const values = rest.find((arg) => arg !== null && typeof arg === "object") ?? {};
+  const english = translate(key, values, { locale: "en_us" });
   return isEmptyTranslation(english) ? primary : english;
 }
 
