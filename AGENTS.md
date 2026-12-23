@@ -96,7 +96,7 @@ description: 所有 AI 助手（Claude、Cursor 等）共用的核心项目规�
 
 - **前端（Vue）**：使用来自 `@/lang/i18n` 的 `t()`（vue-i18n）。**后端/daemon**：使用来自 `panel/src/app/i18n` / `daemon/src/i18n` 的 `$t()`（i18next）。
 - 键使用 `TXT_CODE_` 前缀。两种风格并存：手工编写的描述性键（`TXT_CODE_system_instance.autoStart`）和自动生成的 `TXT_CODE_<crc32hex>` 键。
-- 源文本：`languages/en_US.json` 中简短、正确的英文；其他语言是它的翻译。**当前阶段**只保证 `languages/zh_CN.json`，其他语言暂停补翻译和验证，见 §11.2。
+- 源文本：`languages/en_US.json` 中简短、正确的英文；其他语言是它的翻译。**当前阶段**只保证 `languages/zh_CN.json`，其他语言暂停补翻译和验证，新 key 在 `en_US.json` 里可以直接留中文原文，见 §11.2、§11.3。
 
 ### 7.1 带参数的字符串：占位符语法不同
 
@@ -171,4 +171,5 @@ const errorMsgWithParams = $t("TXT_CODE_INSTANCE_ERROR", {
 
 - **检查不会挡**：只有 `zh_CN.json` 有这条 key 时，`npm run lint`、common/daemon/panel 的 `npm run typecheck`、前端 `npm run type-check`、四个包的单元测试全部通过。没有任何检查要求 zh_CN、en_US 以外的语言齐全：daemon/panel 的 `language_resources.test.ts` 和前端 `catalogCompile.test.ts`、`initI18n.test.ts` 只要求 12 个语言文件都在、每种语言能切换、已有的 key 能渲染，不比较各语言的 key 是否一致。
 - **但 `en_US.json` 必须有**：一是规格 `openspec/specs/internationalized-user-facing-text/spec.md` 的「Language catalogs remain synchronized」要求新 key 同时在 zh_CN 和 en_US；二是运行时 zh_CN 以外的语言都回退到 en_US（前端 `fallbackLocale` 和 `resolveWithEnglishFallback`，daemon/panel 的 i18next `fallbackLng: "en_us"`）：en_US 没有这条 key 时，英文和其他语言界面在前端、daemon、panel 都**直接显示 key 名**（如 `TXT_CODE_xxx`），不会回退成中文；en_US 有时，其他语言显示 en_US 的文本；三是 `npm run scan-useless-key` 以 en_US 为准，en_US 里没有的 key 会从**所有**语言文件里删掉，包括 zh_CN。
-- **怎么写**：`npm run i18n` 会同时写这两个文件（见 §7.2）；手写描述性 key 时两个文件各加一行。`en_US.json` 里按 §7 写英文；当前阶段它的译文不在验证范围内。
+- **怎么写**：`npm run i18n` 会同时写这两个文件（见 §7.2）；手写描述性 key 时两个文件各加一行。
+- **`en_US.json` 里写什么**：当前阶段新 key 的值可以直接留中文原文（`npm run i18n` 写进去的就是它），不用翻译成英文，占位符照原样保留；手写 key 时把 zh_CN 的值原样抄一份。已有的英文不要改回中文。代价是英文和其他语言界面上，这些新文案显示中文而不是 key 名。这和规格「English locale is selected」场景（英文界面得到英文译文）不一致，是限制期间有意留下的欠账：解除限制时，扫出 `en_US.json` 里含中文字符的值，一次性翻译成英文，再同步其他语言。
