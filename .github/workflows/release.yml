@@ -14,7 +14,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v7
         with:
-          node-version: 26.x
+          node-version-file: .nvmrc
 
       - name: Install dependencies
         run: |
@@ -46,13 +46,22 @@ jobs:
           cp LICENSE dist_linux/LICENSE
           cp LICENSE dist_windows/LICENSE
 
+      # The bundled node.exe is the exact version in .nvmrc (the same one CI
+      # builds and tests with), checked against nodejs.org's SHASUMS256.txt.
+      # To upgrade Node, change .nvmrc only.
       - name: Copy node runtime to windows build
         run: |
-          wget https://nodejs.org/download/release/latest-v26.x/win-x64/node.exe -O dist_windows/daemon/node_app.exe
+          NODE_VERSION="$(cat .nvmrc)"
+          wget "https://nodejs.org/dist/v${NODE_VERSION}/win-x64/node.exe" -O node.exe
+          wget "https://nodejs.org/dist/v${NODE_VERSION}/SHASUMS256.txt" -O SHASUMS256.txt
+          grep " win-x64/node.exe$" SHASUMS256.txt | sed 's| win-x64/node.exe$| node.exe|' | sha256sum -c -
+          mv node.exe dist_windows/daemon/node_app.exe
+          rm SHASUMS256.txt
           cp dist_windows/daemon/node_app.exe dist_windows/web/node_app.exe
 
+      # Pinned launcher release. To upgrade, change the tag here.
       - name: Download MCSManager Desktop to windows build
-        run: wget https://github.com/MCSManager/MCSManager-Desktop/releases/latest/download/mcsmanager-desktop.exe -O dist_windows/mcsmanager-desktop.exe
+        run: wget https://github.com/MCSManager/MCSManager-Desktop/releases/download/v2.2/mcsmanager-desktop.exe -O dist_windows/mcsmanager-desktop.exe
 
       - name: Create archive
         run: |

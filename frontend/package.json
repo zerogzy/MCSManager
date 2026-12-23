@@ -1,6 +1,9 @@
 {
   "name": "mcsmanager-ui",
   "version": "1.0.0",
+  "engines": {
+    "node": ">=26"
+  },
   "scripts": {
     "dev": "vite --host",
     "build": "run-s type-check build-only",

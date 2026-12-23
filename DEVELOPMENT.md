@@ -65,7 +65,7 @@ wget https://github.com/MCSManager/Zip-Tools/releases/download/latest/7z_linux_x
 ./install-dependents.bat
 ```
 
-需要 Node.js 26（自带 npm 11）。安装在严格模式下运行：第三方依赖的安装脚本一律不运行，新增依赖如果带安装脚本，安装会失败，需要先审查并登记，见 [依赖安装脚本策略](docs/dependency-install-scripts.md)。
+需要 Node.js 26（自带 npm 11），各包的 `engines` 写的是 `>=26`。仓库根目录的 `.nvmrc` 固定了 CI 构建测试和 Windows 发布包自带 `node.exe` 用的版本；升级 Node 时只改 `.nvmrc`，再按 [2026-12 小修记录](docs/maintenance/2026-12-small-fixes.md) 的 L5 一节检查其余固定版本。安装在严格模式下运行：第三方依赖的安装脚本一律不运行，新增依赖如果带安装脚本，安装会失败，需要先审查并登记，见 [依赖安装脚本策略](docs/dependency-install-scripts.md)。
 
 #### 4. 运行 MCSManager
 

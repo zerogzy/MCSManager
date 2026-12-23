@@ -1,6 +1,9 @@
 {
   "name": "mcsmanager-panel",
   "version": "10.22.3",
+  "engines": {
+    "node": ">=26"
+  },
   "daemonVersion": "4.19.5",
   "description": "Provide MCSManager with the ability to connect and control all Daemons, and provide API services for the front end.",
   "scripts": {

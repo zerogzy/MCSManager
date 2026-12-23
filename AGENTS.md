@@ -66,7 +66,7 @@ description: 所有 AI 助手（Claude、Cursor 等）共用的核心项目规�
 
 ## 4. 命令
 
-- 安装：`./install-dependents.sh`（或 `.bat`）：安装所有依赖包并构建 `common`（根目录的 `npm run preview-build` 实际上是构建 common，尽管名字不像）。Node.js 26（LTS）+（CI 运行 26.x）。
+- 安装：`./install-dependents.sh`（或 `.bat`）：安装所有依赖包并构建 `common`（根目录的 `npm run preview-build` 实际上是构建 common，尽管名字不像）。Node.js 26（LTS）+（各包 `engines` 要求 `>=26`；CI 和 Windows 发布包自带的 node.exe 用 `.nvmrc` 里的固定版本）。
 - 依赖安装脚本：所有安装都在严格模式下运行（每个包目录的 `.npmrc` 里有 `strict-allow-scripts=true`），第三方依赖的安装脚本一律不运行，每一个都在所在包的 `package.json#allowScripts` 里登记了允许或拒绝。新增或升级的依赖带安装脚本时，安装会以 `ESTRICTALLOWSCRIPTS` 失败：先审查脚本，再在该包目录里用 `npm install-scripts approve` / `deny` 登记，并在 [`docs/dependency-install-scripts.md`](docs/dependency-install-scripts.md) 里写明理由。禁止使用 `--dangerously-allow-all-scripts`、`npm install-scripts approve --all`，也不要在提交的安装命令上加 `--ignore-scripts` 来绕过。
 - 依赖漏洞：`npm audit` 仍报告、但有意暂缓处理的条目（漏洞编号、为什么触发不了、什么时候重新评估、为什么不用 overrides）记录在 [`docs/dependency-audit-deferred.md`](docs/dependency-audit-deferred.md)。不要为了让 `npm audit` 不报而加 `overrides`；处理或新增暂缓项时同步更新该文档。
 - 开发：`npm run dev`（同时运行三个）或 `npm run panel` / `npm run daemon` / `npm run frontend`（每个都是 nodemon → `npm run build` → 运行 `production/app.js`）。

@@ -85,7 +85,7 @@ cd <deploy-dir>\daemon; node --enable-source-maps --max-old-space-size=8192 app.
 cd <deploy-dir>\web;    node --enable-source-maps --max-old-space-size=8192 app.js   # add --open to auto-open the browser
 ```
 
-- `node_app.exe` in `prod-scripts/windows/start.bat` is the **node binary bundled with the official release package**; source-built artifacts require Node.js 26 (LTS) or newer (CI runs 26.x).
+- `node_app.exe` in `prod-scripts/windows/start.bat` is the **node binary bundled with the official release package**; source-built artifacts require Node.js 26 (LTS) or newer (`engines`). CI and that bundled node.exe use the exact version in `.nvmrc`.
 - **Panel only** — `--Unsafe-Integration-Test-Mode=<key>` (name case-insensitive) disables panel auth: any request with an `x-request-api-key` header equal to `<key>` bypasses all permission checks. For automated integration tests only; never enable on production. See `DEVELOPMENT.md` §"Unsafe Integration-Test Mode".
 - Default ports: web panel **23333**, daemon **24444** (`ws://localhost:24444`).
 - **First startup**: when the user count is 0, the frontend enters the installation wizard (backend `/install` in `login_router.ts`), where you create the first admin account (permission 10). There is no default root password.
