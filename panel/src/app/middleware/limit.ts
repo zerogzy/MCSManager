@@ -9,7 +9,9 @@ const SPEED_LIMIT_KEY = "SpeedLimit";
 
 export function speedLimit(seconds: number, errMsg?: string) {
   return async (ctx: Context, next: Function) => {
-    const requestPath = ctx.URL.pathname;
+    // ctx.path comes from the request line only. ctx.URL is built from the Host
+    // header, so a Host such as "x/1?" would change the key and bypass the cooldown.
+    const requestPath = ctx.path;
     const user = getUserFromCtx(ctx);
 
     if (!user) throw new Error($t("TXT_CODE_permission.forbidden"));
