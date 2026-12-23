@@ -18,7 +18,7 @@ Test-server operations beyond task 8.2 (which follows `.local/remote-test-server
 
 ## 1. Code that no longer relies on DOM typings or on a shared socket.io copy
 
-- [ ] 1.1 Make `InstanceStreamListener` (`common/src/instance_stream.ts`) generic over a structural socket type (`id`, `connected`, `emit`) and adapt `daemon/src/service/system_instance.ts`; verify `cd daemon && npx --no -- tsc -p tsconfig.test.json --noEmit` no longer reports the three `system_instance.ts` socket errors, `npx --no -- tsc -p tsconfig.json --noEmit` passes in common and daemon, `cd common && npm test` and `cd daemon && npm test -- --maxWorkers=2` pass
+- [x] 1.1 Make `InstanceStreamListener` (`common/src/instance_stream.ts`) generic over a structural socket type (`id`, `connected`, `emit`) and adapt `daemon/src/service/system_instance.ts`; verify `cd daemon && npx --no -- tsc -p tsconfig.test.json --noEmit` no longer reports the three `system_instance.ts` socket errors, `npx --no -- tsc -p tsconfig.json --noEmit` passes in common and daemon, `cd common && npm test` and `cd daemon && npm test -- --maxWorkers=2` pass
 - [ ] 1.2 Type `IntervalJob` in `daemon/src/service/system_instance_control.ts` with Node's timer handle and a `() => void` callback; verify `cd daemon && npx --no -- tsc -p tsconfig.json --noEmit --lib es2022` (no DOM) reports no error in that file and `npm test -- --maxWorkers=2` passes
 - [ ] 1.3 Check the OAuth token response shape in `panel/src/app/service/sso_service.ts` before reading `access_token` (same result for a valid response, same error for a missing token); verify `cd panel && npx --no -- tsc -p tsconfig.json --noEmit` and `npm test` pass, including the SSO tests
 - [ ] 1.4 Run G-lint, G-types, G-unit for the group and commit

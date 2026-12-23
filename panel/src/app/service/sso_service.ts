@@ -221,8 +221,11 @@ async function oauth2TokenExchange(
     throw new Error(`OAuth 2.0 token exchange failed: ${res.status}`);
   }
 
-  const data = await res.json();
-  const accessToken = data.access_token;
+  const data: unknown = await res.json();
+  const accessToken =
+    typeof data === "object" && data !== null && "access_token" in data
+      ? data.access_token
+      : undefined;
   if (!accessToken) {
     throw new Error("OAuth 2.0 token response missing access_token");
   }

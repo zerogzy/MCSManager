@@ -77,9 +77,9 @@ class TaskConfig implements IScheduleTask {
 }
 
 class IntervalJob implements IScheduleJob {
-  public job: number = 0;
+  public job: NodeJS.Timeout;
 
-  constructor(private callback: Function, public time: number) {
+  constructor(private callback: () => void, public time: number) {
     this.job = setInterval(callback, time * 1000);
   }
 

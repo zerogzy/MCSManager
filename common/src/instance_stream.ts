@@ -1,12 +1,19 @@
-import { Socket } from "socket.io";
+// The members of a socket.io server socket that the listener uses. Typed
+// structurally so common does not depend on socket.io: each app passes its own
+// Socket type and gets it back in forwardViaCallback.
+export interface InstanceStreamSocket {
+  readonly id: string;
+  readonly connected: boolean;
+  emit(event: string, ...args: any[]): unknown;
+}
 
 // Application instance data stream forwarding adapter
-export default class InstanceStreamListener {
-  public readonly listenMap = new Map<string, Socket[]>();
+export default class InstanceStreamListener<S extends InstanceStreamSocket = InstanceStreamSocket> {
+  public readonly listenMap = new Map<string, S[]>();
 
   public constructor() {}
 
-  public requestForward(socket: Socket, instanceUuid: string) {
+  public requestForward(socket: S, instanceUuid: string) {
     if (this.listenMap.has(instanceUuid)) {
       const sockets = this.listenMap.get(instanceUuid);
       if (!sockets) return;
@@ -21,7 +28,7 @@ export default class InstanceStreamListener {
     }
   }
 
-  public cannelForward(socket: Socket, instanceUuid: string) {
+  public cannelForward(socket: S, instanceUuid: string) {
     if (!this.listenMap.has(instanceUuid))
       throw new Error(`The specified ${instanceUuid} does not exist in the listening table`);
     const socketList = this.listenMap.get(instanceUuid);
@@ -37,7 +44,7 @@ export default class InstanceStreamListener {
     });
   }
 
-  public forwardViaCallback(instanceUuid: string, callback: (socket: Socket) => void) {
+  public forwardViaCallback(instanceUuid: string, callback: (socket: S) => void) {
     if (this.listenMap.has(instanceUuid)) {
       const sockets = this.listenMap.get(instanceUuid);
       sockets?.forEach((socket) => {
