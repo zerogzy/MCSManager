@@ -82,7 +82,8 @@ describe("POST /protected_schedule trigger validation", () => {
   ])("rejects %s without forwarding", async (_, type, time) => {
     const res = await register({ type, time });
     expect(res.status).toBe(500);
-    const body = await res.json();
+    // The panel's error response: { status, data: <rendered message> }.
+    const body = (await res.json()) as { status: number; data: unknown };
     expect(body.status).toBe(500);
     expect(typeof body.data).toBe("string");
     expect(body.data).not.toContain("TXT_CODE_"); // rendered through i18n

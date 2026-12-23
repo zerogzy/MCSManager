@@ -148,12 +148,14 @@ describe("auth: login + token + forgery", () => {
     // requestPanel only injects x-requested-with when `cookie:` is passed.
     // By setting `Cookie:` via `headers:` instead we send the real u1 session
     // WITHOUT the Ajax header -> ajaxError 403 fires before the token check.
+    const cookie = world.u1.cookie;
+    if (!cookie) throw new Error("u1 has no session cookie (setup did not run)");
     const r = await requestPanel({
       method: "GET",
       path: "/instance",
       token: world.u1.token,
       query: { daemonId: di(), uuid: "any" },
-      headers: { Cookie: world.u1.cookie }
+      headers: { Cookie: cookie }
     });
     expect(r.httpStatus).toBe(403);
     expect(String(r.data)).toMatch(/xmlhttprequest|x-requested-with|ajax|header/i);

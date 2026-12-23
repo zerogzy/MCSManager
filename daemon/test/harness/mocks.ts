@@ -28,7 +28,11 @@ export function mockGlobalConfig(overrides: Record<string, any> = {}) {
   };
 }
 
-export function fakeInstance(uuid: string, overrides: Record<string, any> = {}) {
+// Generic over the overrides so a test keeps the types of the members it adds.
+export function fakeInstance<O extends Record<string, any> = Record<string, never>>(
+  uuid: string,
+  overrides: O = {} as O
+) {
   return {
     instanceUuid: uuid,
     config: { extraConfig: {}, nickName: uuid, startCommand: "", stopCommand: "", type: "universal", processType: "general", ...overrides.config },

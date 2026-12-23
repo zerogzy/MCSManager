@@ -4,6 +4,7 @@ import os from "node:os";
 import { promisify } from "util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeInstance } from "../../../test/harness/mocks";
+import type Instance from "../../entity/instance/instance";
 import logger from "../log";
 
 vi.mock("node:child_process", async () => {
@@ -22,14 +23,17 @@ const execPromise = vi.mocked(promisify(exec));
 const MB = 1024 * 1024;
 let service: typeof import("../disk_limit_service").default;
 
+// The fake implements the members DiskLimitService reads and stands in for an
+// Instance; its own mock types stay visible to the assertions.
 function instance(uuid: string, info = {}) {
-  return fakeInstance(uuid, {
+  const fake = fakeInstance(uuid, {
     config: { docker: { maxSpace: 1 } },
     info,
     isGlobalInstance: () => false,
     status: vi.fn(() => 1),
     println: vi.fn()
   });
+  return fake as unknown as Instance & typeof fake;
 }
 
 function deferredScan() {

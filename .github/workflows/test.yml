@@ -63,6 +63,14 @@ jobs:
           chmod a+x ./install-dependents.sh
           ./install-dependents.sh
 
+      # Source and test code of the backend packages (the webpack build only
+      # type-checks source reachable from app.ts, vitest none at all).
+      - name: Type check - common, daemon, panel (incl. tests)
+        run: |
+          (cd common && npm run typecheck)
+          (cd daemon && npm run typecheck)
+          (cd panel && npm run typecheck)
+
       - name: Download daemon platform binaries
         run: wget --input-file=lib-urls.txt --directory-prefix=daemon/lib/
 

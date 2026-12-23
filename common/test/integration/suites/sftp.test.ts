@@ -148,7 +148,7 @@ describe("sftp: SFTP access to instance workspaces (real daemon + panel + ssh2 c
     const bad = await setNodeSftpAddress("127.0.0.1:2222");
     expect(bad.httpStatus).not.toBe(200);
     expect(String(bad.data)).toMatch(/port|端口/i);
-    const list = await requestPanel({ path: "/service/remote_services_list", key: world.key });
+    const list = await requestPanel({ method: "GET", path: "/service/remote_services_list", key: world.key });
     const node = (list.data || []).find((n: any) => n.uuid === di());
     expect(node.sftpAddress ?? "").toBe("");
   });
@@ -156,7 +156,7 @@ describe("sftp: SFTP access to instance workspaces (real daemon + panel + ssh2 c
   it("set the node SFTP address", async () => {
     const r = await setNodeSftpAddress("127.0.0.1");
     expect(r.httpStatus, JSON.stringify(r.raw).slice(0, 200)).toBe(200);
-    const list = await requestPanel({ path: "/service/remote_services_list", key: world.key });
+    const list = await requestPanel({ method: "GET", path: "/service/remote_services_list", key: world.key });
     expect((list.data || []).find((n: any) => n.uuid === di()).sftpAddress).toBe("127.0.0.1");
   });
 
@@ -380,7 +380,7 @@ describe("sftp: SFTP access to instance workspaces (real daemon + panel + ssh2 c
   it("session summaries and password changes reach the operation log; no secrets are logged", async () => {
     await waitFor(
       async () => {
-        const r = await requestPanel({ path: "/overview/operation_logs", key: world.key, query: { limit: 200 } });
+        const r = await requestPanel({ method: "GET", path: "/overview/operation_logs", key: world.key, query: { limit: 200 } });
         const items: any[] = r.data || [];
         return items.some(
           (x) => x.type === "instance_file_sftp_session" && x.instance_id === iu() && x.uploads >= 1
@@ -388,7 +388,7 @@ describe("sftp: SFTP access to instance workspaces (real daemon + panel + ssh2 c
       },
       { timeout: 20000, interval: 1000, msg: "sftp session summary in the operation log" }
     );
-    const r = await requestPanel({ path: "/overview/operation_logs", key: world.key, query: { limit: 200 } });
+    const r = await requestPanel({ method: "GET", path: "/overview/operation_logs", key: world.key, query: { limit: 200 } });
     const items: any[] = r.data || [];
     const actions = items
       .filter((x) => x.type === "user_sftp_password_change")

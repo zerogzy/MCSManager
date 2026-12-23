@@ -10,7 +10,7 @@ import type Instance from "../../entity/instance/instance";
 import type FileManager from "../system_file";
 import type { SftpCredentialStore, SftpIdentity } from "./credential_store";
 import { SFTP_LIMITS, SftpConnectionLimiter, SftpRateLimiter } from "./limits";
-import { attachSftpHandler } from "./sftp_handler";
+import { attachSftpHandler, type SftpFlowState } from "./sftp_handler";
 import { SftpSessionStats, type SftpSessionSummary } from "./session_stats";
 
 // Embedded SFTP-only server (design D1, D7, D8).
@@ -91,7 +91,7 @@ export class SftpServer {
   private readonly limiter: SftpConnectionLimiter;
   private readonly limits: typeof SFTP_LIMITS;
   // Live SFTP sessions, for flowStates().
-  private readonly flows = new Set<{ userUuid: string; state: () => Record<string, any> }>();
+  private readonly flows = new Set<{ userUuid: string; state: () => SftpFlowState }>();
 
   constructor(private readonly options: SftpServerOptions) {
     this.limits = { ...SFTP_LIMITS, ...options.limits };

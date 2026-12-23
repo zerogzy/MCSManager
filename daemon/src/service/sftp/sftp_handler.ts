@@ -124,6 +124,17 @@ interface DirHandle {
 
 type Handle = FileHandle | DirHandle;
 
+/** Flow-control counters of one SFTP session, for tests and diagnostics. */
+export interface SftpFlowState {
+  queued: number;
+  active: number;
+  writeBytes: number;
+  unsent: number;
+  socket: number;
+  window: number | undefined;
+  opening: number;
+}
+
 export interface SftpHandlerContext {
   identity: SftpIdentity;
   instance: Instance;
@@ -847,7 +858,7 @@ export function attachSftpHandler(sftp: SFTPWrapper, ctx: SftpHandlerContext) {
     closeAll,
     handleCount: () => handles.size,
     // Introspection for tests and logs.
-    flowState: () => ({
+    flowState: (): SftpFlowState => ({
       queued: queue.length,
       active,
       writeBytes,

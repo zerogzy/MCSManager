@@ -1,0 +1,13 @@
+{
+  // Type-checks the tests too (npm run typecheck). vitest loads test files as
+  // ES modules, hence module "preserve" (import.meta is allowed).
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "preserve",
+    "noEmit": true,
+    "rootDir": "."
+  },
+  "include": ["src/**/*", "test/**/*", "global.d.ts"],
+  // Explicit: the inherited exclude would drop the test files again.
+  "exclude": []
+}

@@ -160,7 +160,10 @@ describe("Docker adapter exit state", () => {
   });
 
   it("finishes if the container disappears between inspect and attach", async () => {
-    container.modem.dial.mockImplementation((_options, callback) => callback(missing()));
+    container.modem.dial.mockImplementation(
+      (_options: unknown, callback: (error: unknown, stream?: PassThrough) => void) =>
+        callback(missing())
+    );
     streams[0].emit("end");
     await vi.advanceTimersByTimeAsync(2000);
     expect(exited).toHaveBeenCalledWith(0);

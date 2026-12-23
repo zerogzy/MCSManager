@@ -1,7 +1,7 @@
 import fs from "fs-extra";
 import os from "os";
 import path from "path";
-import { Client, utils, type ConnectConfig, type SFTPWrapper } from "ssh2";
+import { Client, utils, type ConnectConfig, type OpenMode, type SFTPWrapper } from "ssh2";
 import { vi } from "vitest";
 import FileManager from "../../src/service/system_file";
 import { sha256, SftpCredentialStore } from "../../src/service/sftp/credential_store";
@@ -210,7 +210,7 @@ export const p = {
     new Promise<string>((res, rej) => s.realpath(file, (e, r) => (e ? rej(e) : res(r)))),
   symlink: (s: SFTPWrapper, target: string, link: string) =>
     new Promise<void>((res, rej) => s.symlink(target, link, (e) => (e ? rej(e) : res()))),
-  open: (s: SFTPWrapper, file: string, flags: string) =>
+  open: (s: SFTPWrapper, file: string, flags: OpenMode) =>
     new Promise<Buffer>((res, rej) => s.open(file, flags, (e, h) => (e ? rej(e) : res(h)))),
   close: (s: SFTPWrapper, handle: Buffer) =>
     new Promise<void>((res, rej) => s.close(handle, (e) => (e ? rej(e) : res()))),
