@@ -283,3 +283,14 @@ Panel JSON responses SHALL carry a status/data/time envelope. An error body SHAL
 #### Scenario: Banned session cut surfaces as 404
 - **WHEN** a banned account's session is terminated mid-request
 - **THEN** the response is the HTTP 404 not-found envelope (current behavior)
+
+### Requirement: Cooldown Key Is the Request Path
+The per-user, per-path cooldown limiter SHALL derive its path from the request path only. Request headers such as `Host` MUST NOT change which cooldown a request counts against.
+
+#### Scenario: Cooldown ignores the Host header
+- **WHEN** a non-administrator repeats a cooldown-limited request inside the window with a different `Host` header, including a `Host` value containing `/`, `?` or `#`
+- **THEN** the repeated request is rejected by the cooldown exactly as if the `Host` header were unchanged
+
+#### Scenario: Different paths keep separate cooldowns
+- **WHEN** a non-administrator calls two different cooldown-limited paths inside the window
+- **THEN** each path is counted separately

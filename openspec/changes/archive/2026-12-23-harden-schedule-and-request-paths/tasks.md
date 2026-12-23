@@ -31,7 +31,7 @@
 
 ## 7. Integration checks
 
-- [ ] 7.1 Run the full gate: type checks, root `npm run lint -- --max-warnings 0`, four unit suites (common in PowerShell), frontend `build-only` + `test:smoke`, `cd common && npm run test:integration:build`; verify all exit 0
+- [x] 7.1 Run the full gate: type checks, root `npm run lint -- --max-warnings 0`, four unit suites (common in PowerShell), frontend `build-only` + `test:smoke`, `cd common && npm run test:integration:build`; verify all exit 0
 
 ## Workflow follow-up
 
