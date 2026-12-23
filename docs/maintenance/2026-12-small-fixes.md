@@ -188,7 +188,7 @@ CodeQL 的语言矩阵从 `["javascript", "typescript"]` 改成 `["javascript-ty
 
 **没改的**：`agent-secrets.yml` 的 `corridor/gglint` 固定在已审查的提交 `8fd8051…`（v0.6.0），最新是 v0.8.0，根目录的 `@gglint/cli` 也是 `^0.6.0`，两者要一起升，0.x 的小版本可能有不兼容变化，建议单独评估。
 
-**发现但没改，需要你决定**：`codeql.yml` 的 `push` / `pull_request` 只监听 `next` 分支，仓库已经没有这个分支（主分支是 `main`），所以 CodeQL 实际上只在每周定时任务里跑。改成 `main` 会让每次推送和 PR 都多跑一遍 CodeQL。
+**发现但没改，需要你决定**：`codeql.yml` 的 `push` / `pull_request` 只监听 `next` 分支，仓库已经没有这个分支（主分支是 `main`），所以 CodeQL 实际上只在每周定时任务里跑。改成 `main` 会让每次推送和 PR 都多跑一遍 CodeQL。（第二批 B1 已改为 `main`。）
 
 **验证**：用 `yaml` 包解析全部 workflow 文件，无语法错误（执行）。没有在 GitHub 上实际运行，需要你推送后看结果。
 
@@ -226,7 +226,7 @@ CodeQL 的语言矩阵从 `["javascript", "typescript"]` 改成 `["javascript-ty
 
 **没改的**：
 - **common 的 `package.json`**：另一个会话在改它，为了不冲突没有加 `engines`。建议那边合入后补上同样的三行。
-- **PTY**（工具）：PTY 只有一个叫 `latest` 的滚动发布（2026-03-16）带二进制文件；版本号最高的 `v1.5.1`（2024-09-28）**没有任何附件**，没有能固定的版本号，`lib-urls.txt` 里的 PTY 地址保持原样。建议：请上游按版本号发布，或者我们在仓库里记录各文件的 sha256，下载后校验，上游变了就让发布失败，需要你决定。
+- **PTY**（工具）：PTY 只有一个叫 `latest` 的滚动发布（2026-03-16）带二进制文件；版本号最高的 `v1.5.1`（2024-09-28）**没有任何附件**，没有能固定的版本号，`lib-urls.txt` 里的 PTY 地址保持原样。建议：请上游按版本号发布，或者我们在仓库里记录各文件的 sha256，下载后校验，上游变了就让发布失败，需要你决定。（第二批 B2 已按后一种做法处理。）
 - **Docker 镜像**：`node:26-alpine` 和 nodesource 的 `setup_26.x` 仍然跟随 26.x 的最新补丁版。这是有意保留：镜像重建时能拿到安全补丁。要固定的话改成 `node:26.14.0-alpine`，并固定 apt 的 nodejs 版本。
 
 **注意**：`install-dependents.bat` 原来下载的是 Zip-Tools 的 `latest` 标签（2025-02-03 的旧版本），现在改成 v1.0.2（2026-06-05），和 `lib-urls.txt`、CI 用的版本一致。所以 Windows 开发机重新安装时，拿到的 Zip-Tools 会比原来新。
@@ -293,7 +293,7 @@ CodeQL 的语言矩阵从 `["javascript", "typescript"]` 改成 `["javascript-ty
 - 发布包 JS 里还能搜到 2 处 `sourceMappingURL`，是 postcss 库代码里的字符串常量（`/\/\*\s*# sourceMappingURL=/` 之类），不是 map 引用注释；
 - 本地 `npm run build-only`：`dist` 里有 23 个 `.map`，0 个 JS 末尾带 map 注释；`npm run test:smoke` 通过。
 
-**发现但没改**：`rollup-plugin-visualizer` 每次构建都生成 `dist/stats.html`（2.5 MB），也跟着进了发布包。`package.json` 里已经有 `analyze` 脚本（`vite build --mode analyze`），看起来原意是只在分析时生成。建议只在 `mode === "analyze"` 时启用这个插件，需要你确认。
+**发现但没改**：`rollup-plugin-visualizer` 每次构建都生成 `dist/stats.html`（2.5 MB），也跟着进了发布包。`package.json` 里已经有 `analyze` 脚本（`vite build --mode analyze`），看起来原意是只在分析时生成。建议只在 `mode === "analyze"` 时启用这个插件，需要你确认。（第二批 B3 已处理。）
 
 **风险和回滚**：线上排查前端错误时浏览器拿不到 source map；需要时在本地用同一版本 `npm run build-only` 生成 map 对照。回滚：`git revert 71182639`。
 
@@ -312,3 +312,100 @@ CodeQL 的语言矩阵从 `["javascript", "typescript"]` 改成 `["javascript-ty
 
 - `.claude/skills/mcsmanager-build/SKILL.md` 和 `.agents/skills/mcsmanager-build/SKILL.md` 在这次修改之前就不一致：`.agents` 那份多了 `trend.db` 和 `layout_migrations.json` 两条说明。建议同步。（第二批已同步，见下文 B4。）
 - `test.yml` 的 lint job 用 `npm ci --ignore-scripts`（注释说明是为了跳过根目录自己的 `install` 脚本，避免安装所有子包）。**更正：这不算问题。** `openspec/specs/dependency-install-policy/spec.md` 的「Repository install commands use no bypass flag」明确允许这一种用法：只安装根目录这一个包，而它没有依赖安装脚本；该规格的场景里也写明唯一的 `--ignore-scripts` 就是 CI lint job 对根目录包的安装。
+
+---
+
+## 第二批
+
+分支 `chore/small-fixes-2`（基于第一批合入后的 `main`，`37f2c805`），2026-12-24。四项各一个提交，最后是这份文档的提交。M4 改 WebSocket、gglint 升级按你的决定不做。
+
+| 项 | 提交 | 标题 |
+| --- | --- | --- |
+| B1 | `85874b70` | ci(codeql): run on pushes and pull requests to main |
+| B2 | `7ae0dca1` | build: verify the PTY downloads against recorded sha256 hashes |
+| B3 | `1754cbf1` | build(frontend): generate stats.html only for npm run analyze |
+| B4 | `0cbe90ca` | docs: sync the two mcsmanager-build skills with the build scripts |
+
+### B1 CodeQL 只在定时任务里跑（`85874b70`）
+
+**问题**：见 L4-1。`push` / `pull_request` 只监听已经不存在的 `next` 分支。
+
+**改了什么**：两处 `branches: ["next"]` 改为 `["main"]`，每周定时任务（`37 18 * * 2`）保留。
+
+**验证**（执行）：actionlint 1.7.12 检查 `.github/workflows/` 全部文件，0 问题。本机没有 shellcheck，`run:` 里的 shell 脚本没有经过 shellcheck 检查。没有在 GitHub 上实际运行。
+
+**风险和回滚**：每次推送到 main 和每个 PR 都会多跑一个 CodeQL job（几分钟）。回滚：`git revert 85874b70`。
+
+### B2 PTY 下载按 sha256 校验（`7ae0dca1`）
+
+**问题**：见 L5。PTY 只在滚动的 `latest` 标签下发布，没法按版本号固定。
+
+**改了什么**：
+- 新增根目录 `pty-sha256.txt`，`sha256sum` 格式，记录 `lib-urls.txt` 里 6 个 PTY 文件的哈希；
+- `release.yml`：下载 `lib-urls.txt` 之后新增「Verify PTY checksums」步骤，在 `production-code/daemon/lib` 里运行 `sha256sum --check --strict "${GITHUB_WORKSPACE}/pty-sha256.txt"`，文件不符或缺失都会让发布失败；
+- `test.yml`：在 `daemon/lib` 里加同样的校验步骤；
+- `install-dependents.bat`：下载 `pty_win32_x64.exe` 后用 Windows 自带的 `certutil -hashfile` 计算 sha256，和 `pty-sha256.txt` 里那一行比较；不符就删掉下载的文件，提示原因，以 1 退出；
+- `DEVELOPMENT.md`：手动下载的说明后面加一句，说明怎么用 `sha256sum --check --ignore-missing` 核对。
+- `install-dependents.sh` 本来就不下载 PTY，不用改。
+
+哈希的来源（工具 + 执行）：从 `lib-urls.txt` 的地址下载 6 个文件，本机 `sha256sum` 算出的值，和 `gh api repos/MCSManager/PTY/releases/tags/latest` 返回的 `digest` 字段逐个一致。`latest` 发布于 2026-03-16。
+
+**为什么 bat 用 `certutil` 不用 PowerShell**（执行）：一开始用的是 `powershell -Command "... Get-FileHash ..."`。从 PowerShell 7 里启动 `cmd` 再调用 Windows PowerShell 5.1 时，5.1 继承了 7 的 `PSModulePath`，加载不到 `Get-FileHash`，正常文件也被判为不符。`certutil` 不依赖 PowerShell 模块，没有这个问题。
+
+**验证**（执行）：
+- `sha256sum --check --strict`：6 个正确文件全部 `OK`，退出码 0；改坏 `pty_linux_x64` 后报 `FAILED`，退出码 1；删掉一个文件后退出码 1；
+- bat 校验段（从 `install-dependents.bat` 原样截取，去掉 `pause`，在 `cmd` 里运行）：正确文件走到后续步骤，退出码 0；改坏文件后提示不符、文件被删、退出码 1；文件不存在时退出码 1；`pty-sha256.txt` 是 CRLF 换行时也能正确匹配；
+- actionlint：0 问题（同 B1）；
+- 没有在 GitHub 上实际运行 `release.yml` / `test.yml`。
+
+**上游更新后怎么更新哈希**（第 2 步的命令已执行：输出和现在的 `pty-sha256.txt` 排序后完全一致）：
+1. 发布或 CI 在「Verify PTY checksums」失败（或者 `install-dependents.bat` 提示不符），先到 https://github.com/MCSManager/PTY/releases/tag/latest 看是否有新的上传，确认是上游正常更新，而不是下载被篡改；
+2. 用 GitHub 记录的 digest 生成新的清单（`gh` 已登录即可）：
+   ```sh
+   gh api repos/MCSManager/PTY/releases/tags/latest --jq '.assets[] | "\(.digest | ltrimstr("sha256:"))  \(.name)"' | grep -E '  pty_(linux_(arm64|loong64|x64)|win32_x64\.exe|darwin_(arm64|x64))$'
+   ```
+   只保留 `lib-urls.txt` 里列出的文件；`lib-urls.txt` 增减 PTY 文件时，这里也要同步增减；
+3. 再下载一次这些文件，在下载目录里运行 `sha256sum --check --strict <仓库>/pty-sha256.txt`，确认和 digest 一致；
+4. 用新内容替换 `pty-sha256.txt`，单独提交，提交说明写上上游 `latest` 的发布时间。
+
+**风险和回滚**：上游每次更新 `latest`，发布和 CI 都会失败，直到有人更新哈希。这是有意的：上游二进制变化要经过一次人工确认。回滚：`git revert 7ae0dca1`。
+
+### B3 `stats.html` 只在 analyze 时生成（`1754cbf1`）
+
+**问题**：见 L8-2。`rollup-plugin-visualizer` 每次构建都运行，`dist/stats.html`（约 2.5 MB）进了发布包。
+
+**改了什么**：`frontend/vite.config.mts` 的 `defineConfig({...})` 改成 `defineConfig(({ mode }) => ({...}))`，插件写成 `mode === "analyze" && visualizer(...)`，只在 `npm run analyze`（`vite build --mode analyze`）时启用。`vitest.config.mts` 是独立配置，不引用 `vite.config.mts`，不受影响。
+
+**验证**（执行）：
+- `npm run build`（含 `vue-tsc` 类型检查）：退出码 0，`dist/stats.html` 不存在；
+- `npm run test:smoke`：通过，页面挂载并跳到 `#/login`；
+- `npm run analyze`：退出码 0，生成 `dist/stats.html`，2600834 字节；
+- 之后再 `npm run build-only`：`stats.html` 不存在（vite 每次构建会清空 `dist`，所以 analyze 留下的文件不会被带进下一次普通构建）；
+- `vue-tsc --noEmit -p tsconfig.node.json`：0 错误；
+- `npm run lint`：0 问题。
+- 没有重新跑 `build.sh` / `build.bat`：两个脚本只是复制 `frontend/dist`，普通构建已经不生成 `stats.html`。
+
+**风险和回滚**：需要看打包分析时要用 `npm run analyze`，普通构建不再顺带生成。回滚：`git revert 1754cbf1`。
+
+### B4 两份 `mcsmanager-build` skill 对齐（`0cbe90ca`）
+
+**问题**（阅读）：`.claude/skills/mcsmanager-build/SKILL.md` 比 `.agents/` 那份少了 `trend.db` 和 `layout_migrations.json` 两条说明。两份都把 PTY 的来源写成「`lib-urls.txt`，由 `install-dependents.bat` 下载」，和实际脚本不符。
+
+**和实际脚本对照**（阅读 `build.sh`、`build.bat`、`install-dependents.sh`、`install-dependents.bat`、`test.yml`、`release.yml`）：
+- 构建流程（`BUNDLE=1`、先 `preview-build` 再清理、三端构建、组装、删除前端 `.map`、有 `daemon/lib` 才复制）和 skill 的 §1、§2、§4 一致，没有改；
+- `trend.db`（`daemon/src/service/instance_trend/`，`node:sqlite`，保留 30 天）和 `layout_migrations.json`（`panel/src/app/service/frontend_layout.ts`）在代码里都存在，`.agents` 那份的说明保留；
+- 二进制来源：`lib-urls.txt` 只被 `test.yml` 和 `release.yml` 用 `wget` 整份下载；`install-dependents.bat` 只下载三个 Windows x64 文件；`install-dependents.sh` 什么都不下载；`build.sh` / `build.bat` 只复制已有的 `daemon/lib`。
+
+**改了什么**：在 `.agents` 那份的 §3 表格里写明 PTY 用 `latest` 加 `pty-sha256.txt` 校验、Zip-Tools 固定 `v1.0.2`，表格下加一段说明上面的二进制来源；然后整份复制到 `.claude`，两份逐字节相同（`cmp` 执行）。prettier 检查两份都通过（执行）。
+
+同一提交里，「顺带发现」一节的 `--ignore-scripts` 一条改为更正说明：这是 `dependency-install-policy` 规格明确允许的用法，不算问题。
+
+**风险和回滚**：只改文档。回滚：`git revert 0cbe90ca`。
+
+### 第二批验证汇总
+
+全部是执行结果：`npm run lint` 退出码 0；actionlint 1.7.12（从 GitHub 下载，按发布附带的 checksums 校验过）检查全部 workflow，0 问题；前端 `npm run build`、`test:smoke`、`analyze` 结果见 B3；PTY 校验的正常、篡改、缺失情况见 B2。没有跑单元测试和集成测试，这批没有改到被测代码。
+
+**仍需注意**：
+- workflow 的改动需要你推送后在 GitHub 上看实际运行结果；
+- 本文件本身原来就不符合 prettier 格式（`main` 上的版本已经如此），lint 不检查 Markdown，这次没有整体重排。
