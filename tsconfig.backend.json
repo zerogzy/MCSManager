@@ -1,0 +1,28 @@
+{
+  // Shared compiler options of the backend packages (common, daemon, panel);
+  // each package's tsconfig.json extends this file. It is checked by the
+  // backend's TypeScript 7 and must stay readable by the repository root's
+  // TypeScript 6 with the same result (AGENTS.md section 10).
+  "compilerOptions": {
+    "strict": true,
+    "skipLibCheck": false,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "esModuleInterop": true,
+    "sourceMap": true,
+    // Node 26 implements ES2025. Only Node's globals: no DOM typings, and
+    // installed @types packages are not loaded unless listed here.
+    "target": "es2025",
+    "lib": ["es2025"],
+    "types": ["node"],
+    // CommonJS output (what webpack bundles and common/dist ships) with
+    // bundler resolution, which reads package "exports" like webpack does.
+    "module": "commonjs",
+    "moduleResolution": "bundler",
+    // Resolved relative to this file, so one entry serves all three packages.
+    "paths": {
+      "@languages/*": ["./languages/*"],
+      "mcsmanager-common": ["./common/src/index.ts"]
+    }
+  }
+}

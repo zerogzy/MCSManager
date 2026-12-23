@@ -26,12 +26,12 @@
     "iconv-lite": "^0.6.3",
     "node-stream-zip": "^1.15.0",
     "os-utils": "^0.0.14",
-    "socket.io": "^4.7.2",
-    "typescript": "^5.9.3"
+    "socket.io": "^4.7.2"
   },
   "devDependencies": {
     "axios": "^1.8.2",
     "socket.io-client": "^4.7.2",
+    "typescript": "~7.1.2",
     "vitest": "^5.1.2"
   },
   "allowScripts": {
