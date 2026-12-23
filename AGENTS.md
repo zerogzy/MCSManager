@@ -123,7 +123,7 @@ const errorMsgWithParams = $t("TXT_CODE_INSTANCE_ERROR", {
 
 ### 7.2 `npm run i18n` 会改写源文件
 
-`i18next-scanner`（`i18-scanner.config.js`）会找出 `t()`/`$t()` 调用中的字面量字符串，并**直接原地改写源文件**，把字面量替换为生成的 `TXT_CODE_<crc32>` 键，然后只写出 `languages/zh_CN.json` + `en_US.json`（其他语言单独维护，例如 `scripts/auto-translate.mjs`；当前阶段暂停，见 §11.2）。请谨慎运行，并检查它在 `src/` 中产生的 diff。
+`i18next-scanner`（`i18-scanner.config.js`）会找出 `t()`/`$t()` 调用中的字面量字符串，并**直接原地改写源文件**，把字面量替换为生成的 `TXT_CODE_<crc32>` 键，然后只写出 `languages/zh_CN.json` + `en_US.json`（其他语言单独维护，例如 `scripts/auto-translate.mjs`；当前阶段暂停，见 §11.2）。请谨慎运行，并检查它在 `src/` 中产生的 diff。它扫描的范围包括测试文件：`frontend/src/lang/__test__/i18nComposition.test.ts` 里有意写的 `t("greet", ...)` 每次都会被改写成 `TXT_CODE_2df8175b`，两个语言文件也会多出 `"TXT_CODE_2df8175b": "greet"`，提交前要把这三处改动撤掉。写入两个语言文件的值都是字面量原文（源码里写的是中文，`en_US.json` 里也是中文）。
 
 ## 8. 后端约定（`daemon/src/**`、`panel/src/app/**`）
 
@@ -163,4 +163,12 @@ const errorMsgWithParams = $t("TXT_CODE_INSTANCE_ERROR", {
 - **含义**：新增或修改的面向用户文案只保证 `languages/zh_CN.json` 的内容正确；界面和消息只验证中文。
 - **不做**：不为 zh_CN 以外的语言补翻译、不验证它们的显示效果，不为此运行 `scripts/auto-translate.mjs`、`scripts/fill-unfinished-keys.mjs`。
 - **不能删**：其他语言的语言文件（`languages/*.json`）、语言切换入口（`frontend/src/lang/i18n.ts` 的 `SUPPORTED_LANGS`、daemon/panel `i18n/index.ts` 里注册的语言）和已有的翻译。
-- 这条限制和 §7 的约定（`en_US` 是英文源文本、其他语言是它的翻译）的关系：§7 描述的是语言文件的结构，当前阶段只是暂停为 zh_CN 以外的语言做翻译和验证。
+- 这条限制和 §7 的约定（`en_US` 是英文源文本、其他语言是它的翻译）的关系：§7 描述的是语言文件的结构，当前阶段只是暂停为 zh_CN 以外的语言做翻译和验证。`en_US` 是例外：新 key 仍然必须同时写进 `en_US.json`，见 §11.3。
+
+### 11.3 新增文案最少要改哪些文件
+
+**结论：源码 + `languages/zh_CN.json` + `languages/en_US.json`，其他 10 个语言文件不用动。** 依据（2026-12-24 实测：临时加一条只在 `zh_CN.json` 里的 key，在前端、daemon、panel 各用一次，试完撤掉；详细记录见 [2026-12 小修记录第三批 C2](docs/maintenance/2026-12-small-fixes.md)）：
+
+- **检查不会挡**：只有 `zh_CN.json` 有这条 key 时，`npm run lint`、common/daemon/panel 的 `npm run typecheck`、前端 `npm run type-check`、四个包的单元测试全部通过。没有任何检查要求 zh_CN、en_US 以外的语言齐全：daemon/panel 的 `language_resources.test.ts` 和前端 `catalogCompile.test.ts`、`initI18n.test.ts` 只要求 12 个语言文件都在、每种语言能切换、已有的 key 能渲染，不比较各语言的 key 是否一致。
+- **但 `en_US.json` 必须有**：一是规格 `openspec/specs/internationalized-user-facing-text/spec.md` 的「Language catalogs remain synchronized」要求新 key 同时在 zh_CN 和 en_US；二是运行时 zh_CN 以外的语言都回退到 en_US（前端 `fallbackLocale` 和 `resolveWithEnglishFallback`，daemon/panel 的 i18next `fallbackLng: "en_us"`）：en_US 没有这条 key 时，英文和其他语言界面在前端、daemon、panel 都**直接显示 key 名**（如 `TXT_CODE_xxx`），不会回退成中文；en_US 有时，其他语言显示 en_US 的文本；三是 `npm run scan-useless-key` 以 en_US 为准，en_US 里没有的 key 会从**所有**语言文件里删掉，包括 zh_CN。
+- **怎么写**：`npm run i18n` 会同时写这两个文件（见 §7.2）；手写描述性 key 时两个文件各加一行。`en_US.json` 里按 §7 写英文；当前阶段它的译文不在验证范围内。

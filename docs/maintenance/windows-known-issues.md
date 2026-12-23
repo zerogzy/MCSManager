@@ -15,6 +15,7 @@
 | W3   | daemon 的 SFTP 测试在本机负载高时成批超时                           | 只记录   |
 | W4   | 自动更新覆盖已加载的原生二进制文件会失败                            | 设计如此 |
 | W5   | 从 PowerShell 7 调用 Windows PowerShell 5.1 加载不到 `Get-FileHash` | 已规避   |
+| W6   | `npm run scan-useless-key` 在 Windows 上内存耗尽崩溃                | 只记录   |
 
 ---
 
@@ -57,6 +58,14 @@
 - **影响**：`install-dependents.bat` 的 PTY 校验原来这么写会误报。已改用 Windows 自带、不依赖 PowerShell 模块的 `certutil -hashfile`。
 - **发现日期和来源**：2026-12-24，[2026-12 小修记录第二批 B2](2026-12-small-fixes.md)（执行）。
 - **状态**：已规避。
+
+## W6 `npm run scan-useless-key` 在 Windows 上内存耗尽崩溃
+
+- **现象**：在仓库根目录运行 `npm run scan-useless-key`，输出 `Scanned files (...): 61208` 后进程以 `Fatal process out of memory` 崩溃，退出码 3，语言文件没有被改写。
+- **原因**（阅读 `scripts/useless-key-scanner.mjs`）：`package.json` 里传的排除参数是 `node_modules/`，脚本用 `path.join` 拼出路径再做 `includes` 判断；Windows 上路径分隔符是 `\`，`node_modules/` 永远匹配不上，于是把各包的 `node_modules` 也扫进来，每 50 个文件开一个 worker 线程，线程太多导致内存耗尽。同样的参数手动改成 `node_modules\` 运行时只扫到 667 个文件，正常结束（执行）。Linux 上分隔符是 `/`，按代码不会有这个问题（阅读，没有在 Linux 上运行）。
+- **影响**：Windows 上不能直接用这个 npm 脚本找无用的 key。另外注意这个脚本会改写全部 12 个语言文件（见 [2026-12 小修记录第三批 C2](2026-12-small-fixes.md)），用之前先看清楚。
+- **发现日期和来源**：2026-12-24，第三批小修 C2 实测时发现（执行）。
+- **状态**：只记录。
 
 ---
 
