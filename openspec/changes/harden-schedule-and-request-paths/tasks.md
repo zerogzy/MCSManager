@@ -18,7 +18,7 @@
 
 ## 4. Panel schedule validation
 
-- [ ] 4.1 Validate `type`/`time` in `POST /api/protected_schedule` with the shared validator before forwarding; verify with a panel unit test that invalid triggers are rejected with the localized message and the remote request is never sent (`cd panel && npm test`)
+- [x] 4.1 Validate `type`/`time` in `POST /api/protected_schedule` with the shared validator before forwarding; verify with a panel unit test that invalid triggers are rejected with the localized message and the remote request is never sent (`cd panel && npm test`)
 
 ## 5. Request paths
 

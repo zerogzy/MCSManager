@@ -1,4 +1,5 @@
 import Router from "@koa/router";
+import { validateScheduleTrigger } from "mcsmanager-common";
 import { FILENAME_BLACKLIST } from "../const";
 import { ROLE } from "../entity/user";
 import { $t } from "../i18n";
@@ -76,6 +77,10 @@ router.post(
 
       const name = String(task.name);
       validateTaskName(name);
+      // Same rule as the daemon (common/src/schedule_trigger.ts); checked here so an
+      // invalid trigger is never logged or forwarded.
+      const triggerError = validateScheduleTrigger(task.type, task.time);
+      if (triggerError) throw new Error($t(triggerError.key, triggerError.params));
 
       operationLogger.log("instance_task_create", {
         ...getOperationLoggerOperator(ctx),
