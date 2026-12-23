@@ -41,6 +41,10 @@ copy ".\panel\package.json" ".\production-code\web\package.json"
 copy ".\panel\package-lock.json" ".\production-code\web\package-lock.json"
 
 xcopy ".\frontend\dist" ".\production-code\web\public" /E /I /H /Y
+REM The frontend's source maps (vite build.sourcemap "hidden") stay out of the
+REM release package; the panel/daemon app.js.map above are kept for
+REM --enable-source-maps stack traces.
+del /s /q ".\production-code\web\public\*.map"
 
 rd /s /q ".\panel\production"
 rd /s /q ".\daemon\production"

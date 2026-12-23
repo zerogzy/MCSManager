@@ -10,7 +10,10 @@ import { defineConfig } from "vite";
 // https://vitejs.dev/config/
 export default defineConfig({
   build: {
-    sourcemap: true,
+    // "hidden": still write .map files for local debugging of a production
+    // build, but leave no sourceMappingURL in the JS. build.sh/build.bat drop
+    // the .map files, so the release package ships none.
+    sourcemap: "hidden",
     chunkSizeWarningLimit: 1024,
     rolldownOptions: {
       output: {

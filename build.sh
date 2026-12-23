@@ -47,6 +47,10 @@ cp -f "${BASE_PATH}/panel/package.json" "${BASE_PATH}/production-code/web/packag
 cp -f "${BASE_PATH}/panel/package-lock.json" "${BASE_PATH}/production-code/web/package-lock.json"
 
 mv "${BASE_PATH}"/frontend/dist/* "${BASE_PATH}/production-code/web/public"
+# The frontend's source maps (vite build.sourcemap "hidden") stay out of the
+# release package; the panel/daemon app.js.map above are kept for
+# --enable-source-maps stack traces.
+find "${BASE_PATH}/production-code/web/public" -name "*.map" -type f -delete
 
 rm -rf "${BASE_PATH}/daemon/dist" "${BASE_PATH}/daemon/production"
 rm -rf "${BASE_PATH}/panel/dist" "${BASE_PATH}/panel/production"

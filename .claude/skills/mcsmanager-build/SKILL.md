@@ -70,6 +70,7 @@ New-Item -ItemType Directory -Force production-code\daemon, production-code\web,
 Copy-Item daemon\production\app.js, daemon\production\app.js.map, daemon\package.json, daemon\package-lock.json -Destination production-code\daemon\
 Copy-Item panel\production\app.js, panel\production\app.js.map, panel\package.json, panel\package-lock.json -Destination production-code\web\
 Copy-Item frontend\dist\* -Destination production-code\web\public\ -Recurse
+Get-ChildItem production-code\web\public -Recurse -Filter *.map | Remove-Item   # frontend source maps stay out of the package
 Copy-Item daemon\lib -Destination production-code\daemon\lib -Recurse   # copy only if it exists
 ```
 
