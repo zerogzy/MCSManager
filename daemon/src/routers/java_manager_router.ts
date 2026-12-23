@@ -1,6 +1,7 @@
 import fs from "fs-extra";
 import path from "path";
 import { extract } from "tar";
+import { resolveInsideDir, validateJavaDownloadRequest } from "mcsmanager-common";
 import { URL } from "url";
 import { commandStringToArray } from "../entity/commands/base/command_parser";
 import { JavaInfo } from "../entity/commands/java/java_manager";
@@ -33,7 +34,14 @@ routerApp.on("java_manager/add", async (ctx, data) => {
 });
 
 routerApp.on("java_manager/download", async (ctx, data) => {
+  // name and version become a directory name under JavaData and a storage key,
+  // so both are checked before anything is created or recorded.
+  const invalidKey = validateJavaDownloadRequest(data?.name, data?.version);
+  if (invalidKey) return protocol.responseError(ctx, new Error($t(invalidKey)));
   const info = new JavaInfo(data.name, Date.now(), data.version);
+  if (!resolveInsideDir(javaManager.getJavaDataDir(), info.fullname)) {
+    return protocol.responseError(ctx, new Error($t("TXT_CODE_java_manager.pathEscape")));
+  }
   if (javaManager.exists(info.fullname)) {
     return protocol.responseError(ctx, new Error($t("TXT_CODE_79cf0302")));
   }

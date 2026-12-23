@@ -1,4 +1,5 @@
 import Router from "@koa/router";
+import { validateJavaDownloadRequest } from "mcsmanager-common";
 import { ROLE } from "../entity/user";
 import permission from "../middleware/permission";
 import RemoteRequest from "../service/remote_command";
@@ -75,6 +76,8 @@ router.post(
     }
   }),
   async (ctx) => {
+    const invalidKey = validateJavaDownloadRequest(ctx.request.body.name, ctx.request.body.version);
+    if (invalidKey) throw new Error($t(invalidKey));
     const daemonId = String(ctx.query.daemonId);
     const remoteService = RemoteServiceSubsystem.getInstance(daemonId);
     const response = await new RemoteRequest(remoteService).request("java_manager/download", {

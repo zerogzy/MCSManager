@@ -27,7 +27,7 @@
 
 ## 6. Java runtime download parameters
 
-- [ ] 6.1 Validate `name` (supported distribution) and `version` (`^[0-9]{1,3}(\.[0-9]{1,5}){0,3}$`) in the panel route and in the daemon handler before any directory or record is created, and add the daemon containment check for the install directory; verify with panel and daemon tests that path-like values are rejected and nothing is created under the Java data directory
+- [x] 6.1 Validate `name` (supported distribution) and `version` (`^[0-9]{1,3}(\.[0-9]{1,5}){0,3}$`) in the panel route and in the daemon handler before any directory or record is created, and add the daemon containment check for the install directory; verify with panel and daemon tests that path-like values are rejected and nothing is created under the Java data directory
 
 ## 7. Integration checks
 

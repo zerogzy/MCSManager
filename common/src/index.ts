@@ -84,3 +84,9 @@ export {
   validateIntervalTrigger,
   validateScheduleTrigger
 } from "./schedule_trigger";
+
+export {
+  resolveInsideDir,
+  SUPPORTED_JAVA_DISTRIBUTIONS,
+  validateJavaDownloadRequest
+} from "./java_download";
