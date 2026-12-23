@@ -19,4 +19,4 @@ EXPOSE 23333
 
 VOLUME ["/opt/mcsmanager/web/data", "/opt/mcsmanager/web/logs"]
 
-CMD [ "app.js", "--max-old-space-size=8192" ]
+CMD [ "node", "--max-old-space-size=8192", "app.js" ]

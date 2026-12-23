@@ -32,4 +32,4 @@ ENV MCSM_INSTANCES_BASE_PATH=/opt/mcsmanager/daemon/data/InstanceData
 
 VOLUME ["/opt/mcsmanager/daemon/data", "/opt/mcsmanager/daemon/logs"]
 
-CMD [ "node", "app.js", "--max-old-space-size=8192" ]
+CMD [ "node", "--max-old-space-size=8192", "app.js" ]
