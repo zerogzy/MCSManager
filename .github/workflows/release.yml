@@ -26,6 +26,13 @@ jobs:
       - name: Add binaries to production files
         run: wget --input-file=lib-urls.txt --directory-prefix=production-code/daemon/lib/
 
+      # PTY is only published under the moving "latest" tag, so the files are
+      # pinned by hash instead. A mismatch means upstream changed: see
+      # docs/maintenance/2026-12-small-fixes.md for how to update the hashes.
+      - name: Verify PTY checksums
+        working-directory: production-code/daemon/lib
+        run: sha256sum --check --strict "${GITHUB_WORKSPACE}/pty-sha256.txt"
+
       - name: Create update packages and manifest
         run: node scripts/build-release-update-packages.mjs --tag "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}"
         env:

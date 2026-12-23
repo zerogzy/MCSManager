@@ -54,6 +54,8 @@ wget https://github.com/MCSManager/Zip-Tools/releases/download/latest/7z_linux_x
 
 ```
 
+PTY 只在滚动的 `latest` 标签下发布，仓库根目录的 `pty-sha256.txt` 记录了 `lib-urls.txt` 里每个 PTY 文件的 sha256，CI、发布流程和 `install-dependents.bat` 下载后都会校验。手动下载后可以在 `lib` 目录里运行 `sha256sum --check --ignore-missing ../../pty-sha256.txt` 核对。
+
 #### 3. 安装 Node.js 依赖库
 
 ```bash

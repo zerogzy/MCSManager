@@ -66,6 +66,10 @@ jobs:
       - name: Download daemon platform binaries
         run: wget --input-file=lib-urls.txt --directory-prefix=daemon/lib/
 
+      - name: Verify PTY checksums
+        working-directory: daemon/lib
+        run: sha256sum --check --strict "${GITHUB_WORKSPACE}/pty-sha256.txt"
+
       - name: Provide market cache fixture
         run: |
           mkdir -p panel/data

@@ -15,7 +15,24 @@ echo Downloading 7z_win32_x64.exe...
 curl -L -o .\lib\7z_win32_x64.exe https://github.com/MCSManager/Zip-Tools/releases/download/v1.0.2/7z_win32_x64.exe
 echo Downloading pty_win32_x64.exe...
 curl -L -o .\lib\pty_win32_x64.exe https://github.com/MCSManager/PTY/releases/download/latest/pty_win32_x64.exe
+echo Verifying pty_win32_x64.exe against ..\pty-sha256.txt...
+set "PTY_WANT="
+set "PTY_GOT="
+for /f "usebackq tokens=1,2" %%a in ("..\pty-sha256.txt") do if "%%b"=="pty_win32_x64.exe" set "PTY_WANT=%%a"
+for /f "skip=1 delims=" %%h in ('certutil -hashfile .\lib\pty_win32_x64.exe SHA256') do if not defined PTY_GOT set "PTY_GOT=%%h"
+if not defined PTY_WANT goto pty-mismatch
+if not defined PTY_GOT goto pty-mismatch
+set "PTY_GOT=%PTY_GOT: =%"
+echo expected %PTY_WANT%
+echo got      %PTY_GOT%
+if /i not "%PTY_GOT%"=="%PTY_WANT%" goto pty-mismatch
 goto cont
+
+:pty-mismatch
+echo pty_win32_x64.exe does not match pty-sha256.txt. Upstream PTY may have changed; see docs/maintenance/2026-12-small-fixes.md.
+if exist .\lib\pty_win32_x64.exe del .\lib\pty_win32_x64.exe
+pause
+exit /b 1
 
 :cont
 cd ../panel
