@@ -61,7 +61,7 @@ The old mock route suites (`panel/src/app/routers/__test__/*`, `daemon/src/route
 
 The canonical backend integration layer. Boots a REAL daemon + panel (panel started with `--unsafe-integration-test-mode=<key>`) in an isolated tmp workspace, then drives the backend over REAL HTTP + socket.io (no mocks).
 
-- **Run:** `cd common && npm run test:integration` → runs `common/test/integration/run.mjs`, which invokes each suite file ONE AT A TIME (`vitest run --config test/integration/vitest.config.ts suites/<name>.test.ts`). Each suite's `globalSetup` boots a fresh daemon+panel on the default ports 23333/24444 then tears them down. Sequential runner → every suite boots its own daemon+panel on the same fixed ports, so multiple files in one invocation would race the shared ports/state. Do NOT collapse the suites into one vitest invocation.
+- **Run:** `cd common && npm run test:integration` → runs `common/test/integration/run.mjs`, which invokes each suite file ONE AT A TIME (`vitest run --config test/integration/vitest.config.mts suites/<name>.test.ts`). Each suite's `globalSetup` boots a fresh daemon+panel on the default ports 23333/24444 then tears them down. Sequential runner → every suite boots its own daemon+panel on the same fixed ports, so multiple files in one invocation would race the shared ports/state. Do NOT collapse the suites into one vitest invocation.
 - **Build prerequisite (load-bearing):** the runner requires pre-built `panel/production/app.js` + `daemon/production/app.js` (**built with `BUNDLE=1`**, the same self-contained bundle `build.sh`/`build.bat` ship and CI tests) + `daemon/lib/<pty|file_zip>_<os>_<arch>` + `panel/data/market_cache.json`; else `run.mjs` errors with the build commands. `run.mjs` only checks the files exist, not how they were built. Build them with `cd common && node test/integration/build.mjs` (sets `BUNDLE=1` for the child builds itself, so it works the same in bash, PowerShell and cmd), or build and run in one step with `cd common && npm run test:integration:build`. A plain build (no `BUNDLE`) is refused: `bootRuntime()` copies each `app.js` into the `os.tmpdir()` workspace and starts it there, where (as in a release) no `node_modules` is reachable, so it first checks that neither `app.js` still `require`s an npm package (the optional native `bufferutil` / `utf-8-validate` / `cpu-features` aside) and fails with the build command if one does. After editing panel/daemon SOURCE, rebuild before re-running integration.
 - **Framework reference:** [`docs/integration-test-framework.md`](../../../docs/integration-test-framework.md) — boot model, the `lib/` API, how to add a suite, current suite list with `it` counts. Read it before changing or adding suites.
 - **Suites:** 14 suites run by `run.mjs` (order = its `SUITES` array; a new suite file MUST be added there or it never runs). Baseline 2026-12-07 on Linux + Docker: 180 passed + 1 skipped (`files` `download_from_url`, network-bound). `_smoke` (3) is not in `SUITES`; run it on its own.
@@ -107,9 +107,9 @@ cd common && npm run test:integration
 
 ```bash
 cd common
-node node_modules/vitest/vitest.mjs run --config test/integration/vitest.config.ts \
+node node_modules/vitest/vitest.mjs run --config test/integration/vitest.config.mts \
   test/integration/suites/instance.test.ts --reporter=verbose
-node node_modules/vitest/vitest.mjs run --config test/integration/vitest.config.ts \
+node node_modules/vitest/vitest.mjs run --config test/integration/vitest.config.mts \
   test/integration/suites/docker.test.ts --reporter=verbose
 ```
 
@@ -179,7 +179,7 @@ Both suites use skip / early-return patterns; an unavailable Docker daemon makes
 
 ### 5.5 Docker + instance quirks
 
-- **`pool: "forks"`** is set in `daemon/vitest.config.ts` and `common/vitest.config.ts` (vitest 5). The in-process integration test calls `process.chdir()` to isolate `StorageSubsystem.DATA_PATH` (derived from `process.cwd()` at import time). `chdir` is unsupported inside vitest worker_threads, so the pool must never be switched to `"threads"`. Do not change that setting — applies to the KEPT in-process suite ONLY. The common suite spawns real OS daemon/panel processes and is NOT subject to this quirk.
+- **`pool: "forks"`** is set in `daemon/vitest.config.mts` and `common/vitest.config.mts` (vitest 5). The in-process integration test calls `process.chdir()` to isolate `StorageSubsystem.DATA_PATH` (derived from `process.cwd()` at import time). `chdir` is unsupported inside vitest worker_threads, so the pool must never be switched to `"threads"`. Do not change that setting — applies to the KEPT in-process suite ONLY. The common suite spawns real OS daemon/panel processes and is NOT subject to this quirk.
 - The in-process test chdirs into a `mkdtemp` dir and removes it in `afterAll`; it must NOT touch the real `daemon/data`. The common suite uses `globalSetup` + a `mkdtemp` workspace (sibling `daemon/` + `panel/` dirs), torn down in `teardown`.
 - The common suite uses **`--unsafe-integration-test-mode=<key>`** (the per-invocation key is passed as `x-request-api-key`). The key bypasses ONLY `panel/src/app/middleware/permission.ts`. It does NOT bypass `preCheckMiddleware` nor the per-instance `router.use` gates (those read `ctx.session.uuid`, empty under the key → 403). Per-instance operations use a REAL login (owner/admin cookie + `?token=`). The in-process suite does not need this key (the daemon router is imported directly).
 - Peripheral modules with import-time timers (`log`, `disk_limit_service`, `upload_manager`, …) are mocked in the in-process suite. Everything on the real instance / command-dispatcher / Docker / process path stays unmocked. The common suite mocks nothing — it talks to the real spawned daemon + panel.
@@ -196,7 +196,7 @@ Both suites use skip / early-return patterns; an unavailable Docker daemon makes
 | `run.mjs` errors with "Build prerequisite missing" | Common suite needs pre-built `panel/production/app.js` + `daemon/production/app.js` + `daemon/lib/*` + `panel/data/market_cache.json`. Run `cd common && npm run test:integration:build` (builds with `BUNDLE=1`). |
 | Docker tests "pass" instantly as non-root | No socket access → early return / `it.skip`. Re-run the in-process suite with `sudo` (§5.2 b1). The common suite stays visibly SKIPPED off-Linux by design. |
 | Process cases "pass" instantly / 0s duration | `nodeOk` false (`node` not on `PATH`) or the in-process gate was bound at collect time — see §5.5. Re-run verbose; cases must take ~30–60s total. |
-| `process.chdir() is not supported in workers` | `pool` in `daemon/vitest.config.ts` (or `common/vitest.config.ts`) was changed to `"threads"`; restore `pool: "forks"`. |
+| `process.chdir() is not supported in workers` | `pool` in `daemon/vitest.config.mts` (or `common/vitest.config.mts`) was changed to `"threads"`; restore `pool: "forks"`. |
 | `Cannot connect to the Docker daemon` | Daemon down, or socket not reachable as this user; use root. |
 | Timeout waiting for output | Docker: no `ECHO:`/`SUM:`/`BYE` came back — check `node` exists in the container image and `test.mjs` was copied into the bind-mounted workspace (`/data`). Process: `READY:` never arrived — check `node` runs `test.mjs` in the instance cwd. |
 | `image ... not found` / slow first run | First run pulls `node:22-alpine`; check network/registry access. |
@@ -210,7 +210,7 @@ Both suites use skip / early-return patterns; an unavailable Docker daemon makes
 - Common integration suite (panel-driven, real spawned daemon+panel):
   - `common/test/integration/suites/instance.test.ts` (9 `it`)
   - `common/test/integration/suites/docker.test.ts` (1 probe `it` + 5 `dockerIt`)
-  - `common/test/integration/{lib/*, globalSetup.ts, vitest.config.ts, run.mjs}`
+  - `common/test/integration/{lib/*, globalSetup.ts, vitest.config.mts, run.mjs}`
   - Fixture: `common/test/integration/fixtures/test.mjs` (copied from `daemon/test/fixtures/test.mjs`)
   - Findings: `common/test/integration/FINDINGS.html` (runtime `addFinding` accumulation)
 - Kept in-process suite (daemon-side low-level):

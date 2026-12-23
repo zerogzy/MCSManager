@@ -24,7 +24,7 @@ node test/integration/build.mjs   # 只构建（BUNDLE=1），不运行
 运行单个套件（在 `common/` 下）：
 
 ```bash
-node node_modules/vitest/vitest.mjs run --config test/integration/vitest.config.ts test/integration/suites/auth.test.ts
+node node_modules/vitest/vitest.mjs run --config test/integration/vitest.config.mts test/integration/suites/auth.test.ts
 ```
 
 ### 2.1 前置条件（`run.mjs` 启动时检查，缺一项就退出并打印提示）
@@ -49,7 +49,7 @@ node node_modules/vitest/vitest.mjs run --config test/integration/vitest.config.
 ```
 common/test/integration/
   run.mjs            # 顺序运行器：前置检查 → 按 SUITES 顺序每个套件起一次 vitest
-  vitest.config.ts   # root=common/，globalSetup，testTimeout/hookTimeout 180s
+  vitest.config.mts   # root=common/，globalSetup，testTimeout/hookTimeout 180s
   globalSetup.ts     # setup: bootRuntime()；teardown: stopRuntime()
   lib/               # 测试辅助函数，统一从 lib/index.ts 导出
   suites/*.test.ts   # 套件

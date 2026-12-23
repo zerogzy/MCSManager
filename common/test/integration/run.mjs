@@ -83,7 +83,7 @@ function runSuite(name) {
       "node_modules/vitest/vitest.mjs",
       "run",
       "--config",
-      "test/integration/vitest.config.ts",
+      "test/integration/vitest.config.mts",
       file,
       "--reporter=verbose"
     ],
