@@ -59,7 +59,7 @@ Test-server operations beyond task 8.2 (which follows `.local/remote-test-server
 
 ## 6. Shared version ranges and npm dedupe
 
-- [ ] 6.1 Set `socket.io` `^4.8.4` in daemon and panel, `socket.io-client` `^4.8.4` in panel, `iconv-lite` `^0.6.3` in daemon; verify G-deps, `npm ls debug` in daemon and panel shows the socket.io tree on one `debug` 4.4.x, `npm test` in both, and the `streams` and `instance` suites inside G-int
+- [x] 6.1 Set `socket.io` `^4.8.4` in daemon and panel, `socket.io-client` `^4.8.4` in panel, `iconv-lite` `^0.6.3` in daemon; verify G-deps, `npm ls debug` in daemon and panel shows the socket.io tree on one `debug` 4.4.x, `npm test` in both, and the `streams` and `instance` suites inside G-int
 - [ ] 6.2 Run `npm dedupe` in daemon and panel (and `npm update http-assert` in daemon if dedupe keeps 1.4.1); verify `npm ls http-errors debug` shows the expected collapse, G-deps, `npm test` in both
 - [ ] 6.3 Run G-lint, G-types, G-ts6 and G-int for the group and commit
 
