@@ -87,24 +87,29 @@ jobs:
         run: npm test
         working-directory: frontend
 
-      # Unit tests and type-check never load the production bundle. Build it and
-      # open it in a real browser (Google Chrome, preinstalled on ubuntu-latest).
-      - name: Build frontend
-        run: npm run build-only
-        working-directory: frontend
+      # Build with the same script the release uses (BUNDLE=1 panel/daemon, the
+      # frontend's type-check + build), so a broken build.sh fails here and not
+      # at release time. This replaces the old separate webpack.yml workflow.
+      - name: Build release package (build.sh)
+        run: |
+          chmod a+x ./build.sh
+          ./build.sh
 
+      # build.sh moves its output into production-code/. Put the shipped files
+      # back where the smoke and integration tests look for them, so both test
+      # exactly what the release package contains.
+      - name: Stage build output for the tests
+        run: |
+          mkdir -p panel/production daemon/production frontend/dist
+          cp production-code/web/app.js panel/production/app.js
+          cp production-code/daemon/app.js daemon/production/app.js
+          cp -r production-code/web/public/. frontend/dist/
+
+      # Unit tests and type-check never load the production bundle. Open it in
+      # a real browser (Google Chrome, preinstalled on ubuntu-latest).
       - name: Smoke test - built frontend in a browser
         run: npm run test:smoke
         working-directory: frontend
-
-      - name: Build panel and daemon (integration prerequisite)
-        # Test the self-contained app.js that build.sh/build.bat ship, not a dev build.
-        env:
-          BUNDLE: "1"
-        run: |
-          npm --prefix common run build
-          npm --prefix panel run build
-          npm --prefix daemon run build
 
       - name: Integration tests - common
         run: npm run test:integration
