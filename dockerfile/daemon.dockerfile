@@ -25,8 +25,6 @@ WORKDIR /opt/mcsmanager/daemon
 
 COPY --from=builder /src/production-code/daemon/ /opt/mcsmanager/daemon/
 
-RUN npm install --production --strict-allow-scripts
-
 # 24444: daemon, 24446: SFTP
 EXPOSE 24444 24446
 

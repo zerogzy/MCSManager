@@ -18,7 +18,7 @@ Node 26 自带的 npm 11.21.3 对 `allowScripts` 没覆盖到的依赖**照常�
 | --- | --- | --- |
 | 登记表 | 各包自己的 `package.json` 的 `allowScripts` | npm 只读当前包（最近一个含 `package.json` 的目录）的这个字段；各包互相独立安装，所以各自登记 |
 | 严格模式 | 各包目录下的 `.npmrc`：`strict-allow-scripts=true` | npm 只读当前包目录下的 `.npmrc`，不会向上找根目录的，所以根目录、`common`、`daemon`、`panel`、`frontend`、`scripts` 各有一份 |
-| Docker 运行阶段 | `dockerfile/*.dockerfile` 里的 `npm install --production --strict-allow-scripts` | 运行阶段只有 build.sh 复制过去的 `package.json`（带着 `allowScripts`）和 lock，没有 `.npmrc`，所以在命令上显式开启 |
+| Docker 运行阶段 | `dockerfile/*.dockerfile` 的运行阶段不安装依赖 | build.sh 用 `BUNDLE=1` 把所有依赖打进 `app.js`，镜像里只运行它，不需要 `node_modules`；复制过去的 `package.json` 只供运行时读取版本信息，没有任何 `npm install` / `npm ci` |
 
 在任意包目录运行 `npm config ls` 可以看到 `"project" config from <该目录>\.npmrc` 和 `strict-allow-scripts = true`。
 
