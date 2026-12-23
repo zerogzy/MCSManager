@@ -6,7 +6,9 @@ import { SCHEDULE_CRON_OPTIONS } from "../schedule_cron";
 
 // Checks croner against the next-run times the daemon's previous scheduler
 // (node-schedule 2.0.0 -> cron-parser 3.5.0) produced, captured in
-// test/fixtures/schedule_next_runs.json.
+// test/fixtures/schedule_next_runs.json. The script that generated it,
+// test/fixtures/schedule_next_runs.generate.cjs, was removed together with
+// node-schedule; it is in the git history of this file's first commit.
 //
 // Every run must match exactly, with one documented exception: a fixed-time
 // run whose local time does not exist that day because the clock springs

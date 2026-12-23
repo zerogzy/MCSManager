@@ -128,3 +128,22 @@ it("rejects the cron-parser expansion attack (GHSA-r9w7-75q6-r884) before any pa
   expect(fs.existsSync(storedFile("attack", "t"))).toBe(false);
   expect(vi.getTimerCount()).toBe(0);
 });
+
+it("runs a cron trigger at its next match, counts down and removes itself after the last run", () => {
+  vi.setSystemTime(new Date(2027, 0, 1, 0, 0, 0)); // local midnight
+  const action = vi.spyOn(tasks, "action").mockResolvedValue(undefined);
+  tasks.registerScheduleJob({ ...cronTask("cron-fires", "t", "0 0 1 * * *"), count: 2 });
+  expect(vi.getTimerCount()).toBeGreaterThan(0);
+
+  vi.advanceTimersByTime(60 * 60 * 1000 - 1000); // 00:59:59
+  expect(action).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1000); // 01:00:00
+  expect(action).toHaveBeenCalledTimes(1);
+  expect(tasks.listScheduleJob("cron-fires")[0].count).toBe(1);
+
+  vi.advanceTimersByTime(24 * 60 * 60 * 1000); // next day 01:00:00
+  expect(action).toHaveBeenCalledTimes(2);
+  expect(tasks.listScheduleJob("cron-fires")).toEqual([]);
+  expect(fs.existsSync(storedFile("cron-fires", "t"))).toBe(false);
+  expect(vi.getTimerCount()).toBe(0);
+});

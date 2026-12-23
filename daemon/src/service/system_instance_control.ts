@@ -1,10 +1,11 @@
+import { Cron } from "croner";
 import { validateScheduleTrigger } from "mcsmanager-common";
-import schedule from "node-schedule";
 import StorageSubsystem from "../common/system_storage";
 import Instance from "../entity/instance/instance";
 import { $t } from "../i18n";
 import { sleep } from "../utils/sleep";
 import logger from "./log";
+import { SCHEDULE_CRON_OPTIONS } from "./schedule_cron";
 import FileManager from "./system_file";
 import InstanceSubsystem from "./system_instance";
 
@@ -87,6 +88,18 @@ class IntervalJob implements IScheduleJob {
   }
 }
 
+class CronJob implements IScheduleJob {
+  private readonly cron: Cron;
+
+  constructor(pattern: string, callback: () => void) {
+    this.cron = new Cron(pattern, { ...SCHEDULE_CRON_OPTIONS }, callback);
+  }
+
+  cancel() {
+    this.cron.stop();
+  }
+}
+
 // Scheduled task instance class
 class Task {
   constructor(public config: TaskConfig, public job?: IScheduleJob) {}
@@ -94,7 +107,6 @@ class Task {
 
 class InstanceControlSubsystem {
   public readonly taskMap = new Map<string, Array<Task>>();
-  public readonly taskJobMap = new Map<string, schedule.Job>();
 
   constructor() {
     // Initialize all persistent data and load into memory one by one
@@ -169,8 +181,8 @@ class InstanceControlSubsystem {
         }
       }, internalTime);
     } else {
-      // task.type=2: Specify time-based scheduled tasks, implemented by node-schedule library
-      job = schedule.scheduleJob(task.time, () => {
+      // task.type=2/3: cron trigger (validated by assertValidTrigger), run by croner
+      job = new CronJob(task.time, () => {
         this.action(task);
         if (task.count === -1 || String(task.count) === "") return;
         if (task.count === 1) {
