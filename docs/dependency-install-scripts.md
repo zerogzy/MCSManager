@@ -30,7 +30,7 @@ Node 26 自带的 npm 11.21.3 对 `allowScripts` 没覆盖到的依赖**照常�
 | --- | --- | --- | --- | --- |
 | ssh2 | 1.16.0 | daemon | 用 node-gyp 编译 `sshcrypto.node`（基于 nan 的 C++ 加密实现），失败时吞掉错误 | 在 Node 26 上本来就编译失败（nan 2.22.2 用到的 V8 API 已被移除），开发、CI、打包产物都走 Node crypto + 纯 JS。拒绝能保证将来即使能编译，开发/CI 也不会悄悄和打包产物（`app.js` 旁边永远没有这个 `.node`）走不同的加密路径；安装也不再需要 Python 和 C++ 工具链 |
 | cpu-features | 0.0.10 | daemon（ssh2 的可选依赖） | 编译 CPU 特性检测模块，ssh2 只用它来排默认加密算法顺序 | 同 ssh2。不编译时它在加载时抛错，ssh2 的 `try/catch` 接住，行为与现在一致。注意它不出现在默认模式的安装提醒里（编译失败后被 npm 删掉了），但严格模式会拦它 |
-| protobufjs | 7.6.5 | daemon | 检查父包对 protobufjs 的版本前缀并打印建议 | 只是提示；它读的路径错了一层，实际直接返回，是空操作 |
+| protobufjs | 7.6.6 | daemon | 检查父包对 protobufjs 的版本前缀并打印建议 | 只是提示；它读的路径错了一层，实际直接返回，是空操作 |
 | @parcel/watcher | 2.6.0 | frontend（dev，来自 sass） | 只有 `npm install --build-from-source` 时才用 node-gyp 编译，否则直接退出 | 我们从不使用该参数，二进制来自预编译的平台包；只有 sass 的 watch 模式用到它。`npm install-scripts ls` 里显示的 `node-gyp rebuild` 是 npm 合成的标签，真实脚本是 `node scripts/build-from-source.js` |
 | esbuild | 0.28.2 | frontend（dev，来自 vite） | 找不到平台包时联网下载兜底；非 Windows 上把二进制硬链接到 `bin/esbuild`；运行 `--version` 校验 | vite 用的是 esbuild 的 JS API，它自己定位平台包里的二进制，不依赖这个脚本；项目不调用 esbuild 命令行。拒绝后安装不联网、不改写 `node_modules`。平台包缺失时会在构建时明确报错 |
 | vue-demi | 0.14.5（3 份，嵌套在 @vueuse/core、@vueuse/shared、pinia 下） | frontend | 按装的 Vue 版本把 `lib/v2`、`v2.7` 或 `v3` 的文件复制成 `lib/index.*` | 发布包里的 `lib/index.*` 与 `lib/v3/index.*` 逐字节相同，对 Vue 3 是空操作 |
