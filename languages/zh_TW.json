@@ -3028,7 +3028,6 @@
   "TXT_CODE_system_instance.uuidEmpty": "無法新增某執行個體，因為執行個體 UUID 為空",
   "TXT_CODE_system_instance_control.crateSuccess": "建立排程任務 {{name}} 完成",
   "TXT_CODE_system_instance_control.crateTask": "建立排程任務 {{name}}:\n{{task}}",
-  "TXT_CODE_system_instance_control.crateTaskErr": "排程任務建立錯誤，時間運算式不正確：\n{{name}}: {{timeArray}}\n請嘗試刪除 data/TaskConfig/{{name}}.json 檔案以解決此問題",
   "TXT_CODE_schedule_trigger.invalidCron": "排程任務的時間運算式不合法。必須正好 6 段（秒 分 時 日 月 星期），段與段之間用一個空格分隔，只能包含數字和 * , - /，每個值都要在有效範圍內，總長度不超過 {{max}} 個字元。",
   "TXT_CODE_schedule_trigger.invalidInterval": "間隔時間不合法，必須是 {{min}} 到 {{max}} 之間的整數秒。",
   "TXT_CODE_schedule_trigger.invalidType": "排程任務類型不合法。",

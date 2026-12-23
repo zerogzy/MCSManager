@@ -7,9 +7,9 @@
 
 ## 2. Daemon schedule validation and boot behavior
 
-- [ ] 2.1 Call the shared validator at the start of `registerScheduleJob` (map the result through `$t`), remove the inert `isNaN(...) && ... >= 0` loop, and keep the existing duplicate/limit checks; verify with daemon tests: valid frontend shapes register, invalid shapes and interval > 2147483 s throw without storing or starting a timer (`cd daemon && npm test`)
-- [ ] 2.2 Make the boot loop log one localized warning per invalid stored task and continue, never deleting or rewriting the record; verify with a daemon test that seeds valid and invalid `TaskConfig` files, re-imports the subsystem, and asserts registered tasks, the warning, and byte-identical skipped files
-- [ ] 2.3 Add the regression test with the expansion attack string: rejected at validation, heap growth bounded (measured with `process.memoryUsage().heapUsed` around the call, after `global.gc` when available), nothing stored
+- [x] 2.1 Call the shared validator at the start of `registerScheduleJob` (map the result through `$t`), remove the inert `isNaN(...) && ... >= 0` loop, and keep the existing duplicate/limit checks; verify with daemon tests: valid frontend shapes register, invalid shapes and interval > 2147483 s throw without storing or starting a timer (`cd daemon && npm test`)
+- [x] 2.2 Make the boot loop log one localized warning per invalid stored task and continue, never deleting or rewriting the record; verify with a daemon test that seeds valid and invalid `TaskConfig` files, re-imports the subsystem, and asserts registered tasks, the warning, and byte-identical skipped files
+- [x] 2.3 Add the regression test with the expansion attack string: rejected at validation, heap growth bounded (measured with `process.memoryUsage().heapUsed` around the call, after `global.gc` when available), nothing stored
 
 ## 3. Scheduler library replacement
 

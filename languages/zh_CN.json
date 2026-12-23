@@ -3028,7 +3028,6 @@
   "TXT_CODE_system_instance.uuidEmpty": "无法新增某实例，因为实例UUID为空",
   "TXT_CODE_system_instance_control.crateSuccess": "创建计划任务 {{name}} 完毕",
   "TXT_CODE_system_instance_control.crateTask": "创建计划任务 {{name}}:\n{{task}}",
-  "TXT_CODE_system_instance_control.crateTaskErr": "计划任务创建错误，不正确的时间表达式: \n{{name}}: {{timeArray}}\n请尝试删除 data/TaskConfig/{{name}}.json 文件解决此问题",
   "TXT_CODE_schedule_trigger.invalidCron": "计划任务的时间表达式不合法。必须正好 6 段（秒 分 时 日 月 星期），段与段之间用一个空格分隔，只能包含数字和 * , - /，每个值都要在有效范围内，总长度不超过 {{max}} 个字符。",
   "TXT_CODE_schedule_trigger.invalidInterval": "间隔时间不合法，必须是 {{min}} 到 {{max}} 之间的整数秒。",
   "TXT_CODE_schedule_trigger.invalidType": "计划任务类型不合法。",

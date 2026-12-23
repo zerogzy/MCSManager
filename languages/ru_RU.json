@@ -3030,7 +3030,6 @@
   "TXT_CODE_system_instance.uuidEmpty": "Невозможно создать определенный экземпляр, поскольку его UUID пуст.",
   "TXT_CODE_system_instance_control.crateSuccess": "Успешно создана запланированная задача {{name}}.",
   "TXT_CODE_system_instance_control.crateTask": "Создание запланированной задачи {{name}}:\n{{task}}",
-  "TXT_CODE_system_instance_control.crateTaskErr": "Ошибка при создании запланированной задачи. Неверное выражение времени: \n{{name}}: {{timeArray}}\nПожалуйста, попробуйте удалить файл data/TaskConfig/{{name}}.json для решения этой проблемы.",
   "TXT_CODE_schedule_trigger.invalidCron": "Недопустимое выражение времени для запланированной задачи. Используйте ровно 6 полей (секунда минута час день месяц день-недели), разделённых одним пробелом, только цифры и * , - /, все значения в допустимых пределах и не более {{max}} символов всего.",
   "TXT_CODE_schedule_trigger.invalidInterval": "Недопустимый интервал. Он должен быть целым числом секунд от {{min}} до {{max}}.",
   "TXT_CODE_schedule_trigger.invalidType": "Недопустимый тип запланированной задачи.",

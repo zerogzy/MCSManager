@@ -3028,7 +3028,6 @@
   "TXT_CODE_system_instance.uuidEmpty": "No se puede agregar una instancia porque el UUID de la instancia está vacío",
   "TXT_CODE_system_instance_control.crateSuccess": "Crear tarea de proyecto {{name}} completada",
   "TXT_CODE_system_instance_control.crateTask": "Crear tarea programada {{name}}:\n\n{{task}}",
-  "TXT_CODE_system_instance_control.crateTaskErr": "Error de creación de tarea programada, expresión de hora incorrecta:\n\n{{name}}: {{timeArray}}\n\nIntente eliminar el archivo data/TaskConfig/{{name}}.json para resolver este problema.",
   "TXT_CODE_schedule_trigger.invalidCron": "Expresión de tiempo de la tarea programada no válida. Usa exactamente 6 campos (segundo minuto hora día mes día-de-la-semana) separados por un solo espacio, solo con dígitos y * , - /, con todos los valores dentro de rango y como máximo {{max}} caracteres en total.",
   "TXT_CODE_schedule_trigger.invalidInterval": "Intervalo no válido. Debe ser un número entero de segundos entre {{min}} y {{max}}.",
   "TXT_CODE_schedule_trigger.invalidType": "Tipo de tarea programada no válido.",

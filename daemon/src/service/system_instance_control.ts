@@ -1,3 +1,4 @@
+import { validateScheduleTrigger } from "mcsmanager-common";
 import schedule from "node-schedule";
 import StorageSubsystem from "../common/system_storage";
 import Instance from "../entity/instance/instance";
@@ -54,6 +55,13 @@ function validateTaskName(key: string, name: unknown) {
   }
 }
 
+// Same rule as the panel (common/src/schedule_trigger.ts). Runs before any
+// timer or expression parser sees the trigger.
+function assertValidTrigger(task: Pick<IScheduleTask, "type" | "time">) {
+  const error = validateScheduleTrigger(task.type, task.time);
+  if (error) throw new Error($t(error.key, error.params));
+}
+
 // @Entity
 // Schedule task configuration data entity class
 class TaskConfig implements IScheduleTask {
@@ -90,9 +98,14 @@ class InstanceControlSubsystem {
 
   constructor() {
     // Initialize all persistent data and load into memory one by one
+    // A stored task that can no longer be registered is skipped with a warning.
+    // Its file is never rewritten or deleted here, and startup always continues.
     StorageSubsystem.list("TaskConfig").forEach((uuid) => {
-      const config = StorageSubsystem.load("TaskConfig", TaskConfig, uuid) as TaskConfig;
+      let config: TaskConfig | undefined;
       try {
+        config = StorageSubsystem.load("TaskConfig", TaskConfig, uuid) as TaskConfig;
+        // Checked before the legacy migration below, which rewrites the file.
+        assertValidTrigger(config);
         // load old task config
         if (config.action && config.payload) {
           config.actions[config.actions.length] = {
@@ -104,9 +117,14 @@ class InstanceControlSubsystem {
           StorageSubsystem.store("TaskConfig", uuid, config);
         }
         this.registerScheduleJob(config, false);
-      } catch {
-        // Some scheduled tasks may be left, but the upper limit will not change
-        // Ignore the scheduled task registration at startup
+      } catch (error: any) {
+        logger.warn(
+          $t("TXT_CODE_schedule_trigger.skipStored", {
+            instance: config?.instanceUuid ?? "",
+            name: config?.name ?? uuid,
+            reason: error?.message ?? String(error)
+          })
+        );
       }
     });
   }
@@ -114,6 +132,7 @@ class InstanceControlSubsystem {
   public registerScheduleJob(task: IScheduleTask, needStore = true) {
     const key = `${task.instanceUuid}`;
     validateTaskName(key, task.name);
+    assertValidTrigger(task);
     if (!this.taskMap.has(key)) {
       this.taskMap.set(key, []);
     }
@@ -133,13 +152,9 @@ class InstanceControlSubsystem {
 
     let job: IScheduleJob;
 
-    // min interval check
-    if (task.type === ScheduleTypeEnum.Interval) {
-      // Unit: seconds
+    if (Number(task.type) === ScheduleTypeEnum.Interval) {
+      // Unit: seconds (validated by assertValidTrigger)
       const internalTime = Number(task.time);
-      if (isNaN(internalTime) || internalTime < 3) {
-        throw new Error($t("TXT_CODE_ec96e2bf"));
-      }
 
       // task.type=1: Time interval scheduled task, implemented with built-in timer
       job = new IntervalJob(() => {
@@ -154,24 +169,6 @@ class InstanceControlSubsystem {
         }
       }, internalTime);
     } else {
-      // Expression validity check: 8 19 14 * * 1,2,3,4
-      const timeArray = task.time.split(" ");
-      if (timeArray[0] === "*") {
-        throw new Error($t("TXT_CODE_6b77cd52"));
-      }
-
-      const checkIndex = [0, 1, 2];
-      checkIndex.forEach((item) => {
-        if (isNaN(Number(timeArray[item])) && Number(timeArray[item]) >= 0) {
-          throw new Error(
-            $t("TXT_CODE_system_instance_control.crateTaskErr", {
-              name: task.name,
-              timeArray: timeArray
-            })
-          );
-        }
-      });
-
       // task.type=2: Specify time-based scheduled tasks, implemented by node-schedule library
       job = schedule.scheduleJob(task.time, () => {
         this.action(task);

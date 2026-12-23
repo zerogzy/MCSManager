@@ -2688,7 +2688,6 @@
   "TXT_CODE_system_instance.uuidEmpty": "Es kann keine Instanz hinzugefügt werden, da die Instanz-UUID leer ist",
   "TXT_CODE_system_instance_control.crateSuccess": "Projektaufgabe {{name}} erstellen abgeschlossen",
   "TXT_CODE_system_instance_control.crateTask": "Geplante Aufgabe {{name}} erstellen:\n\n{{task}}",
-  "TXT_CODE_system_instance_control.crateTaskErr": "Fehler bei der Erstellung der geplanten Aufgabe, falscher Zeitausdruck:\n\n{{name}}: {{timeArray}}\n\nBitte versuchen Sie, die Datei data/TaskConfig/{{name}}.json zu löschen, um dieses Problem zu lösen",
   "TXT_CODE_schedule_trigger.invalidCron": "Ungültiger Zeitausdruck für die geplante Aufgabe. Verwende genau 6 Felder (Sekunde Minute Stunde Tag Monat Wochentag), getrennt durch jeweils ein Leerzeichen, nur mit Ziffern und * , - /, mit gültigen Werten und insgesamt höchstens {{max}} Zeichen.",
   "TXT_CODE_schedule_trigger.invalidInterval": "Ungültiges Intervall. Es muss eine ganze Zahl von Sekunden zwischen {{min}} und {{max}} sein.",
   "TXT_CODE_schedule_trigger.invalidType": "Ungültiger Typ der geplanten Aufgabe.",

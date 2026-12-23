@@ -3028,7 +3028,6 @@
   "TXT_CODE_system_instance.uuidEmpty": "Impossible d'ajouter une instance car l'UUID de l'instance est vide",
   "TXT_CODE_system_instance_control.crateSuccess": "Créer une tâche de projet {{name}} terminée",
   "TXT_CODE_system_instance_control.crateTask": "Créer une tâche planifiée {{name}} :\n\n{{task}}",
-  "TXT_CODE_system_instance_control.crateTaskErr": "Erreur de création de tâche planifiée, expression temporelle incorrecte :\n\n{{name}} : {{timeArray}}\n\nVeuillez essayer de supprimer le fichier data/TaskConfig/{{name}}.json pour résoudre ce problème.",
   "TXT_CODE_schedule_trigger.invalidCron": "Expression horaire de la tâche planifiée invalide. Utilisez exactement 6 champs (seconde minute heure jour mois jour-de-la-semaine) séparés par une seule espace, contenant uniquement des chiffres et * , - /, avec des valeurs valides et au plus {{max}} caractères au total.",
   "TXT_CODE_schedule_trigger.invalidInterval": "Intervalle invalide. Il doit s'agir d'un nombre entier de secondes compris entre {{min}} et {{max}}.",
   "TXT_CODE_schedule_trigger.invalidType": "Type de tâche planifiée invalide.",

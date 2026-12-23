@@ -3028,7 +3028,6 @@
   "TXT_CODE_system_instance.uuidEmpty": "Não é possível criar uma certa instância porque o UUID da instância está vazio.",
   "TXT_CODE_system_instance_control.crateSuccess": "Tarefa agendada {{name}} criada com sucesso.",
   "TXT_CODE_system_instance_control.crateTask": "Criando tarefa agendada {{name}}:\n{{task}}",
-  "TXT_CODE_system_instance_control.crateTaskErr": "Erro ao criar tarefa agendada. Expressão de tempo inválida: \n{{name}}: {{timeArray}}\nPor favor, tente excluir o arquivo data/TaskConfig/{{name}}.json para resolver este problema.",
   "TXT_CODE_schedule_trigger.invalidCron": "Expressão de horário da tarefa agendada inválida. Use exatamente 6 campos (segundo minuto hora dia mês dia-da-semana) separados por um único espaço, apenas com dígitos e * , - /, com todos os valores dentro do intervalo e no máximo {{max}} caracteres no total.",
   "TXT_CODE_schedule_trigger.invalidInterval": "Intervalo inválido. Deve ser um número inteiro de segundos entre {{min}} e {{max}}.",
   "TXT_CODE_schedule_trigger.invalidType": "Tipo de tarefa agendada inválido.",

@@ -3028,7 +3028,6 @@
   "TXT_CODE_system_instance.uuidEmpty": "인스턴스 UUID가 비어 있으므로 인스턴스를 추가할 수 없습니다.",
   "TXT_CODE_system_instance_control.crateSuccess": "프로젝트 작업 {{name}} 생성이 완료되었습니다.",
   "TXT_CODE_system_instance_control.crateTask": "예약된 작업 {{name}} 만들기:\n\n{{task}}",
-  "TXT_CODE_system_instance_control.crateTaskErr": "예약된 작업 생성 오류, 잘못된 시간 표현:\n\n{{name}}: {{timeArray}}\n\n이 문제를 해결하려면 data/TaskConfig/{{name}}.json 파일을 삭제해 보세요.",
   "TXT_CODE_schedule_trigger.invalidCron": "예약 작업의 시간 표현식이 올바르지 않습니다. 6개 필드(초 분 시 일 월 요일)를 공백 하나로 구분하고, 숫자와 * , - / 만 사용하며, 모든 값을 유효 범위 안에서 전체 {{max}}자 이내로 입력하세요.",
   "TXT_CODE_schedule_trigger.invalidInterval": "간격이 올바르지 않습니다. {{min}}초에서 {{max}}초 사이의 정수여야 합니다.",
   "TXT_CODE_schedule_trigger.invalidType": "예약 작업 유형이 올바르지 않습니다.",
