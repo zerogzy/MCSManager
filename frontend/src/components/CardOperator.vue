@@ -97,7 +97,7 @@ const btns = arrayFilter([
 </template>
 
 <style lang="scss" scoped>
-@import "../assets/global.scss";
+@use "../assets/global.scss";
 
 .base {
   @extend .global-text-color;

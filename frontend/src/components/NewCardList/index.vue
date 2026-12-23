@@ -143,7 +143,7 @@ const currentCardCategory = ref<NEW_CARD_TYPE>(NEW_CARD_TYPE.COMMON);
 </template>
 
 <style lang="scss" scoped>
-@import "@/assets/global.scss";
+@use "@/assets/global.scss";
 .card-alert {
   position: absolute;
   top: 50%;

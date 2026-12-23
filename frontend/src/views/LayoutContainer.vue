@@ -114,7 +114,7 @@ const showCardOperator = (card: ILayoutCard) => {
 </template>
 
 <style lang="scss">
-@import "../assets/variables.scss";
+@use "../assets/variables.scss";
 
 // Hide the EmptyCard component when mobile device.
 @media (max-width: 992px) {
@@ -128,7 +128,7 @@ const showCardOperator = (card: ILayoutCard) => {
 </style>
 
 <style lang="scss" scoped>
-@import "../assets/global.scss";
+@use "../assets/global.scss";
 
 .layout-card-col {
   position: relative;

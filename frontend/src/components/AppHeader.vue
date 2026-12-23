@@ -173,7 +173,7 @@ const openPhoneMenu = (b = false) => {
 </template>
 
 <style lang="scss" scoped>
-@import "@/assets/global.scss";
+@use "@/assets/global.scss";
 
 .nav-button-warning:hover {
   background-color: rgba(255, 193, 7, 0.34) !important;

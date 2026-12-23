@@ -45,7 +45,7 @@ const { containerState } = useLayoutContainerStore();
 </template>
 
 <style lang="scss" scoped>
-@import "@/assets/global.scss";
+@use "@/assets/global.scss";
 
 .padding {
   padding: 16px;
