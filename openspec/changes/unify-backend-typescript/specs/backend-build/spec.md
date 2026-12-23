@@ -91,6 +91,17 @@ For every package in the `dependencies` of `common/package.json`, `daemon/packag
 - **WHEN** the `dependencies` of `common/package.json` are read
 - **THEN** they contain neither `typescript` nor any `@types/*` package
 
+### Requirement: knip exemptions for common's dependencies are verified
+The dead-code tool attributes the imports of `common/src` to `common`, so it reports a package an app declares only for `common` as unused. Such packages MAY be listed in `knip.json` under the app's `ignoreDependencies`. The dependency check script SHALL verify that every entry listed there for `daemon` and `panel` is a runtime dependency of `common`, and SHALL exit non-zero otherwise, so that an exemption cannot outlive its reason.
+
+#### Scenario: Exempt package is a runtime dependency of common
+- **WHEN** every `ignoreDependencies` entry of `daemon` and `panel` in `knip.json` is in the `dependencies` of `common/package.json` and the dependency check runs
+- **THEN** it exits zero and `npm run knip` reports no unused dependency for the packages the apps declare for `common`
+
+#### Scenario: Stale exemption fails the check
+- **WHEN** an `ignoreDependencies` entry of `daemon` or `panel` names a package that is not in the `dependencies` of `common/package.json` and the dependency check runs
+- **THEN** it exits non-zero with an error naming the app and the package
+
 ### Requirement: Bundles are checked for copies of shared packages
 The same dependency check script SHALL, when asked to inspect the `BUNDLE=1` bundles of `daemon` and `panel`, list every package bundled from more than one location with each copy's version, location and requiring packages, and SHALL exit non-zero when a bundle contains a module under `common/node_modules`. Other duplicates, which upstream version ranges keep, SHALL be listed without failing the check. CI SHALL run this check, including the range check, after the `BUNDLE=1` builds.
 

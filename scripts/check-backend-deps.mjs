@@ -11,6 +11,12 @@
 // with the identical range. The webpack configs resolve the imports of
 // common/src from the app's own node_modules, so the app must install them.
 //
+// knip exemption check: knip attributes the imports of common/src to common, so
+// it reports a dependency an app declares only for common as unused. Those are
+// listed in knip.json under the app's "ignoreDependencies". Every entry there
+// must be a runtime dependency of common; an entry common no longer depends on
+// fails this check, so the exemption cannot outlive its reason.
+//
 // Bundle check: lists every package bundled from more than one folder (version,
 // folder, what requires it) without failing; upstream version ranges keep some
 // of those. Fails when a bundle contains a module from common/node_modules (a
@@ -70,6 +76,32 @@ function checkRanges() {
   console.log(`Range check: ${Object.keys(common).length} runtime dependencies of common, apps ${APPS.join(", ")}`);
   if (problems.length === 0) {
     console.log("  ok: both apps declare them with identical ranges");
+    return true;
+  }
+  for (const p of problems) console.log(`  FAIL ${p}`);
+  return false;
+}
+
+// ------------------------------------------------------- knip exemptions ---
+
+function checkKnipExemptions() {
+  const common = readJson("common/package.json").dependencies ?? {};
+  const workspaces = readJson("knip.json").workspaces ?? {};
+  const problems = [];
+  let count = 0;
+  for (const app of APPS) {
+    for (const name of workspaces[app]?.ignoreDependencies ?? []) {
+      count++;
+      if (!(name in common)) {
+        problems.push(
+          `knip.json: workspaces.${app}.ignoreDependencies lists "${name}", which is not a runtime dependency of common; remove the entry (and the dependency from ${app}/package.json if ${app} does not import it itself)`
+        );
+      }
+    }
+  }
+  console.log(`knip exemption check: ${count} ignoreDependencies entries of ${APPS.join(", ")}`);
+  if (problems.length === 0) {
+    console.log("  ok: every entry is a runtime dependency of common");
     return true;
   }
   for (const p of problems) console.log(`  FAIL ${p}`);
@@ -183,6 +215,7 @@ function checkBundle(app, bundleFile) {
 
 const { bundle } = parseArgs(process.argv.slice(2));
 let ok = checkRanges();
+ok = checkKnipExemptions() && ok;
 if (bundle) {
   for (const app of APPS) ok = checkBundle(app, BUNDLES[bundle][app]) && ok;
 }

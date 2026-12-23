@@ -206,6 +206,11 @@ common: `typescript`, `@types/fs-extra`, `@types/node`, `@types/os-utils` → `d
 - *Fail on any duplicate:* upstream-locked duplicates (koa 2's http-errors split, dockerode's proto-loader, compressing's tar-stream 1) cannot be removed in this repository; failing on them would make the check permanently red or require an allow-list to maintain.
 - *Webpack `--json` stats in CI:* more data than needed and a second build mode; the module ids in `app.js` are enough.
 
+### D14. knip exemptions for the dependencies apps declare for common, verified by the check script
+After D9 `npm run knip` reports 5 unused dependencies [Verified 2026-12-24]: `os-utils` in daemon, and `compressing`, `iconv-lite`, `node-stream-zip`, `os-utils` in panel. They are false positives: the apps must declare them (D9 resolves `common/src` imports from the app's `node_modules`), but knip attributes the imports of `common/src` to the `common` workspace only. Decision (user, 2026-12-24): list them in `knip.json` under each app's `ignoreDependencies`, and add a third check to `scripts/check-backend-deps.mjs` that always runs: every `ignoreDependencies` entry of `daemon` and `panel` must be in the `dependencies` of `common/package.json`, otherwise the script fails naming app and package. The exemption is therefore tied to its reason; when common drops a package, the check fails until the entry (and the app's declaration, if the app does not import the package itself) is removed. Verified 2026-12-24: the script passes with the 5 entries, `npm run knip` then reports no unused dependency (57 exports, 21 types, 1 enum member remain, as before this change), and adding `log4js` to daemon's list makes the script exit 1. AGENTS.md states this as the only allowed use of ignore-type knip configuration.
+- *Leave the 5 reports:* permanent false positives hide a real unused dependency among them.
+- *Exempt without verification:* the list would silently go stale, which is what the repository rule against ignore-type configuration guards against.
+
 ## Risks / Trade-offs
 
 - [ts-loader 10.0.0 and TypeScript 7.1 are days old] → the D2 configs are valid on TypeScript 6.0.3 with identical diagnostics [Verified], and G-ts6 keeps proving that on every group, so falling back is the version change described in D1 (Fallback), one commit.

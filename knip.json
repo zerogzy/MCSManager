@@ -12,9 +12,12 @@
     },
     "daemon": {
       "entry": ["test/fixtures/*.mjs"],
-      "ignoreBinaries": ["mount", "umount", "setsid"]
+      "ignoreBinaries": ["mount", "umount", "setsid"],
+      "ignoreDependencies": ["os-utils"]
     },
-    "panel": {},
+    "panel": {
+      "ignoreDependencies": ["compressing", "iconv-lite", "node-stream-zip", "os-utils"]
+    },
     "frontend": {}
   }
 }

@@ -78,6 +78,12 @@ Test-server operations beyond task 8.2 (which follows `.local/remote-test-server
 - [x] 8.2 Build the release layout with `build.bat` (or `build.sh` in Git Bash), confirm `production-code/` holds the daemon and web `app.js`; following `.local/remote-test-server.md` (read first), deploy the built `app.js` files to the test server (keeping its Linux `daemon/lib`) and confirm panel http://202.189.15.145:23333 and daemon http://202.189.15.145:24444 answer and an instance starts and streams output; anything on the server outside those steps is asked for first (done 2026-12-24: services active, both ports answer 200 from outside, the panel reports the node key verified and the instance `eee` started with the daemon; output streaming is covered by the local `streams` suite, not exercised on the server)
 - [x] 8.3 Validate the change: `openspec validate unify-backend-typescript --strict` passes
 
+## 9. Review follow-ups (2026-12-24)
+
+- [x] 9.1 Lock daemon's `compressing` at the version common and panel resolve (`npm update compressing` in daemon: 1.10.5 → 1.10.6, same declared range); only the lockfile changes.
+- [x] 9.2 knip exemptions (design.md D14): add `ignoreDependencies` for daemon (`os-utils`) and panel (`compressing`, `iconv-lite`, `node-stream-zip`, `os-utils`) to `knip.json`; add the knip exemption check to `scripts/check-backend-deps.mjs`; state the exception in AGENTS.md. Verify: the script exits 0, `npm run knip` reports no unused dependency, and a list entry that is not a runtime dependency of common makes the script exit 1.
+- [x] 9.3 G-lint, the three `npm run typecheck`, daemon unit tests and `openspec validate unify-backend-typescript --strict` pass.
+
 ## Workflow follow-up
 
 - Do not push or merge; report the branch to the user for review.
