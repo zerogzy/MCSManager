@@ -1,6 +1,9 @@
 {
   "name": "mcsmanager-common",
   "version": "1.2.0",
+  "engines": {
+    "node": ">=26"
+  },
   "description": "MCSManager Common layer",
   "main": "dist/index.js",
   "homepage": "https://mcsmanager.com/",
@@ -19,17 +22,16 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json"
   },
   "dependencies": {
-    "@types/fs-extra": "^11.0.4",
-    "@types/node": "^26.6.11",
-    "@types/os-utils": "^0.0.4",
     "compressing": "^1.10.0",
     "fs-extra": "^11.1.1",
     "iconv-lite": "^0.6.3",
     "node-stream-zip": "^1.15.0",
-    "os-utils": "^0.0.14",
-    "socket.io": "^4.7.2"
+    "os-utils": "^0.0.14"
   },
   "devDependencies": {
+    "@types/fs-extra": "^11.0.4",
+    "@types/node": "^26.6.11",
+    "@types/os-utils": "^0.0.4",
     "axios": "^1.8.2",
     "socket.io-client": "^4.7.2",
     "typescript": "~7.1.2",

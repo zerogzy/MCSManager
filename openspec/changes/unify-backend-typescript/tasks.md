@@ -47,7 +47,7 @@ Test-server operations beyond task 8.2 (which follows `.local/remote-test-server
 
 ## 4. Dependency classification and webpack-cli 7
 
-- [ ] 4.1 Move `@types/fs-extra`, `@types/node`, `@types/os-utils` to common's `devDependencies` and remove `socket.io` from common (unused since 1.1); add `"engines": { "node": ">=26" }` to common's `package.json` (root, daemon, panel and frontend have it since `chore/small-fixes`); run `npm install` in common, daemon, panel; verify `cd common && npm ls --omit=dev --depth=0` lists neither `typescript`, `socket.io` nor any `@types/*`, G-deps for the three packages, G-types, and `npm test` in common, daemon (`--maxWorkers=2`), panel
+- [x] 4.1 Move `@types/fs-extra`, `@types/node`, `@types/os-utils` to common's `devDependencies` and remove `socket.io` from common (unused since 1.1); add `"engines": { "node": ">=26" }` to common's `package.json` (root, daemon, panel and frontend have it since `chore/small-fixes`); run `npm install` in common, daemon, panel; verify `cd common && npm ls --omit=dev --depth=0` lists neither `typescript`, `socket.io` nor any `@types/*`, G-deps for the three packages, G-types, and `npm test` in common, daemon (`--maxWorkers=2`), panel
 - [ ] 4.2 Set `webpack-cli` to `^7.3.3` and `webpack` to `^5.114.2` in daemon and panel; verify G-deps, `npm run build` and `BUNDLE=1 npm run build` in both (on Windows: `$env:BUNDLE='1'; npm run build`), `npm test` in both
 - [ ] 4.3 Run G-lint, G-ts6 and G-int for the group and commit
 
