@@ -1,4 +1,4 @@
-import { v4 } from "uuid";
+import { randomUUID } from "crypto";
 
 export class UniversalRemoteSubsystem<T> {
   public readonly services: Map<string, T>;
@@ -21,6 +21,6 @@ export class UniversalRemoteSubsystem<T> {
   }
 
   randdomUuid() {
-    return v4().replace(/-/gim, "");
+    return randomUUID().replace(/-/gim, "");
   }
 }

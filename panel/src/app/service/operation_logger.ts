@@ -1,5 +1,5 @@
+import { randomUUID } from "crypto";
 import Koa from "koa";
-import { v4 } from "uuid";
 import type {
   OperationLoggerItem,
   OperationLoggerItemPayload,
@@ -168,7 +168,7 @@ class OperationLogger {
     if (!force && !this.enabled) return "";
     if (!force && !isCategoryEnabled(type)) return "";
 
-    const operation_id = v4();
+    const operation_id = randomUUID();
     const item = {
       type,
       operation_id,

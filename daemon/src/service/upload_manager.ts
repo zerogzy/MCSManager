@@ -1,5 +1,5 @@
+import { randomUUID } from "crypto";
 import FileWriter from "../entity/file_writer";
-import { v4 } from "uuid";
 
 class UploadManager {
   private readonly uploads: Map<string, FileWriter> = new Map();
@@ -15,7 +15,7 @@ class UploadManager {
   }
 
   add(file: FileWriter): string {
-    const key = v4();
+    const key = randomUUID();
     file.id = key;
     this.uploads.set(key, file);
     return key;

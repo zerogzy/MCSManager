@@ -44,8 +44,7 @@
     "qrcode": "^1.5.3",
     "redis": "^4.5.1",
     "socket.io": "^4.5.3",
-    "socket.io-client": "^4.7.2",
-    "uuid": "^8.3.2"
+    "socket.io-client": "^4.7.2"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.2",
@@ -57,7 +56,6 @@
     "@types/koa-static": "^4.0.1",
     "@types/md5": "^2.3.1",
     "@types/node": "^26.6.11",
-    "@types/uuid": "^8.3.0",
     "nodemon": "^3.1.10",
     "ts-loader": "^9.5.1",
     "typescript": "^5.9.3",

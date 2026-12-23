@@ -1,8 +1,8 @@
+import { randomUUID } from "crypto";
 import Router from "@koa/router";
 import formidable from "formidable";
 import * as fs from "fs-extra";
 import path from "path";
-import { v4 } from "uuid";
 import { diffConfig } from "../common/config_diff";
 import { MARKET_CACHE_FILE_PATH, SAVE_DIR_PATH } from "../const";
 import SystemConfig, { DataPlaneMode } from "../entity/setting";
@@ -387,7 +387,7 @@ router.post("/upload_assets", permission({ level: ROLE.ADMIN }), async (ctx) => 
     if (!tmpFile) throw new Error($t("TXT_CODE_e4d6cc20"));
     if (!tmpFile.filepath || !fs.existsSync(tmpFile.filepath))
       throw new Error($t("TXT_CODE_1a499109"));
-    const newFileName = v4() + path.extname(tmpFile.originalFilename || "");
+    const newFileName = randomUUID() + path.extname(tmpFile.originalFilename || "");
     if (!checkFileName(newFileName)) throw new Error("Access denied: Malformed file name");
     const saveDirPath = path.join(process.cwd(), SAVE_DIR_PATH);
     if (!fs.existsSync(saveDirPath)) fs.mkdirsSync(saveDirPath);

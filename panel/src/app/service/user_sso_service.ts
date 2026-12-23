@@ -1,4 +1,4 @@
-import { v4 } from "uuid";
+import { randomUUID } from "crypto";
 
 export default class UserSSOService {
   private static tokens = new Map<string, string>();
@@ -7,7 +7,7 @@ export default class UserSSOService {
 
   public static generateSSOToken(username: string) {
     if (!username || typeof username !== "string") throw new Error("username is required!");
-    const token = v4();
+    const token = randomUUID();
     UserSSOService.tokens.set(token, username);
     if (UserSSOService.tokens.size > 1000) {
       UserSSOService.tokens.delete(UserSSOService.tokens?.keys()?.next()?.value || "");

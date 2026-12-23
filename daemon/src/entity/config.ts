@@ -1,14 +1,14 @@
+import { randomUUID } from "crypto";
 import fs from "fs-extra";
 import path from "path";
-import { v4 } from "uuid";
 import { DEFAULT_UPDATE_SOURCE_URL, DEFAULT_UPDATE_SOURCE_URL_FALLBACK } from "mcsmanager-common";
 import StorageSubsystem from "../common/system_storage";
 import logger from "../service/log";
 
 function builderPassword() {
-  const a = `${v4().replace(/-/gim, "")}`;
+  const a = `${randomUUID().replace(/-/gim, "")}`;
   const b = a.slice(0, a.length / 2 - 1);
-  const c = `${v4().replace(/-/gim, "")}`;
+  const c = `${randomUUID().replace(/-/gim, "")}`;
   return b + c;
 }
 

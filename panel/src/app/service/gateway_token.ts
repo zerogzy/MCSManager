@@ -1,5 +1,4 @@
 import crypto from "crypto";
-import { v4 } from "uuid";
 import { logger } from "./log";
 import { systemConfig, saveSystemConfig } from "../setting";
 
@@ -75,7 +74,7 @@ function ensureSweeper(): void {
 function getSecret(): string {
   let secret = systemConfig?.gatewaySecret ?? "";
   if (!secret) {
-    secret = v4().replace(/-/g, "");
+    secret = crypto.randomUUID().replace(/-/g, "");
     if (systemConfig) {
       systemConfig.gatewaySecret = secret;
       saveSystemConfig(systemConfig);
@@ -98,7 +97,7 @@ export function issueProxyToken(params: {
 }): string {
   const defaultTtl = params.op === "stream" ? STREAM_TTL_SEC : DOWNLOAD_TTL_SEC;
   const ttlSec = params.ttlSec ?? defaultTtl;
-  const nonce = v4().replace(/-/g, "");
+  const nonce = crypto.randomUUID().replace(/-/g, "");
   const exp = Date.now() + ttlSec * 1000;
 
   const payload: ProxyPayload = {

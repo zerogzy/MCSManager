@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import { ChildProcess, ChildProcessWithoutNullStreams, spawn } from "child_process";
 import EventEmitter from "events";
 import fs from "fs-extra";
@@ -6,7 +7,6 @@ import os from "os";
 import path from "path";
 import readline from "readline";
 import { Writable } from "stream";
-import { v4 } from "uuid";
 import { PTY_PATH } from "../../../const";
 import { $t } from "../../../i18n";
 import logger from "../../../service/log";
@@ -181,7 +181,7 @@ export default class PtyStartCommand extends AbsStartCommand {
     if (commandList.length === 0)
       return instance.failure(new StartupError($t("TXT_CODE_pty_start.cmdEmpty")));
 
-    const pipeId = v4();
+    const pipeId = randomUUID();
     const pipeLinuxDir = "/tmp/mcsmanager-instance-pipe";
     if (!fs.existsSync(pipeLinuxDir)) {
       fs.mkdirsSync(pipeLinuxDir);

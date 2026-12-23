@@ -1,7 +1,7 @@
+import { randomUUID } from "crypto";
 import Router from "@koa/router";
 import Koa from "koa";
 import { toBoolean } from "mcsmanager-common";
-import { v4 } from "uuid";
 import { ROLE } from "../entity/user";
 import { $t } from "../i18n";
 import { speedLimit } from "../middleware/limit";
@@ -98,7 +98,7 @@ router.put("/api", permission({ level: ROLE.USER }), async (ctx: Koa.Parameteriz
         if (enableApiKey === "ONLY_ADMIN" && user.permission < ROLE.ADMIN)
           throw new Error($t("TXT_CODE_db253979"));
 
-        newKey = v4().replace(/-/gim, "");
+        newKey = randomUUID().replace(/-/gim, "");
         await userSystem.edit(userUuid, {
           apiKey: newKey
         });

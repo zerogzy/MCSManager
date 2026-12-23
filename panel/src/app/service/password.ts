@@ -1,7 +1,7 @@
-import { v4 } from "uuid";
+import { randomUUID } from "crypto";
 
 export function timeUuid() {
-  let uuid = v4().replace(/-/gim, "");
+  let uuid = randomUUID().replace(/-/gim, "");
   const t = new Date().getTime() + "";
   uuid = uuid + t;
   return uuid;

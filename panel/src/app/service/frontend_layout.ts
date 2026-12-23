@@ -1,7 +1,7 @@
+import { randomUUID } from "crypto";
 import fs from "fs-extra";
 import { GlobalVariable } from "mcsmanager-common";
 import path from "path";
-import { v4 } from "uuid";
 import storage from "../common/system_storage";
 import { SAVE_DIR_PATH } from "../const";
 import { $t as t } from "../i18n";
@@ -9,7 +9,7 @@ import { $t as t } from "../i18n";
 const LAYOUT_CONFIG_NAME = "layout.json";
 
 function getRandomId() {
-  return v4();
+  return randomUUID();
 }
 
 // Ids of the layout migrations already applied to the saved layout (design.md §8)

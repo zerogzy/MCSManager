@@ -1,4 +1,4 @@
-import { v4 } from "uuid";
+import { randomUUID } from "crypto";
 import { IPacket, IRequestPacket } from "../entity/entity_interface";
 import RemoteService from "../entity/remote_service";
 import { $t } from "../i18n";
@@ -44,7 +44,7 @@ export default class RemoteRequest {
 
     return new Promise((resolve, reject) => {
       let countdownTask: NodeJS.Timeout;
-      const uuid = [v4(), new Date().getTime()].join("");
+      const uuid = [randomUUID(), new Date().getTime()].join("");
       const protocolData: IRequestPacket = { uuid, data };
 
       const fn = (msg: IPacket) => {

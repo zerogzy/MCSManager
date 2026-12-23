@@ -1,10 +1,10 @@
+import { randomUUID } from "crypto";
 import EventEmitter from "events";
 import fs from "fs-extra";
 import { InstanceStreamListener, QueryMapWrapper } from "mcsmanager-common";
 import os from "os";
 import path from "path";
 import { Socket } from "socket.io";
-import { v4 } from "uuid";
 import StorageSubsystem from "../common/system_storage";
 import FunctionDispatcher from "../entity/commands/dispatcher";
 import { globalConfiguration } from "../entity/config";
@@ -154,7 +154,7 @@ class InstanceSubsystem extends EventEmitter {
   }
 
   createInstance(cfg: any, persistence = true, uuid?: string) {
-    const newUuid = uuid || v4().replace(/-/gim, "");
+    const newUuid = uuid || randomUUID().replace(/-/gim, "");
     const instance = new Instance(newUuid, new InstanceConfig());
     // Instance working directory verification and automatic creation
     if (!cfg.cwd || cfg.cwd === ".") {

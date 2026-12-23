@@ -1,10 +1,10 @@
+import { randomUUID } from "crypto";
 import axios, { isAxiosError } from "axios";
 import fs from "fs-extra";
 import { t } from "i18next";
 import path from "path";
 import { Readable } from "stream";
 import { pipeline } from "stream/promises";
-import { v4 } from "uuid";
 import { getCommonHeaders } from "../../common/network";
 import Instance from "../../entity/instance/instance";
 import InstanceConfig from "../../entity/instance/Instance_config";
@@ -94,7 +94,7 @@ export class QuickInstallTask extends AsyncTask {
       this.isInitInstance = false;
     }
 
-    this.taskId = `${QuickInstallTask.TYPE}-${this.instance.instanceUuid}-${v4()}`;
+    this.taskId = `${QuickInstallTask.TYPE}-${this.instance.instanceUuid}-${randomUUID()}`;
     this.type = QuickInstallTask.TYPE;
     this.extName = path.extname(this.targetLink ?? "") || ".zip";
   }

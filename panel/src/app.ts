@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import fs from "fs-extra";
 import http from "http";
 import https from "https";
@@ -10,7 +11,6 @@ import { removeTrail } from "mcsmanager-common";
 import open from "open";
 import os from "os";
 import path from "path";
-import { v4 } from "uuid";
 import RedisStorage from "./app/common/storage/redis_storage";
 import Storage from "./app/common/storage/sys_storage";
 import { DataPlaneMode } from "./app/entity/setting";
@@ -195,11 +195,11 @@ _  /  / / / /___  ____/ /_  /  / / / /_/ /_  / / / /_/ /_  /_/ //  __/  /
     })
   );
 
-  app.keys = [v4()];
+  app.keys = [randomUUID()];
   app.use(
     session(
       {
-        key: v4(),
+        key: randomUUID(),
         maxAge: 86400000,
         overwrite: true,
         httpOnly: true,

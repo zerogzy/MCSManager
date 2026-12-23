@@ -1,9 +1,9 @@
+import { randomUUID } from "crypto";
 // global configuration initialization
 
 import SystemConfig, { DataPlaneMode } from "./entity/setting";
 import StorageSystem from "./common/system_storage";
 import { i18next } from "./i18n";
-import { v4 } from "uuid";
 let systemConfig: SystemConfig | null = null;
 
 // System persistence configuration table
@@ -20,7 +20,7 @@ export function initSystemConfig() {
   }
   if (systemConfig.language) i18next.changeLanguage(systemConfig.language);
   if (!systemConfig.panelId) {
-    systemConfig.panelId = v4();
+    systemConfig.panelId = randomUUID();
     saveSystemConfig(systemConfig);
   }
 }

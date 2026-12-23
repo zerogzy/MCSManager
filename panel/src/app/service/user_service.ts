@@ -1,9 +1,9 @@
+import { randomUUID } from "crypto";
 import bcrypt from "bcryptjs";
 import { t } from "i18next";
 import { LocalFileSource, QueryWrapper } from "mcsmanager-common";
 import md5 from "md5";
 import { authenticator } from "otplib";
-import { v4 } from "uuid";
 import Storage from "../common/storage/sys_storage";
 import { IUser } from "../entity/entity_interface";
 import { IUserApp, User, UserPassWordType } from "../entity/user";
@@ -46,7 +46,7 @@ class UserSubsystem {
     // injection), blank names and absurd lengths; unicode stays allowed.
     if (!this.validateUserName(config.userName))
       throw new Error($t("TXT_CODE_router.user.invalidUserName"));
-    const newUuid = v4().replace(/-/gim, "");
+    const newUuid = randomUUID().replace(/-/gim, "");
     // Initialize necessary user data
     const instance = new User();
     instance.uuid = newUuid;
