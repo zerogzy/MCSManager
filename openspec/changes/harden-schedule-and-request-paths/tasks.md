@@ -13,7 +13,7 @@
 
 ## 3. Scheduler library replacement
 
-- [ ] 3.1 With `node-schedule` still installed, add the fixture generator and commit the generated next-run fixture (zones, start instants, expression set per design.md §3), plus a daemon test that checks the fixture against `croner` (known daylight-saving gap runs asserted separately); verify `cd daemon && npm test`
+- [x] 3.1 With `node-schedule` still installed, add the fixture generator and commit the generated next-run fixture (zones, start instants, expression set per design.md §3), plus a daemon test that checks the fixture against `croner` (known daylight-saving gap runs asserted separately); verify `cd daemon && npm test`
 - [ ] 3.2 Replace `node-schedule` with `croner` in `system_instance_control.ts` (`new Cron`, `stop()`), remove the unused `taskJobMap`, remove `node-schedule` and `@types/node-schedule` from `daemon/package.json`, remove the generator; verify `npm ci` under strict allow-scripts, `npm ls cron-parser node-schedule` empty, daemon tests and type check pass, and `npm audit` no longer lists GHSA-r9w7-75q6-r884
 
 ## 4. Panel schedule validation
