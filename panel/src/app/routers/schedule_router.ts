@@ -80,7 +80,7 @@ router.post(
       // Same rule as the daemon (common/src/schedule_trigger.ts); checked here so an
       // invalid trigger is never logged or forwarded.
       const triggerError = validateScheduleTrigger(task.type, task.time);
-      if (triggerError) throw new Error($t(triggerError.key, triggerError.params));
+      if (triggerError) throw new Error($t(triggerError.key, triggerError.params ?? {}));
 
       operationLogger.log("instance_task_create", {
         ...getOperationLoggerOperator(ctx),

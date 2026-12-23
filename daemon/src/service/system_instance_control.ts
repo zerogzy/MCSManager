@@ -60,7 +60,7 @@ function validateTaskName(key: string, name: unknown) {
 // timer or expression parser sees the trigger.
 function assertValidTrigger(task: Pick<IScheduleTask, "type" | "time">) {
   const error = validateScheduleTrigger(task.type, task.time);
-  if (error) throw new Error($t(error.key, error.params));
+  if (error) throw new Error($t(error.key, error.params ?? {}));
 }
 
 // @Entity
