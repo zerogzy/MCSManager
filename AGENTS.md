@@ -4,6 +4,8 @@ description: 所有 AI 助手（Claude、Cursor 等）共用的核心项目规�
 
 **在对本项目的代码做出任何修改之前，你必须先阅读本文！！！**
 
+**当前阶段有两条开发限制：只专注 Linux、语言只专注中文（zh_CN），见 §11。**
+
 ## 1. 核心功能说明
 
 本项目"MCSManager"是一个面向 Minecraft 和 Steam 游戏服务器程序的 Web 管理面板，发布在 GitHub 上。它由三个子项目组成：Web 前端、Web 后端和 Daemon（守护进程）。它支持分布式部署架构，提供多用户、文件管理、环境管理和 Docker 管理等功能。
@@ -75,7 +77,7 @@ description: 所有 AI 助手（Claude、Cursor 等）共用的核心项目规�
 - **完成前的验证**：**强制要求：在修改了*任何*模块的代码之后，你必须运行相关的测试套件并在完成前汇报结果。没有运行测试，绝不能声称改动已完成。** `common`、`daemon`、`panel`、`frontend` 都有 vitest 套件（`cd <module> && npm test`）；修改 `common/` 需要运行 common + daemon + panel，因为两个应用都直接别名到 `common/src`（见 `mcsmanager-test` skill）。使用 [`mcsmanager-test`](.agents/skills/mcsmanager-test/SKILL.md) skill 中的一次性循环来运行**所有**套件。另外，改了任何包都要运行 `npm run lint`，前端还要运行 `npm run type-check`，`common`/`daemon`/`panel` 还要在改动的包里运行 `npm run typecheck`。ESLint（v10）只装在根目录，配置是根目录的 `eslint.config.mjs`，`npm run lint` 在根目录或 `frontend/` 下运行都会检查整个仓库（根目录脚本、common、daemon、panel、frontend），只检查、不改文件，出现任何问题都会失败（CI 的 `lint` job 也这样运行），所以完成前必须做到 0 问题；需要自动修复时用 `npm run lint:fix`（会直接改源文件，修完要检查 diff）。改了 `eslint-rules/` 下的项目自定义规则要运行 `npm run test:eslint-rules`；改动了前端代码、前端依赖或 `vite.config.mts` 时，还必须运行 `npm run build-only && npm run test:smoke`：单元测试和 type-check 都不会加载构建产物，这一步会检查产物的 chunk 之间没有循环引用，并用真实浏览器（本机的 Chrome 或 Edge）加载产物，要求应用挂载成功、跳转到登录页、没有未捕获错误（CI 的 test job 也会运行）；涉及 TS 类型时，先运行类型检查再运行 lint/test：前端 `npm run type-check`；后端（`common`、`daemon`、`panel`）`npm run typecheck`，它用 `tsc` 检查源码和测试代码（`tsconfig.json` + `tsconfig.test.json`，含 `__test__`、`daemon/test`、`common/test/integration`），CI 的 test job 在单元测试前运行它；panel/daemon 的 webpack `npm run build` 仍会检查从 `app.ts` 能到达的源码，但不检查测试代码，vitest 运行测试时不做类型检查。
 - 死代码检查：在仓库根目录运行 `npm run knip`（[knip](https://knip.dev)，配置见 `knip.json`），一次分析根目录 + `common`/`daemon`/`panel`/`frontend` 五个包，报告未使用的文件、依赖、导出，以及代码用到了却没在 `package.json` 声明的依赖。它的结果是**线索而不是结论**：删除前必须确认没有通过文件路径（如测试夹具 `fixtures/test.mjs`）、运行时数据（如持久化到数据文件里的枚举值，例如 `ROLE`）或手动执行的脚本（`scripts/*.mjs`）被使用。新增了 knip 推断不出来的真实入口时，在 `knip.json` 里声明它；不要用 ignore 类配置压掉真实结果。唯一的例外是 `knip.json` 里 `daemon`/`panel` 的 `ignoreDependencies`：这些包是 `common/src` 用到的，打包时从应用自己的 `node_modules` 解析，所以应用必须声明它们，而 knip 把 `common/src` 的 import 只算在 common 名下，会误报成未使用。这份名单由 `node scripts/check-backend-deps.mjs` 校验：里面的每个包都必须是 common 的运行依赖，common 不再用它时检查会失败，此时要把名单里的条目和应用里的声明一起删掉；不要往这份名单里加别的包。knip 默认把根目录 `package.json` 的依赖当作所有子包都能用，但本仓库的子包各自安装依赖，所以子包用到“只在根目录声明”的依赖时 knip 不会报：每个子包用到的依赖都必须在它自己的 `package.json` 里声明。
 - 发布包：`./build.sh` / `build.bat` → `production-code/`（`BUNDLE=1` 会把所有依赖和语言包内联成一个独立的 `app.js`）。平台二进制文件（`daemon/lib` 中的 PTY / Zip-Tools，见 `lib-urls.txt`）**不会**被打包，终端和压缩功能在运行时需要它们，见 DEVELOPMENT.md。完整的构建与部署指南：项目 Agent Skill [`mcsmanager-build`](.agents/skills/mcsmanager-build/SKILL.md)（位于仓库内、与工具无关的 `.agents/skills/` 中，所有 AI 工具共用；简要摘要见 [`docs/build-production.md`](docs/build-production.md)）。
-- i18n 工具：`npm run i18n`、`npm run sort-lang-keys`、`npm run scan-useless-key`（见 §6）。
+- i18n 工具：`npm run i18n`、`npm run sort-lang-keys`、`npm run scan-useless-key`（见 §7）。
 - Prettier：`printWidth: 100`，`trailingComma: "none"`。
 
 ## 5. 持久化
@@ -94,7 +96,7 @@ description: 所有 AI 助手（Claude、Cursor 等）共用的核心项目规�
 
 - **前端（Vue）**：使用来自 `@/lang/i18n` 的 `t()`（vue-i18n）。**后端/daemon**：使用来自 `panel/src/app/i18n` / `daemon/src/i18n` 的 `$t()`（i18next）。
 - 键使用 `TXT_CODE_` 前缀。两种风格并存：手工编写的描述性键（`TXT_CODE_system_instance.autoStart`）和自动生成的 `TXT_CODE_<crc32hex>` 键。
-- 源文本：`languages/en_US.json` 中简短、正确的英文；其他语言是它的翻译。
+- 源文本：`languages/en_US.json` 中简短、正确的英文；其他语言是它的翻译。**当前阶段**只保证 `languages/zh_CN.json`，其他语言暂停补翻译和验证，见 §11.2。
 
 ### 7.1 带参数的字符串：占位符语法不同
 
@@ -121,7 +123,7 @@ const errorMsgWithParams = $t("TXT_CODE_INSTANCE_ERROR", {
 
 ### 7.2 `npm run i18n` 会改写源文件
 
-`i18next-scanner`（`i18-scanner.config.js`）会找出 `t()`/`$t()` 调用中的字面量字符串，并**直接原地改写源文件**，把字面量替换为生成的 `TXT_CODE_<crc32>` 键，然后只写出 `languages/zh_CN.json` + `en_US.json`（其他语言单独维护，例如 `scripts/auto-translate.mjs`）。请谨慎运行，并检查它在 `src/` 中产生的 diff。
+`i18next-scanner`（`i18-scanner.config.js`）会找出 `t()`/`$t()` 调用中的字面量字符串，并**直接原地改写源文件**，把字面量替换为生成的 `TXT_CODE_<crc32>` 键，然后只写出 `languages/zh_CN.json` + `en_US.json`（其他语言单独维护，例如 `scripts/auto-translate.mjs`；当前阶段暂停，见 §11.2）。请谨慎运行，并检查它在 `src/` 中产生的 diff。
 
 ## 8. 后端约定（`daemon/src/**`、`panel/src/app/**`）
 
@@ -144,3 +146,21 @@ const errorMsgWithParams = $t("TXT_CODE_INSTANCE_ERROR", {
 - **生产构建与部署**：在修改 `build.bat` / `build.sh`、`prod-scripts/`，或部署 `production-code/` 之前，先阅读项目 Agent Skill [`.agents/skills/mcsmanager-build/SKILL.md`](.agents/skills/mcsmanager-build/SKILL.md)。它记录了 `BUNDLE=1` 的打包模型、`daemon/lib` 外部二进制文件、运行时 `data/` 的目录结构（包括敏感文件和成对密钥迁移）、运行/停止命令以及部署后验证清单。它位于仓库内、与工具无关的 `.agents/skills/` 目录（opencode 及其他兼容 agent 的工具会自动发现），所以在支持的工具中，构建/编译等关键词会自动触发它；简要摘要见 [`docs/build-production.md`](docs/build-production.md)。
 - **后端集成测试（真实 daemon + panel，`common/test/integration/`）**：权威的后端集成测试层；**API 和用法参考见 [`docs/integration-test-framework.md`](docs/integration-test-framework.md)**，修改该套件之前请先阅读。它会启动真实的 daemon + panel（panel 以 `--unsafe-integration-test-mode=<key>` 启动），然后在隔离的 `mkdtemp` 工作区中通过真实的 HTTP + socket.io 驱动整个后端，不使用 mock。运行前要用 `BUNDLE=1` 构建 common、panel、daemon（和发布包、CI 一致，测的是打包后的 `app.js`），见该文档 §2。
 - **两个 TypeScript 版本并存（有意为之）**：后端（`common`、`daemon`、`panel`）用 `~7.1.2`，共享编译选项在根目录 [`tsconfig.backend.json`](tsconfig.backend.json)，各包 `tsconfig.json` 只 `extends` 它；仓库根目录（ESLint 解析器）和 `frontend`（`vue-tsc`）留在 6.0.3。原因：typescript-eslint 和 vue-tsc 依赖 TypeScript 的经典 JS API，TypeScript 7 不再提供，typescript-eslint 声明 `typescript <6.1.0`。统一时机：typescript-eslint 发布 peer 范围包含 7 的版本时（用 `npm view typescript-eslint peerDependencies` 检查），在单独的 change 里把根目录升到 7；`frontend` 等 vue-tsc 支持 7 后跟进。在此之前：后端代码不能用根目录 TypeScript 6 解析不了的语法（ESLint 用它解析后端文件）；`tsconfig.backend.json` 只能用 TypeScript 6 也能读的选项，在仓库根目录运行 `node node_modules/typescript/bin/tsc -p daemon/tsconfig.json --noEmit`（`common`、`panel` 同理）必须和 7 一样 0 错误。若 TypeScript 7.1 或 ts-loader 10 出问题，可回退到 TypeScript 6.0.3 + ts-loader 9.6.2：三个包的 `package.json` 把 `typescript` 改为 `~6.0.3`，`daemon`/`panel` 的 `ts-loader` 改为 `^9.6.2`，依次在 `common`、`daemon`、`panel` 运行 `npm install`，配置文件和 webpack 配置都不用改；完整步骤和验证见 OpenSpec change `unify-backend-typescript` 的 design.md D1（Fallback）。
+
+## 11. 当前阶段的开发限制
+
+下面两条是**阶段性限制，不是放弃支持**：项目仍然支持 Windows，也仍然提供全部 12 种语言，只是当前阶段不在这些方面投入。限制调整时改这一节，不要在别处另写一套说法。
+
+### 11.1 只专注 Linux
+
+- **含义**：开发、修复、验证都以 Linux 为准。
+- **不做**：Windows 特有的问题（只在 Windows 上出现、Linux 上没有的失败或行为差异）只记录、不排查、不修。遇到时在 [`docs/maintenance/windows-known-issues.md`](docs/maintenance/windows-known-issues.md) 里加一条（现象、原因（已知的话）、影响、发现日期和来源、状态），然后继续手头的工作。
+- **不能删**：Windows 相关的代码分支（如 `process.platform === "win32"` 的判断）、脚本（`build.bat`、`install-dependents.bat`、`npm-dev-windows.bat`、`prod-scripts/windows/`）、CI 和发布流程里的 Windows 产物（发布包自带的 `node.exe`、`pty_win32_x64.exe` 等）。改动不能有意破坏 Windows；改到成对的脚本时，Windows 那份照样同步修改。
+- **验证以什么为准**：CI（GitHub Actions，全部 job 都在 `ubuntu-latest` 上运行）和远程测试服务器（Linux）。本机是 Windows 时，本机结果只作参考：本机失败、Linux 通过且属于 Windows 特有的，按上面登记，不算回归。
+
+### 11.2 语言只专注中文（zh_CN）
+
+- **含义**：新增或修改的面向用户文案只保证 `languages/zh_CN.json` 的内容正确；界面和消息只验证中文。
+- **不做**：不为 zh_CN 以外的语言补翻译、不验证它们的显示效果，不为此运行 `scripts/auto-translate.mjs`、`scripts/fill-unfinished-keys.mjs`。
+- **不能删**：其他语言的语言文件（`languages/*.json`）、语言切换入口（`frontend/src/lang/i18n.ts` 的 `SUPPORTED_LANGS`、daemon/panel `i18n/index.ts` 里注册的语言）和已有的翻译。
+- 这条限制和 §7 的约定（`en_US` 是英文源文本、其他语言是它的翻译）的关系：§7 描述的是语言文件的结构，当前阶段只是暂停为 zh_CN 以外的语言做翻译和验证。
