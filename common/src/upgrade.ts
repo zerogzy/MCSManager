@@ -6,16 +6,13 @@
 // consume `common` from source (see webpack `resolve.alias` -> ../common/src),
 // so exporting from here makes these helpers available to both bundles.
 
+import * as compressing from "compressing";
 import fs from "fs-extra";
 import http from "http";
 import https from "https";
+import StreamZip from "node-stream-zip";
 import path from "path";
 import { pipeline } from "stream";
-
-// node-stream-zip has no bundled types in this version; import it loosely.
-const StreamZip: any = require("node-stream-zip");
-// compressing (tar-stream based) has no bundled types; import it loosely.
-const compressing: any = require("compressing");
 
 type LogFn = (msg: string) => void;
 
