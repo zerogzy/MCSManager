@@ -22,9 +22,19 @@ The daemon SHALL scan the instance's mod and plugin directories (common casings)
 - **THEN** its metadata and hash are re-parsed (current behavior)
 
 ### Requirement: Mod Toggle and Deletion
-Toggling SHALL flip a jar between its enabled and disabled form by renaming the file suffix; deletion SHALL remove the jar from disk. Both SHALL be confined to the mod workspace (see Mod File Workspace Redirection).
+Toggling SHALL flip a jar between its enabled and disabled form by renaming the file suffix; deletion SHALL remove the jar from disk. Both SHALL be confined to the mod workspace (see Mod File Workspace Redirection). The daemon SHALL return a `path` identifier for each listed JAR, and the panel SHALL forward that identifier unchanged as `fileName` for `POST /api/mod/toggle` and `POST /api/mod/delete`.
 
-The daemon SHALL return a `path` for each listed JAR, using the exact directory casing and a forward slash between the mod or plugin directory and the filename. The panel SHALL forward that identifier unchanged as `fileName` for `POST /api/mod/toggle` and `POST /api/mod/delete`. A backslash in the filename is a literal character on POSIX. Windows identifiers still use a forward slash as the directory separator.
+#### Scenario: Path identifier format
+- **WHEN** the daemon lists a JAR
+- **THEN** its `path` is the mod or plugin directory in its exact casing, a forward slash, and the filename
+
+#### Scenario: Backslash in a filename on POSIX
+- **WHEN** a JAR filename on a POSIX host contains a backslash
+- **THEN** the backslash is a literal character of the filename in `path`, not a directory separator
+
+#### Scenario: Identifiers on Windows
+- **WHEN** the daemon runs on Windows
+- **THEN** `path` still uses a forward slash as the separator between the directory and the filename
 
 #### Scenario: Two files share a name
 - **WHEN** a mod and a plugin have the same filename

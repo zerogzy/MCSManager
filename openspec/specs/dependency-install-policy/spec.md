@@ -50,13 +50,16 @@ An install SHALL NOT execute any lifecycle script of a dependency whose `allowSc
 - **WHEN** `npm ci` runs from scratch in a package directory that denies some dependencies
 - **THEN** none of the denied dependencies' install scripts is executed and the install succeeds
 
-### Requirement: Repository install commands do not bypass the policy
-Install commands in the repository's scripts, GitHub workflows and Dockerfiles SHALL NOT use `--dangerously-allow-all-scripts`, and SHALL NOT use `--ignore-scripts` except for an install of the root package alone, which has no dependency install scripts on any supported platform. Installs that run outside a package directory's committed configuration, such as a Docker runtime stage, SHALL still run in strict mode.
-
-#### Scenario: Docker runtime-stage install is strict
-- **WHEN** the runtime stage of `dockerfile/web.dockerfile` or `dockerfile/daemon.dockerfile` installs dependencies
-- **THEN** the install runs with `strict-allow-scripts` enabled and the `allowScripts` of the copied `package.json`
+### Requirement: Repository install commands use no bypass flag
+Install commands in the repository's scripts, GitHub workflows and Dockerfiles SHALL NOT use `--dangerously-allow-all-scripts`, and SHALL NOT use `--ignore-scripts` except for an install of the root package alone, which has no dependency install scripts on any supported platform.
 
 #### Scenario: No bypass flag in install commands
 - **WHEN** the repository's install commands (shell and batch scripts, `package.json` scripts, workflows, Dockerfiles) are searched
 - **THEN** none uses `--dangerously-allow-all-scripts`, and the only `--ignore-scripts` is the CI lint job's install of the root package
+
+### Requirement: Docker runtime stages install no dependencies
+The runtime stages of `dockerfile/web.dockerfile` and `dockerfile/daemon.dockerfile` SHALL NOT install dependencies; the images SHALL run only the bundled `app.js`.
+
+#### Scenario: Docker runtime stage installs no dependencies
+- **WHEN** the runtime stage of `dockerfile/web.dockerfile` or `dockerfile/daemon.dockerfile` is built
+- **THEN** it runs no `npm install` or `npm ci`, and the image runs only the bundled `app.js`
