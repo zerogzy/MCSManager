@@ -8,7 +8,7 @@ import Components from "unplugin-vue-components/vite";
 import { defineConfig } from "vite";
 
 // https://vitejs.dev/config/
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   build: {
     // "hidden": still write .map files for local debugging of a production
     // build, but leave no sourceMappingURL in the JS. build.sh/build.bat drop
@@ -97,7 +97,9 @@ export default defineConfig({
         })
       ]
     }),
-    visualizer({ emitFile: true, filename: "stats.html" })
+    // Bundle report (dist/stats.html, ~2.5 MB): only for `npm run analyze`,
+    // so normal builds and the release package do not carry it.
+    mode === "analyze" && visualizer({ emitFile: true, filename: "stats.html" })
   ],
   resolve: {
     alias: {
@@ -106,4 +108,4 @@ export default defineConfig({
     }
   },
   base: "./"
-});
+}));
