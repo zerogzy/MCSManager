@@ -310,5 +310,5 @@ CodeQL 的语言矩阵从 `["javascript", "typescript"]` 改成 `["javascript-ty
 
 ## 顺带发现（没有处理）
 
-- `.claude/skills/mcsmanager-build/SKILL.md` 和 `.agents/skills/mcsmanager-build/SKILL.md` 在这次修改之前就不一致：`.agents` 那份多了 `trend.db` 和 `layout_migrations.json` 两条说明。建议同步。
-- `test.yml` 的 lint job 用 `npm ci --ignore-scripts`（注释说明是为了跳过根目录自己的 `install` 脚本，避免安装所有子包），和"不用 `--ignore-scripts`"的规矩有冲突。这是原来就有的，我没动，你看是否要改成别的做法。
+- `.claude/skills/mcsmanager-build/SKILL.md` 和 `.agents/skills/mcsmanager-build/SKILL.md` 在这次修改之前就不一致：`.agents` 那份多了 `trend.db` 和 `layout_migrations.json` 两条说明。建议同步。（第二批已同步，见下文 B4。）
+- `test.yml` 的 lint job 用 `npm ci --ignore-scripts`（注释说明是为了跳过根目录自己的 `install` 脚本，避免安装所有子包）。**更正：这不算问题。** `openspec/specs/dependency-install-policy/spec.md` 的「Repository install commands use no bypass flag」明确允许这一种用法：只安装根目录这一个包，而它没有依赖安装脚本；该规格的场景里也写明唯一的 `--ignore-scripts` 就是 CI lint job 对根目录包的安装。

@@ -45,9 +45,11 @@ At runtime the two processes each create `data/` (persistence) and `logs/` (logs
 
 | File                                   | Purpose                        | Source                                                                                |
 | -------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------- |
-| `pty_<platform>` / `pty_win32_x64.exe` | terminal PTY                   | `lib-urls.txt`, downloaded by `install-dependents.bat`                                |
-| `file_zip_*` / `7z_*`                  | compress/decompress            | same as above (MCSManager/Zip-Tools)                                                  |
+| `pty_<platform>` / `pty_win32_x64.exe` | terminal PTY                   | MCSManager/PTY `latest`; hashes in `pty-sha256.txt`, checked after every download     |
+| `file_zip_*` / `7z_*`                  | compress/decompress            | MCSManager/Zip-Tools `v1.0.2`                                                         |
 | `steamcmd.exe` (or `steamcmd_<arch>`)  | Steam game server installation | `STEAM_CMD_PATH` in `daemon/src/const.ts`; `initSteamCmd()` auto-downloads if missing |
+
+PTY and Zip-Tools come from `lib-urls.txt`: CI (`test.yml`) and `release.yml` fetch every file in it with `wget --input-file=lib-urls.txt`. `install-dependents.bat` downloads only the three Windows x64 files (`pty_win32_x64.exe`, `file_zip_win32_x64.exe`, `7z_win32_x64.exe`); `install-dependents.sh` downloads none. `build.sh` / `build.bat` only copy whatever is already in `daemon/lib/`.
 
 Under `BUNDLE=1`, webpack marks `.node` native acceleration modules (ssh2's `sshcrypto.node`, bufferutil / utf-8-validate) as external: at runtime `require` throws `MODULE_NOT_FOUND`, which the caller catches with try/catch and **falls back to pure JS** — this is not an error.
 
