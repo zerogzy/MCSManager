@@ -39,6 +39,7 @@
     "koa-send": "^5.0.1",
     "log4js": "^6.4.0",
     "node-stream-zip": "^1.15.0",
+    "os-utils": "^0.0.14",
     "pidusage": "^2.0.21",
     "proper-lockfile": "^4.1.2",
     "properties": "^1.2.1",

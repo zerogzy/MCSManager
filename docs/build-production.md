@@ -11,4 +11,6 @@
 - `daemon/data/InstanceTrend/trend.db`：Docker 实例每分钟一行的资源历史（SQLite，Node 内置 `node:sqlite`），保留 30 天，删除实例时一并删除；每个 Docker 实例满 30 天约 6 MB，不含敏感信息。
 - `web/data/layout_migrations.json`：已执行过的一次性布局迁移的 id（例如给数据监控页补上“实例趋势”卡片），保存布局时全部标记为已执行，删掉的卡片不会再被加回来。
 
+依赖与产物检查：`common` 的运行时依赖必须在 daemon、panel 的 `dependencies` 里用相同范围声明（webpack 只从应用自己的 `node_modules` 解析 `common/src` 的 import）。在仓库根目录运行 `node scripts/check-backend-deps.mjs` 检查范围；`build.sh` 之后运行 `node scripts/check-backend-deps.mjs --bundle`，确认 `production-code/daemon/app.js` 和 `production-code/web/app.js` 里没有来自 `common/node_modules` 的模块（其余重复的包只列出，不算失败；CI 的 test job 也会运行）。
+
 当你提到"构建 / 编译 / 打包 / 部署到生产环境 / Build"等关键词时，支持 Agent Skills 的 AI 工具（包括 opencode、Claude Code 等）会自动调用 `mcsmanager-build` skill；你也可以直接阅读上述文件。opencode 会沿项目路径自动发现 `.agents/skills/`（无需额外配置）。

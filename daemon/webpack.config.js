@@ -60,6 +60,18 @@ module.exports = {
   module: {
     rules: [
       {
+        // Imports written in common/src resolve from this app's node_modules only
+        // (no fallback to common/node_modules), so a package shared with common is
+        // bundled once, from the app's own install. The app must therefore declare
+        // every runtime dependency of common with the same range; a missing one fails
+        // the build with "Module not found" (scripts/check-backend-deps.mjs checks
+        // the ranges).
+        include: path.resolve(__dirname, "../common/src"),
+        resolve: {
+          modules: [path.resolve(__dirname, "node_modules")]
+        }
+      },
+      {
         test: /\.ts/,
         use: "ts-loader",
         exclude: /node_modules/

@@ -107,6 +107,13 @@ jobs:
           chmod a+x ./build.sh
           ./build.sh
 
+      # The release app.js files must contain no module from common/node_modules
+      # (each package common shares with an app is bundled once, from the app),
+      # and daemon/panel must declare common's runtime dependencies with its
+      # ranges. Other duplicated packages are listed in the log, not failed.
+      - name: Dependency and bundle check - daemon, panel
+        run: node scripts/check-backend-deps.mjs --bundle
+
       # build.sh moves its output into production-code/. Put the shipped files
       # back where the smoke and integration tests look for them, so both test
       # exactly what the release package contains.
