@@ -5,7 +5,7 @@ description: Run the MCSManager test suites. Use when the user asks to run tests
 
 # MCSManager Test Runner
 
-All four subprojects use **vitest** (`vitest run`). There is no root test script — invoke each package (or loop over them). The backend (`common`) has TWO layers: a pure unit suite (`npm test`) and a real-process integration suite (`npm run test:integration`) that boots an actual daemon + panel.
+All four subprojects use **vitest** (`vitest run`). The root `npm test` runs the four unit suites in order (common, daemon, panel, frontend) and stops at the first failure; or invoke each package (or loop over them). The backend (`common`) has TWO layers: a pure unit suite (`npm test`) and a real-process integration suite (`npm run test:integration`) that boots an actual daemon + panel.
 
 **Mandatory rule:** after changing code in a module, run that module's test suite before finishing. `common/` is aliased as source into both `panel` and `daemon`, so a `common/` change requires running **common + daemon + panel** (see §3). If the change affects panel/daemon runtime behavior visible over HTTP, also run the common integration suite (`npm run test:integration`, see §4).
 
