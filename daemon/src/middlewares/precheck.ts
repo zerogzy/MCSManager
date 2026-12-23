@@ -23,10 +23,10 @@ export async function uploadFileCheckMiddleware(ctx: Context, next: () => Promis
     if (isMultipart) {
       let uploadKey = "";
 
-      // For all file upload interfaces, the last path in the URL must be the upload key.
-      const fullUrl = ctx.origin + ctx.url;
-      const urlObj = new URL(fullUrl);
-      const pathSegments = urlObj.pathname.trim().split("/").filter(Boolean);
+      // For all file upload interfaces, the last path segment must be the upload key.
+      // ctx.path is the request-line path (query string excluded, percent-encoding
+      // kept as sent); the Host and Origin headers play no part in it.
+      const pathSegments = ctx.path.trim().split("/").filter(Boolean);
       uploadKey = pathSegments[pathSegments.length - 1] || "";
 
       const pieceWriter = uploadManager.get(uploadKey);

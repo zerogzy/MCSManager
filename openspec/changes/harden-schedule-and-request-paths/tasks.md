@@ -23,7 +23,7 @@
 ## 5. Request paths
 
 - [x] 5.1 Key `speedLimit` on `ctx.path`; verify with a panel test that a repeat request with a different `Host` (including `evil/x?`) inside the window is rejected
-- [ ] 5.2 Take the multipart upload key from `ctx.path` in `daemon/src/middlewares/precheck.ts`; verify with a daemon test comparing old and new key extraction over plain, query-string, trailing-slash, encoded-character and missing-`Origin` inputs, and that a live key passes while an unknown key is refused
+- [x] 5.2 Take the multipart upload key from `ctx.path` in `daemon/src/middlewares/precheck.ts`; verify with a daemon test comparing old and new key extraction over plain, query-string, trailing-slash, encoded-character and missing-`Origin` inputs, and that a live key passes while an unknown key is refused
 
 ## 6. Java runtime download parameters
 
