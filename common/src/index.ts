@@ -90,3 +90,5 @@ export {
   SUPPORTED_JAVA_DISTRIBUTIONS,
   validateJavaDownloadRequest
 } from "./java_download";
+
+export { normalizeLanguageCode } from "./language_code";

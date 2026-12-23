@@ -1,7 +1,7 @@
 import fs from "fs-extra";
 import http from "http";
 import https from "https";
-import { removeTrail } from "mcsmanager-common";
+import { normalizeLanguageCode, removeTrail } from "mcsmanager-common";
 import path from "path";
 import { Server, Socket } from "socket.io";
 import { GOLANG_ZIP_PATH, LOCAL_PRESET_LANG_PATH, PTY_PATH } from "./const";
@@ -55,11 +55,11 @@ checkDependencies();
 
 // Set language
 if (fs.existsSync(LOCAL_PRESET_LANG_PATH)) {
-  i18next.changeLanguage(fs.readFileSync(LOCAL_PRESET_LANG_PATH, "utf-8"));
+  i18next.changeLanguage(normalizeLanguageCode(fs.readFileSync(LOCAL_PRESET_LANG_PATH, "utf-8")));
 } else {
   const lang = config.language || "en_us";
   logger.info(`LANGUAGE: ${lang}`);
-  i18next.changeLanguage(lang);
+  i18next.changeLanguage(normalizeLanguageCode(lang));
 }
 logger.info($t("TXT_CODE_app.welcome"));
 

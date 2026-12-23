@@ -23,6 +23,7 @@ import userSystem from "../service/user_service";
 import { saveSystemConfig, systemConfig } from "../setting";
 import { checkFileName } from "../utils/safe";
 import { checkBusinessMode } from "../version";
+import { normalizeLanguageCode } from "mcsmanager-common";
 
 const router = new Router({ prefix: "/overview" });
 
@@ -114,8 +115,8 @@ router.put("/setting", permission({ level: ROLE.ADMIN }), async (ctx) => {
 
     if (config.language != null) {
       logger.warn($t("TXT_CODE_e29a9317"), config.language);
-      systemConfig.language = String(config.language);
-      await i18next.changeLanguage(systemConfig.language.toLowerCase());
+      systemConfig.language = normalizeLanguageCode(String(config.language));
+      await i18next.changeLanguage(systemConfig.language);
       remoteService.changeDaemonLanguage(systemConfig.language);
     }
 
@@ -342,8 +343,8 @@ router.put("/install", async (ctx) => {
   if (userSystem.objects.size === 0 && systemConfig) {
     if (config.language != null) {
       logger.warn($t("TXT_CODE_e29a9317"), config.language);
-      systemConfig.language = String(config.language);
-      i18next.changeLanguage(systemConfig.language.toLowerCase());
+      systemConfig.language = normalizeLanguageCode(String(config.language));
+      i18next.changeLanguage(systemConfig.language);
       remoteService.changeDaemonLanguage(systemConfig.language);
     }
     saveSystemConfig(systemConfig);

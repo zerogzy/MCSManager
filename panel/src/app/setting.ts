@@ -4,6 +4,7 @@ import { randomUUID } from "crypto";
 import SystemConfig, { DataPlaneMode } from "./entity/setting";
 import StorageSystem from "./common/system_storage";
 import { i18next } from "./i18n";
+import { normalizeLanguageCode } from "mcsmanager-common";
 let systemConfig: SystemConfig | null = null;
 
 // System persistence configuration table
@@ -18,7 +19,7 @@ export function initSystemConfig() {
     systemConfig.dataPlane = DataPlaneMode.Proxy;
     StorageSystem.store("SystemConfig", "config", systemConfig);
   }
-  if (systemConfig.language) i18next.changeLanguage(systemConfig.language);
+  if (systemConfig.language) i18next.changeLanguage(normalizeLanguageCode(systemConfig.language));
   if (!systemConfig.panelId) {
     systemConfig.panelId = randomUUID();
     saveSystemConfig(systemConfig);
