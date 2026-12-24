@@ -520,3 +520,100 @@ CodeQL 的语言矩阵从 `["javascript", "typescript"]` 改成 `["javascript-ty
 **顺带发现（没有处理）**：
 - `npm run knip` 在 `main` 上就以退出码 1 结束（57 个未使用导出、21 个未使用导出类型、1 个未使用枚举成员，以及 5 条「Remove from knip.json → ignoreDependencies」配置提示）。这批改动前后的输出逐行相同（执行：用改动前的 `upgrade.ts` 跑一次对比）。其中配置提示和 AGENTS.md「这份名单不能删」的说法看起来矛盾，建议单独看一下 knip 为什么认为这些豁免不再需要；
 - `npm run i18n` 改写测试文件、`scan-useless-key` 在 Windows 上崩溃，见 C2 和 W6。
+
+## 第四批
+
+分支 `chore/small-fixes-4`（基于 `main` 的 `1fc2e19c`），2026-12-24。三项各一个提交，最后是这份文档的提交。证据标签同上（执行 / 工具 / 阅读）。
+
+| 项 | 提交 | 标题 |
+| --- | --- | --- |
+| D1 | `102eba9c` | fix(frontend): give function-style dialogs the app's ant-design-vue locale |
+| D2 | `b7dd0062` | build(i18n): keep test code out of the npm run i18n scan |
+| D3 | `14e6e85a` | build: drop the knip exemptions that vitest's dedupe made unnecessary |
+
+### D1 函数式弹窗不跟随界面语言（`102eba9c`）
+
+**问题**（执行）：中文界面下，Docker 端口弹窗的空表格显示 “No data”。
+
+**根因**：`useMountComponent` 用 `createApp` 另起一个 Vue 应用挂载弹窗，不在 `App.vue` 的 `AppConfigProvider` 范围内，ant-design-vue 的组件取不到 `locale`，回退到自带的英文。
+
+**修前实测**（执行：vite dev + Edge，接口用模拟数据，中文界面，亮色和暗色各开一遍）：打开全部走 `useMountComponent` 的弹窗，加右键菜单和 ant 自带的 `Modal.confirm`。
+
+| 弹窗 | 修前 | 修后 |
+| --- | --- | --- |
+| `DockerPortDialog`、`KvOptionsDialog`（挂载目录；环境变量、标签用的是同一个组件）、`DockerCapabilityDialog`、`DockerDeviceDialog` | 空表格显示 “No data” | 「暂无数据」 |
+| `SelectInstances`、`TagsDialog`（原来自己包了 `AppConfigProvider`） | 中文 | 中文 |
+| 其余弹窗、右键菜单、`Modal.confirm` | 打开后的初始画面没有英文的 ant 文案 | 不变 |
+
+主题本来就跟随：暗色下没包 `AppConfigProvider` 的弹窗，背景、标题、按钮、输入框、表头的颜色和包了的两个完全相同。所以这次只修了文案，**没有改变外观**。
+
+**改了什么**：
+- `useMountComponent.ts`：两处 `createApp` 合成一个内部函数，统一包上 `AppConfigProvider`；对外接口（`mount` / `load` / `loadApp`，以及返回的组件实例、`destroyComponent`、`emitResult`）不变。只剩一处 `createApp`，文件头的 `eslint-disable vue/one-component-per-file` 不再需要，一起删掉；
+- `SelectInstances.vue`、`TagsDialog.vue`：去掉自己包的那层（其余 diff 只是缩进）；
+- 新增 `useMountComponent.dom.test.ts` 8 条：三种挂载方式都拿到 zh_CN、英文界面仍是英文、主题跟随、暴露的实例和 props、`emitResult`、销毁。
+
+**验证**（执行）：
+- 修前修后逐个弹窗比较文字和计算样式：只有 “No data” → 「暂无数据」；46 张截图里 33 张逐字节相同，其余是这 4 个弹窗、两个带转圈动画的弹窗（加载提示、图片预览）和第一轮还没加载完的模板市场（单独补测，修前修后一致）；
+- 把 `useMountComponent.ts` 换回旧代码，新测试里 4 条失败（3 条 locale、1 条主题）；
+- type-check、单元测试、`build-only`、`test:smoke` 通过（28 个 chunk，0 个循环引用）。
+
+**别的挂载点**：`frontend/src` 里只有 `mount.ts`（主应用）和 `useMountComponent.ts` 调用 `createApp`，没有直接调用 vue 的 `render`（执行：搜索）。`Modal.confirm` 等静态方法由 ant 自己挂载，读的是 `ConfigProvider` 写入的全局 locale，实测按钮是中文、暗色跟随，不用改。
+
+**风险和回滚**：所有函数式弹窗多了一层 `ConfigProvider`。以后新增的弹窗不要再自己包。回滚：`git revert 102eba9c`。
+
+### D2 `npm run i18n` 不再扫描测试代码（`b7dd0062`）
+
+**问题**：见第三批 C2 的「顺带发现」。改动前复现（执行）：干净工作区运行后，`i18nComposition.test.ts`、`zh_CN.json`、`en_US.json` 三个文件被改。
+
+**改了什么**：`i18-scanner.config.js` 的 `input` 排除 `**/__test__/**`、`**/*.test.ts`、`{common,daemon}/test/**`（仓库里实际存在的测试代码位置）；AGENTS.md §7.2 去掉「提交前撤掉三处」，写明测试代码不在范围内。
+
+**验证**（执行，Linux）：
+- 新配置在干净工作区运行后，`git status` 没有改动；
+- 临时在前端 `.ts`、前端 `.vue` 模板、daemon、panel 各加一个中文字面量，运行后四处都被改写成 `TXT_CODE_`，两个语言文件各多 4 条；试完撤掉；
+- Windows 上内容同样没有变化（`git diff` 为空），但 `git status` 会因为换行符把两个语言文件列为已修改，登记为 W7。
+
+**风险和回滚**：测试代码放到别的位置时要补排除。回滚：`git revert b7dd0062`。
+
+### D3 knip 的 5 条豁免（`14e6e85a`）
+
+**结论**：豁免的结论变化**和安装状态无关**，是代码变了；主目录多出来的其他几条才是安装状态造成的，两件事要分开看。
+
+**对照实验**（执行：测试服务器上自己的目录 `/root/knip-lab-sf4`，Node 26.14.0，knip 6.52.0，按 `install-dependents.sh` 干净安装。每次只改一个条件，做完恢复，恢复后的输出和基准一致）：
+
+| 状态 | 和干净安装的结果比 |
+| --- | --- |
+| 干净安装，带 5 条豁免 | 基准：57 个导出、21 个类型、1 个枚举成员，5 条「豁免可以删」提示。和 Windows worktree 的输出逐行相同 |
+| 干净安装，去掉豁免 | 提示消失，**没有**未使用依赖 |
+| 去掉豁免 + 删 `common/dist` | 不变 |
+| 去掉豁免 + 删 `mcsmanager-common` 链接 | 不变 |
+| 去掉豁免 + 前两项都删 | 不变 |
+| 去掉豁免，提交 `85a5ebd9`（加豁免的提交） | 报 5 条未使用依赖 |
+| 去掉豁免，提交 `b384a501`（C3 的前一个） | 报 5 条未使用依赖 |
+| 去掉豁免，提交 `dc436725`（C3） | 0 条 |
+| 去掉豁免，当前代码只删掉两个 vitest 配置里的 `dedupe` 行 | 又报 5 条未使用依赖 |
+| `common/dist` 换成主目录的旧构建（12-13） | 多 `Unlisted dependencies: socket.io` |
+| 根目录 `node_modules` 缺 eslint、husky、@gglint | 多 2 条 Unused devDependencies、4 条 Unlisted binaries |
+| 上面两条同时 | 和主目录的输出**完全一致** |
+| 缺 `common/node_modules` | knip 加载不了 vitest 配置，退出码 2 |
+| 缺 daemon/panel 的 `node_modules` | 同上，另有大量误报 |
+
+**根因**：
+- 豁免：C3（`dc436725`）给 daemon/panel 的 vitest 配置加了 `resolve.dedupe`，内容是 common 的全部运行依赖；knip 的 vitest 插件把 `dedupe` 里的包算作已使用（阅读：`knip/dist/plugins/vitest/index.js`；上表最后一次对照是执行证据）。C3 比加豁免的提交晚一个小时，所以两次结论相反；
+- 主目录：根目录 `node_modules` 不完整（没有 eslint、husky、@gglint），`common/dist` 是 12-13 构建的，早于 `ae0f1b37` 去掉 `socket.io` 类型引用。
+
+**改了什么**：删掉 `knip.json` 的 5 条豁免；`check-backend-deps.mjs` 只改说明，检查保留（现在 0 条，以后再加仍会校验，规格 `backend-build` 也要求有这个检查）；AGENTS.md §4 改成现在的情况，并写明以完整安装后的结果为准。
+
+**验证**（执行）：Windows 和 Linux 干净安装下，`npm run knip` 和改动前相比只少了 5 条提示；`check-backend-deps.mjs` 通过。
+
+**没做的**：knip 必须读已安装的包和 `common/dist`，缺包时结论一定会变，这是 knip 本身的行为，没有配置能消除。可选方案（运行前先检查安装是否完整）留给决定。规格 `openspec/specs/backend-build/spec.md` 里「knip 会把这些包报成未使用」的描述已经过时，没有改（规格要走 OpenSpec）。
+
+**风险和回滚**：去掉 `dedupe` 会重新出现 5 条误报。回滚：`git revert 14e6e85a`。
+
+### 第四批整体验证（三项提交之后）
+
+全部是执行结果：
+- 根目录 `npm run lint -- --max-warnings 0`、common / daemon / panel `npm run typecheck`、frontend `npm run type-check`：退出码都是 0；
+- 单元测试（Windows）：common 219、daemon 634 通过 27 跳过（`--maxWorkers=2`）、panel 393、frontend 505，全部通过；Linux：common 219、panel 393、frontend 505 全部通过，daemon 没有在 Linux 上跑；
+- frontend `build-only`、`test:smoke`：通过；
+- `node scripts/check-backend-deps.mjs`：通过；`npm run knip`：退出码仍是 1（剩下的是原有的未使用导出），比改动前只少 5 条提示。
+- 过程中有一次把 common、panel、frontend 三套测试同时跑，本机过载：common 2 条 tar 用例失败，common 1 个、frontend 5 个测试文件的 vitest 工作进程启动失败。单独重跑全部通过，不是回归。
