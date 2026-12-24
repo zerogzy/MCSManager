@@ -17,40 +17,58 @@ export default defineConfig(({ mode }) => ({
     chunkSizeWarningLimit: 1024,
     rolldownOptions: {
       output: {
-        manualChunks(path) {
-          // Keep ALL of ant-design-vue (incl. its nested @ant-design/icons-vue)
-          // in ONE chunk. Splitting "ant-design-vue/es" into its own chunk made
-          // Rollup 4 emit two chunks that import each other: icons-vue runs
-          // `setTwoToneColor(blue.primary)` at load time while @ant-design/colors
-          // sat in the other, not yet evaluated chunk, so the built app crashed
-          // on startup ("reading 'primary'"). `npm run test:smoke` guards this.
-          if (path.includes("node_modules/ant-design-vue")) {
-            return "ant";
-          }
-          if (path.includes("node_modules/zrender")) {
-            return "zrender";
-          }
-          if (path.includes("node_modules/echarts")) {
-            return "echart";
-          }
-          if (path.includes("node_modules/lodash")) {
-            return "lodash";
-          }
-          if (path.includes("node_modules/vue") || path.includes("node_modules/@vue")) {
-            return "vue";
-          }
-          if (path.includes("node_modules/@xterm")) {
-            return "xterm";
-          }
-          if (path.includes("node_modules/@codemirror")) {
-            return "codemirror";
-          }
-          if (path.includes("node_modules/monaco")) {
-            return "monaco";
-          }
-          if (path.includes("node_modules/htmlparser2")) {
-            return "htmlparser2";
-          }
+        // Vendor chunks. A module goes to the matching group with the highest
+        // priority; app code and unmatched packages stay where Rolldown puts
+        // them (mostly the `mount` chunk). Regexes accept `/` and `\`.
+        //
+        // Rolldown also pulls each matched module's dependencies into its
+        // group (`includeDependenciesRecursively`, default true). Keep that
+        // on: it is why `icons` always holds @ant-design/colors next to
+        // icons-vue. icons-vue calls `setTwoToneColor(blue.primary)` when it
+        // loads; with colors in another chunk the two chunks imported each
+        // other and the built app crashed at startup ("reading 'primary'").
+        // `npm run test:smoke` checks for chunk import cycles and loads the
+        // page. It is also why the priorities matter: without `vue` at 30,
+        // the Vue runtime is captured into `ant` as a dependency.
+        //
+        // After adding a large dependency, run `npm run analyze` and check
+        // dist/stats.html for where it went; keep every chunk under
+        // chunkSizeWarningLimit rather than raising the limit.
+        codeSplitting: {
+          groups: [
+            { name: "vue", test: /node_modules[\\/](vue|@vue)[\\/]/, priority: 30 },
+            {
+              name: "icons",
+              test: /node_modules[\\/]@ant-design[\\/](icons-vue|icons-svg|colors)[\\/]/,
+              priority: 25
+            },
+            { name: "zrender", test: /node_modules[\\/]zrender[\\/]/, priority: 25 },
+            // ant-design-vue's internal rc-style components (vc-picker, vc-table, ...)
+            { name: "ant-vc", test: /node_modules[\\/]ant-design-vue[\\/]es[\\/]vc-/, priority: 22 },
+            {
+              name: "ant",
+              test: /node_modules[\\/](ant-design-vue|@ant-design|lodash-es|dayjs|@ctrl|@emotion|stylis|async-validator|dom-align|vue-types|resize-observer-polyfill|compute-scroll-into-view|scroll-into-view-if-needed|throttle-debounce|@babel[\\/]runtime|@simonwep|shallow-equal|array-tree-filter|warning|dom-scroll-into-view)[\\/]/,
+              priority: 20
+            },
+            { name: "echart", test: /node_modules[\\/]echarts[\\/]/, priority: 20 },
+            { name: "lodash", test: /node_modules[\\/]lodash[\\/]/, priority: 20 },
+            {
+              name: "vue-eco",
+              test: /node_modules[\\/](vue-router|vue-i18n|@intlify|@vueuse|pinia|vue-demi)[\\/]/,
+              priority: 20
+            },
+            { name: "xterm", test: /node_modules[\\/]@xterm[\\/]/, priority: 20 },
+            {
+              name: "codemirror",
+              test: /node_modules[\\/](@codemirror|@lezer|codemirror|@uiw|style-mod|w3c-keyname|crelt)[\\/]/,
+              priority: 20
+            },
+            {
+              name: "htmlparser2",
+              test: /node_modules[\\/](htmlparser2|domhandler|domutils|dom-serializer|entities|domelementtype)[\\/]/,
+              priority: 20
+            }
+          ]
         }
       }
     }
