@@ -1,7 +1,31 @@
-/* eslint-disable vue/one-component-per-file */
-
-import { createApp, type Component, type App } from "vue";
+import AppConfigProvider from "@/components/AppConfigProvider.vue";
 import { sleep } from "@/tools/common";
+import { createApp, h, ref, type App, type Component } from "vue";
+
+/**
+ * Mount a component as its own Vue app at the end of <body>.
+ *
+ * A separate app does not inherit what App.vue provides, so the component is
+ * wrapped in AppConfigProvider here: it gets the same ant-design-vue locale and
+ * theme as the main app, and must not wrap itself again.
+ */
+function mountStandalone(component: Component, props: Record<string, any>) {
+  const div = document.createElement("div");
+  document.body.appendChild(div);
+  const instance = ref();
+  const app = createApp({
+    render: () =>
+      h(AppConfigProvider, null, {
+        default: () => h(component, { ...props, ref: instance })
+      })
+  });
+  app.mount(div);
+  const destroy = () => {
+    app.unmount();
+    div.remove();
+  };
+  return { app, div, instance: instance.value, destroy };
+}
 
 export function useMountComponent(data: Record<string, any> = {}) {
   let isOpen = false;
@@ -9,14 +33,11 @@ export function useMountComponent(data: Record<string, any> = {}) {
     if (isOpen) return;
     isOpen = true;
     return new Promise<T>((resolve) => {
-      const div = document.createElement("div");
-      document.body.appendChild(div);
-      const app = createApp(component, {
+      const { destroy } = mountStandalone(component, {
         ...data,
         async destroyComponent(delay = 1000) {
           await sleep(delay);
-          app.unmount();
-          div.remove();
+          destroy();
           isOpen = false;
         },
         emitResult(data: T) {
@@ -24,7 +45,6 @@ export function useMountComponent(data: Record<string, any> = {}) {
           resolve(data);
         }
       });
-      app.mount(div);
     });
   };
 
@@ -36,25 +56,18 @@ export function useMountComponent(data: Record<string, any> = {}) {
   const loadApp = <T extends Component>(
     component: Component
   ): { component: T; app: App; div: HTMLDivElement; destroyFc: () => void } => {
-    const div = document.createElement("div");
-    document.body.appendChild(div);
-    const app = createApp(component, {
+    const { app, div, instance, destroy } = mountStandalone(component, {
       ...data,
       async destroyComponent(delay = 1000) {
         await sleep(delay);
-        app.unmount();
-        div.remove();
+        destroy();
       }
     });
-    const mountedComponent = app.mount(div);
     return {
-      component: mountedComponent as any,
-      app: app,
+      component: instance,
+      app,
       div,
-      destroyFc: () => {
-        app.unmount();
-        div.remove();
-      }
+      destroyFc: destroy
     };
   };
 
