@@ -605,7 +605,9 @@ CodeQL 的语言矩阵从 `["javascript", "typescript"]` 改成 `["javascript-ty
 
 **验证**（执行）：Windows 和 Linux 干净安装下，`npm run knip` 和改动前相比只少了 5 条提示；`check-backend-deps.mjs` 通过。
 
-**没做的**：knip 必须读已安装的包和 `common/dist`，缺包时结论一定会变，这是 knip 本身的行为，没有配置能消除。可选方案（运行前先检查安装是否完整）留给决定。规格 `openspec/specs/backend-build/spec.md` 里「knip 会把这些包报成未使用」的描述已经过时，没有改（规格要走 OpenSpec）。
+**没做的**：knip 必须读已安装的包和 `common/dist`，缺包时结论一定会变，这是 knip 本身的行为，没有配置能消除。考虑过运行前先检查安装是否完整，决定不加，只在 AGENTS.md 写明以完整安装后的结果为准（用户决定，2026-12-24）。
+
+**规格**：`openspec/specs/backend-build/spec.md` 里「knip 会把这些包报成未使用」的描述已经过时，按用户决定直接修改，不走 OpenSpec change（单独一个提交）。
 
 **风险和回滚**：去掉 `dedupe` 会重新出现 5 条误报。回滚：`git revert 14e6e85a`。
 

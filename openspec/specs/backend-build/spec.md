@@ -92,11 +92,15 @@ For every package in the `dependencies` of `common/package.json`, `daemon/packag
 - **THEN** they contain neither `typescript` nor any `@types/*` package
 
 ### Requirement: knip exemptions for common's dependencies are verified
-The dead-code tool attributes the imports of `common/src` to `common`, so it reports a package an app declares only for `common` as unused. Such packages MAY be listed in `knip.json` under the app's `ignoreDependencies`. The dependency check script SHALL verify that every entry listed there for `daemon` and `panel` is a runtime dependency of `common`, and SHALL exit non-zero otherwise, so that an exemption cannot outlive its reason.
+`knip.json` SHALL NOT list a package under the `ignoreDependencies` of `daemon` or `panel` unless knip reports it as unused only because `common/src` is what imports it. The `resolve.dedupe` list in each app's `vitest.config.mts` contains `common`'s runtime dependencies and knip counts them as used, so none is needed now. The dependency check script SHALL exit non-zero when a listed package is not a runtime dependency of `common`.
+
+#### Scenario: No exemption is needed after a complete install
+- **WHEN** `knip.json` has no `ignoreDependencies` for `daemon` and `panel` and `npm run knip` runs after a complete `install-dependents.sh`
+- **THEN** it reports no unused dependency for the packages the apps declare for `common`, and the dependency check exits zero
 
 #### Scenario: Exempt package is a runtime dependency of common
 - **WHEN** every `ignoreDependencies` entry of `daemon` and `panel` in `knip.json` is in the `dependencies` of `common/package.json` and the dependency check runs
-- **THEN** it exits zero and `npm run knip` reports no unused dependency for the packages the apps declare for `common`
+- **THEN** it exits zero
 
 #### Scenario: Stale exemption fails the check
 - **WHEN** an `ignoreDependencies` entry of `daemon` or `panel` names a package that is not in the `dependencies` of `common/package.json` and the dependency check runs
