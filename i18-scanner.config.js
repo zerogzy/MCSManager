@@ -5,7 +5,14 @@ const FN_KEY = "TXT_CODE_";
 const LANGUAGES = ["zh_CN", "en_US"];
 
 module.exports = {
-  input: ["./**/*.{ts,vue}", "!**/node_modules/**"],
+  input: [
+    "./**/*.{ts,vue}",
+    "!**/node_modules/**",
+    // Test code: its t("...") literals are test data, not user-facing text.
+    "!**/__test__/**",
+    "!**/*.test.ts",
+    "!{common,daemon}/test/**"
+  ],
   output: "./",
   options: {
     debug: false,

@@ -123,7 +123,7 @@ const errorMsgWithParams = $t("TXT_CODE_INSTANCE_ERROR", {
 
 ### 7.2 `npm run i18n` 会改写源文件
 
-`i18next-scanner`（`i18-scanner.config.js`）会找出 `t()`/`$t()` 调用中的字面量字符串，并**直接原地改写源文件**，把字面量替换为生成的 `TXT_CODE_<crc32>` 键，然后只写出 `languages/zh_CN.json` + `en_US.json`（其他语言单独维护，例如 `scripts/auto-translate.mjs`；当前阶段暂停，见 §11.2）。请谨慎运行，并检查它在 `src/` 中产生的 diff。它扫描的范围包括测试文件：`frontend/src/lang/__test__/i18nComposition.test.ts` 里有意写的 `t("greet", ...)` 每次都会被改写成 `TXT_CODE_2df8175b`，两个语言文件也会多出 `"TXT_CODE_2df8175b": "greet"`，提交前要把这三处改动撤掉。写入两个语言文件的值都是字面量原文（源码里写的是中文，`en_US.json` 里也是中文）。
+`i18next-scanner`（`i18-scanner.config.js`）会找出 `t()`/`$t()` 调用中的字面量字符串，并**直接原地改写源文件**，把字面量替换为生成的 `TXT_CODE_<crc32>` 键，然后只写出 `languages/zh_CN.json` + `en_US.json`（其他语言单独维护，例如 `scripts/auto-translate.mjs`；当前阶段暂停，见 §11.2）。请谨慎运行，并检查它在 `src/` 中产生的 diff。测试代码不在扫描范围内（`__test__/` 目录、`*.test.ts`、`common/test/`、`daemon/test/`，见配置里的 `input`）：测试里的 `t("...")` 字面量是测试数据，不会被改写；测试代码放到别的位置时要同步补上排除。写入两个语言文件的值都是字面量原文（源码里写的是中文，`en_US.json` 里也是中文）。
 
 ## 8. 后端约定（`daemon/src/**`、`panel/src/app/**`）
 
