@@ -21,7 +21,7 @@
 
 **为什么触发不了**（读代码判断，2026-12-23）：
 
-- 曾经会受影响的两处：`panel/src/app/middleware/limit.ts`（按 `ctx.URL.pathname` 做冷却键，换个 `Host` 就能绕过限流），以及 `daemon/src/middlewares/precheck.ts`（用 `ctx.origin + ctx.url` 解析上传 key）。分支 `security/schedule-and-paths` 已把这两处改为只取请求行的 `ctx.path`，并补了测试：换 `Host` 头不能绕过限流，上传 key 的解析结果和原来一致。合入 main 之前，这两处仍按旧方式工作。
+- 曾经会受影响的两处：`panel/src/app/middleware/limit.ts`（按 `ctx.URL.pathname` 做冷却键，换个 `Host` 就能绕过限流），以及 `daemon/src/middlewares/precheck.ts`（用 `ctx.origin + ctx.url` 解析上传 key）。这两处已改为只取请求行的 `ctx.path`，并补了测试：换 `Host` 头不能绕过限流，上传 key 的解析结果和原来一致。改动已于 2026-12-23 合入 main（OpenSpec 变更 `harden-schedule-and-request-paths`）。
 - `panel/src/app/routers/sso_router.ts` 用 `new URL(ctx.href)` 只是为了读取回调里的查询参数（`code`、`state`、`error`）。伪造 `Host` 最多改变发请求者自己这次回调里读到的参数，影响不到别人的会话；读到的 `state` 仍要和这个会话里保存的值一致，PKCE 的 `code_verifier` 和 `nonce` 也只存在会话里，所以绕不过校验。
 - `panel/src/app.ts` 里有一个按 `ctx.URL.pathname` 判断的中间件，但两条分支都是直接 `next()`，结果不受影响。
 - `panel/src/app/service/proxy_addr.ts` 自己读取 `Referer`/`Origin`/`X-Forwarded-Host`/`Host` 头，再把地址还给同一个请求者，不经过 koa 拼出的 URL，也不在 koa 修复的范围内。
@@ -108,5 +108,7 @@
 
 ## 不在本文的条目
 
-- **echarts**（frontend，GHSA-fgmj-fm8m-jvvx）：在分支 `deps/echarts-6` 里单独评估升级到 6。
-- **node-schedule → cron-parser**（daemon，GHSA-r9w7-75q6-r884）：分支 `security/schedule-and-paths` 先对 cron 表达式做严格校验，再改用 croner，去掉了这两个依赖。
+下面两项已经修复并于 2026-12-23 合入 main，`npm audit` 不再报告，所以不属于暂缓条目。列在这里只为说明去向。
+
+- **echarts**（frontend，GHSA-fgmj-fm8m-jvvx）：已升级到 echarts 6（`^6.1.0`）。
+- **node-schedule → cron-parser**（daemon，GHSA-r9w7-75q6-r884）：先对 cron 表达式做严格校验，再改用 croner，去掉了这两个依赖（OpenSpec 变更 `harden-schedule-and-request-paths`）。
