@@ -125,7 +125,7 @@ Only the lower bound in `package.json` changes. The lock and `node_modules` stay
 - [Pixel diffs from fonts or anti-aliasing are mistaken for regressions] → [executed] Two runs of the same build differed by 0 px in the pilot. The same machine, browser and fixtures are used before and after.
 - [Chunk groups go stale when a dependency is added] → Unmatched modules fall back to Rolldown's default placement, which works but may land in `mount`. `npm run analyze` shows where they went. The comment says to check it after adding a large dependency.
 - [Group regexes and Windows paths] → [tool] In the Windows trial builds Rolldown reported module ids with `/` (`C:/Users/...`). The regexes accept both `/` and `\`, and the Linux build is checked in task 4.1.
-- [The `tabindex` change makes the help icon a Tab stop] → It is the behaviour the markup asks for. Task 2.3 checks the tooltip opens on focus.
+- [The `tabindex` change makes the help icon a Tab stop] → It is the behaviour the markup asks for. Task 2.3 found the tooltip opens on hover only, and the user accepted that (2026-12-24).
 - Windows-only differences, if any show up, are recorded and not investigated (current Linux-only focus). All the measurements above were made on Windows. Builds are platform-independent, and smoke uses the local Edge.
 
 ## Migration Plan
