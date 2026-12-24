@@ -12,10 +12,12 @@
 // common/src from the app's own node_modules, so the app must install them.
 //
 // knip exemption check: knip attributes the imports of common/src to common, so
-// it reports a dependency an app declares only for common as unused. Those are
-// listed in knip.json under the app's "ignoreDependencies". Every entry there
-// must be a runtime dependency of common; an entry common no longer depends on
-// fails this check, so the exemption cannot outlive its reason.
+// a dependency an app declares only for common needs another reference in the
+// app. That is "resolve.dedupe" in the app's vitest.config.mts, which lists
+// common's runtime dependencies and which knip counts as used; no exemption is
+// needed and knip.json has none. Should an app's "ignoreDependencies" be used
+// again, every entry must be a runtime dependency of common, or this check
+// fails.
 //
 // Bundle check: lists every package bundled from more than one folder (version,
 // folder, what requires it) without failing; upstream version ranges keep some
