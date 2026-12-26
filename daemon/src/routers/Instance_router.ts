@@ -29,12 +29,19 @@ import {
   createQuickInstallTask,
   QuickInstallTask
 } from "../service/async_task_service/quick_install";
+import { backupService } from "../service/backup";
+import { assertWorkspaceFree } from "../service/backup/guards";
 import downloadManager from "../service/download_manager";
 import { IInstanceDetail, IJson } from "../service/interfaces";
 import { modService } from "../service/mod_service";
 import { ROLE } from "../service/protocol";
 import FileManager from "../service/system_file";
 import uploadManager from "../service/upload_manager";
+
+interface IDeleteTarget {
+  instanceUuid: string;
+  nickname: string;
+}
 
 // Some instances operate router authentication middleware
 routerApp.use((event, ctx, data, next) => {
@@ -107,7 +114,8 @@ routerApp.on("instance/select", (ctx, data) => {
       autoRestarted: instance.autoRestartCount,
       status: instance.status(),
       config: instance.config,
-      info: instance.info
+      info: instance.info,
+      ...backupService.flags(instance.instanceUuid)
     });
   });
 
@@ -130,7 +138,8 @@ routerApp.on("instance/overview", (ctx) => {
       autoRestarted: instance.autoRestartCount,
       status: instance.status(),
       config: instance.config,
-      info: instance.info
+      info: instance.info,
+      ...backupService.flags(instance.instanceUuid)
     });
   });
 
@@ -150,7 +159,8 @@ routerApp.on("instance/section", (ctx, data) => {
           autoRestarted: instance.autoRestartCount,
           status: instance.status(),
           config: instance.config,
-          info: instance.info
+          info: instance.info,
+          ...backupService.flags(instance.instanceUuid)
         });
       }
     });
@@ -180,7 +190,8 @@ routerApp.on("instance/detail", async (ctx, data) => {
       config: instance.config,
       info: instance.info,
       space,
-      processInfo
+      processInfo,
+      ...backupService.flags(instance.instanceUuid)
     });
   } catch (err: any) {
     protocol.error(ctx, "instance/detail", { err: err.message });
@@ -366,12 +377,14 @@ routerApp.on("instance/command", async (ctx, data) => {
   }
 });
 
-// delete instance
-routerApp.on("instance/delete", (ctx, data) => {
+// Delete instances. One that has backups is kept busy while they are deleted
+// ("purging"); the panel then sends this request again. "refused" lists the
+// instances whose backups cannot be deleted now.
+routerApp.on("instance/delete", async (ctx, data) => {
   const instanceUuids = data.instanceUuids;
   const deleteFile = data.deleteFile;
   try {
-    const instances = instanceUuids.map((instanceUuid: string) => {
+    const targets = instanceUuids.map((instanceUuid: string) => {
       const instance = InstanceSubsystem.getInstance(instanceUuid);
       if (!instance) throw new Error($t("TXT_CODE_3bfb9e04"));
       if (instance.status() !== Instance.STATUS_STOP) throw new Error($t("TXT_CODE_fb547313"));
@@ -380,10 +393,26 @@ routerApp.on("instance/delete", (ctx, data) => {
         nickname: instance.config.nickname
       };
     });
-    for (const instanceUuid of instanceUuids) {
-      InstanceSubsystem.removeInstance(instanceUuid, deleteFile);
+    const instances: IDeleteTarget[] = [];
+    const purging: IDeleteTarget[] = [];
+    const refused: (IDeleteTarget & { reason: string })[] = [];
+    for (const target of targets as IDeleteTarget[]) {
+      const instance = InstanceSubsystem.getInstance(target.instanceUuid);
+      if (!instance) continue;
+      const result = await backupService.prepareInstanceDeletion(instance);
+      if (result.action === "purge") {
+        purging.push(target);
+      } else if (result.action === "refuse") {
+        refused.push({ ...target, reason: result.reason });
+      } else if (instance.status() !== Instance.STATUS_STOP) {
+        // Started while the storage of another instance was asked.
+        refused.push({ ...target, reason: "instanceRunning" });
+      } else {
+        InstanceSubsystem.removeInstance(target.instanceUuid, deleteFile);
+        instances.push(target);
+      }
     }
-    protocol.msg(ctx, "instance/delete", { instanceUuids, instances });
+    protocol.msg(ctx, "instance/delete", { instanceUuids, instances, purging, refused });
   } catch (err: any) {
     protocol.error(ctx, "instance/delete", { err: err.message });
   }
@@ -423,6 +452,9 @@ routerApp.on("instance/asynchronous", (ctx, data) => {
       taskName: taskName
     })
   );
+
+  // Checked here too, because the commands below report a refusal to the terminal only.
+  if (["update", "install_instance"].includes(taskName)) assertWorkspaceFree(instanceUuid);
 
   // Instance software update via Command
   if (taskName === "update") {

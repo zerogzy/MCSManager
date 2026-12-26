@@ -22,6 +22,7 @@ import { CircularBuffer } from "../../common/string_cache";
 import StorageSubsystem from "../../common/system_storage";
 import { STEAM_CMD_PATH } from "../../const";
 import { $t } from "../../i18n";
+import { assertWorkspaceFree } from "../../service/backup/guards";
 import javaManager from "../../service/java_manager";
 import logger from "../../service/log";
 import InstanceCommand from "../commands/base/command";
@@ -157,6 +158,10 @@ export default class Instance extends EventEmitter {
 
   // Pass in instance configuration, loosely and dynamically set configuration items for instance parameters
   parameters(cfg: any, persistence = true) {
+    if (cfg?.cwd != null && String(cfg.cwd) !== this.config.cwd) {
+      assertWorkspaceFree(this.instanceUuid);
+    }
+
     // If the instance type changes, default commands and lifecycle events must be reset
     if (cfg?.type && cfg?.type != this.config.type) {
       if (!this.isStoppedOrBusy())

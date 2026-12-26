@@ -431,6 +431,7 @@ describe("Docker instance lifecycle (real)", () => {
     expect(fs.existsSync(configPath)).toBe(true);
 
     const { socket } = invoke("instance/delete", { instanceUuids: [uuid], deleteFile: false });
+    await waitFor(() => packetsFor(socket, "instance/delete").length > 0, 10000, "delete answer");
 
     const pkt = packetsFor(socket, "instance/delete")[0];
     expect(pkt.status).toBe(200);
@@ -746,6 +747,7 @@ describe("General process instance interactive lifecycle (real)", () => {
     expect(fs.existsSync(configPath)).toBe(true);
 
     const { socket } = invoke("instance/delete", { instanceUuids: [uuid], deleteFile: false });
+    await waitFor(() => packetsFor(socket, "instance/delete").length > 0, 10000, "delete answer");
     const pkt = packetsFor(socket, "instance/delete")[0];
     expect(pkt.status).toBe(200);
     expect(pkt.data.instanceUuids).toEqual([uuid]);
@@ -843,6 +845,7 @@ describe("instance deletion removes resource history", () => {
     ]);
 
     const { socket } = invoke("instance/delete", { instanceUuids: [target], deleteFile });
+    await waitFor(() => packetsFor(socket, "instance/delete").length > 0, 10000, "delete answer");
     expect(packetsFor(socket, "instance/delete")[0].status).toBe(200);
     expect(store.newestRow(target)).toBeUndefined();
     expect(store.newestRow(kept)?.ts).toBe(now - 60_000);
@@ -912,8 +915,8 @@ describe("instance deletion removes resource history", () => {
       error: () => {},
       warn: () => {}
     });
-    expect((await overview()).features).toEqual(["instance-trend"]);
+    expect((await overview()).features).toEqual(["instance-trend", "instance-backup"]);
     instanceTrendService.stop();
-    expect((await overview()).features).toEqual([]);
+    expect((await overview()).features).toEqual(["instance-backup"]);
   }, 30000);
 });

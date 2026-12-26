@@ -20,6 +20,20 @@ export const MIN_INTERVAL_SECONDS = 3;
 export const MAX_INTERVAL_SECONDS = Math.floor(0x7fffffff / 1000);
 export const MAX_CRON_LENGTH = 100;
 
+/** Everything a schedule can do. */
+const SCHEDULE_ACTIONS = [
+  "delay",
+  "command",
+  "stop",
+  "start",
+  "restart",
+  "kill",
+  "backup"
+] as const;
+
+/** A schedule that makes a backup may fire this often at most. */
+const MIN_BACKUP_INTERVAL_SECONDS = 600;
+
 export interface ScheduleTriggerError {
   key: string;
   params?: Record<string, string | number>;
@@ -101,4 +115,39 @@ export function validateScheduleTrigger(type: unknown, time: unknown): ScheduleT
   if (t === SCHEDULE_TYPE.Interval) return validateIntervalTrigger(time);
   if (t === SCHEDULE_TYPE.Cycle || t === SCHEDULE_TYPE.Specify) return validateCronTrigger(time);
   return { key: "TXT_CODE_schedule_trigger.invalidType" };
+}
+
+export function hasBackupAction(actions: unknown): boolean {
+  return Array.isArray(actions) && actions.some((action) => action?.type === "backup");
+}
+
+/**
+ * Validate the actions of a new schedule whose trigger is valid. Not used for
+ * stored tasks: one with an unknown action still loads and skips that action.
+ */
+export function validateScheduleActions(
+  type: unknown,
+  time: unknown,
+  actions: unknown
+): ScheduleTriggerError | null {
+  const known: readonly unknown[] = SCHEDULE_ACTIONS;
+  const types: unknown[] = Array.isArray(actions) ? actions.map((v) => v?.type) : [undefined];
+  const unknown = types.findIndex((v) => !known.includes(v));
+  if (unknown >= 0) {
+    return {
+      key: "TXT_CODE_schedule_trigger.invalidAction",
+      params: { type: String(types[unknown] ?? "").slice(0, 50) }
+    };
+  }
+  if (!types.includes("backup")) return null;
+  // Single numbers for second and minute limit a cron trigger to once an hour.
+  const seldom =
+    Number(type) === SCHEDULE_TYPE.Interval
+      ? Number(time) >= MIN_BACKUP_INTERVAL_SECONDS
+      : /^\d+ \d+ /.test(String(time));
+  if (seldom) return null;
+  return {
+    key: "TXT_CODE_schedule_trigger.backupTooOften",
+    params: { minutes: MIN_BACKUP_INTERVAL_SECONDS / 60 }
+  };
 }

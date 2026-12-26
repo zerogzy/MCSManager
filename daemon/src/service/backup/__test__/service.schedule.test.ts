@@ -44,8 +44,8 @@ describe("scheduled backup", () => {
     await idle(other);
   });
 
-  it("waits for an instance that is stopping", async () => {
-    t.instance.status(1);
+  it.each([1, 2])("waits for an instance that is stopping or starting (%i)", async (state) => {
+    t.instance.status(state);
     const done = t.service.runScheduledBackup(t.uuid);
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(t.service.isActive(t.uuid)).toBe(false);

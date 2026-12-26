@@ -1,9 +1,14 @@
 import { Cron } from "croner";
-import { validateScheduleTrigger } from "mcsmanager-common";
+import {
+  hasBackupAction,
+  validateScheduleActions,
+  validateScheduleTrigger
+} from "mcsmanager-common";
 import StorageSubsystem from "../common/system_storage";
-import Instance from "../entity/instance/instance";
+import Instance, { GLOBAL_INSTANCE_UUID_KEY } from "../entity/instance/instance";
 import { $t } from "../i18n";
 import { sleep } from "../utils/sleep";
+import { backupService } from "./backup";
 import logger from "./log";
 import { SCHEDULE_CRON_OPTIONS } from "./schedule_cron";
 import FileManager from "./system_file";
@@ -15,7 +20,8 @@ export enum ScheduleActionTypeEnum {
   Stop = "stop",
   Start = "start",
   Restart = "restart",
-  Kill = "kill"
+  Kill = "kill",
+  Backup = "backup"
 }
 
 export const ScheduleTypeEnum = {
@@ -63,6 +69,15 @@ function assertValidTrigger(task: Pick<IScheduleTask, "type" | "time">) {
   if (error) throw new Error($t(error.key, error.params ?? {}));
 }
 
+// Only for new tasks: a stored one with an unknown action loads and skips it.
+function assertValidActions(task: IScheduleTask) {
+  const error = validateScheduleActions(task.type, task.time, task.actions);
+  if (error) throw new Error($t(error.key, error.params ?? {}));
+  if (hasBackupAction(task.actions) && task.instanceUuid === GLOBAL_INSTANCE_UUID_KEY) {
+    throw new Error($t("TXT_CODE_backup.unsupportedInstance"));
+  }
+}
+
 // @Entity
 // Schedule task configuration data entity class
 class TaskConfig implements IScheduleTask {
@@ -107,6 +122,8 @@ class Task {
 
 class InstanceControlSubsystem {
   public readonly taskMap = new Map<string, Array<Task>>();
+  /** Tasks with a backup that are being executed. */
+  private readonly executing = new Set<IScheduleTask>();
 
   constructor() {
     // Initialize all persistent data and load into memory one by one
@@ -145,6 +162,7 @@ class InstanceControlSubsystem {
     const key = `${task.instanceUuid}`;
     validateTaskName(key, task.name);
     assertValidTrigger(task);
+    if (needStore) assertValidActions(task);
     if (!this.taskMap.has(key)) {
       this.taskMap.set(key, []);
     }
@@ -170,6 +188,7 @@ class InstanceControlSubsystem {
 
       // task.type=1: Time interval scheduled task, implemented with built-in timer
       job = new IntervalJob(() => {
+        if (this.executing.has(task)) return;
         this.action(task);
         if (task.count === -1) return;
         if (task.count === 1) {
@@ -183,6 +202,7 @@ class InstanceControlSubsystem {
     } else {
       // task.type=2/3: cron trigger (validated by assertValidTrigger), run by croner
       job = new CronJob(task.time, () => {
+        if (this.executing.has(task)) return;
         this.action(task);
         if (task.count === -1 || String(task.count) === "") return;
         if (task.count === 1) {
@@ -214,6 +234,9 @@ class InstanceControlSubsystem {
   }
 
   public async action(task: IScheduleTask) {
+    // A backup can take longer than the interval. A second firing would start the
+    // server in the middle of the "stop, backup, start" of the first one.
+    if (hasBackupAction(task.actions)) this.executing.add(task);
     try {
       const actions = task.actions;
       const instanceUuid = task.instanceUuid;
@@ -264,12 +287,21 @@ class InstanceControlSubsystem {
           await instance.execPreset("kill");
           continue;
         }
+        if (actionType === ScheduleActionTypeEnum.Backup) {
+          // Waits for the end and never throws; failures appear on the backup page.
+          await backupService.runScheduledBackup(instanceUuid);
+          // The instance can be deleted in that time.
+          if (InstanceSubsystem.getInstance(instanceUuid) !== instance) return;
+          continue;
+        }
 
         // Limit execution frequency to prevent user scheduled tasks from causing performance issues
         await sleep(100);
       }
     } catch {
       // ignore error
+    } finally {
+      this.executing.delete(task);
     }
   }
 

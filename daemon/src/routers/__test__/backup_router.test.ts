@@ -16,11 +16,12 @@ vi.mock("../../service/backup", () => ({
     status: vi.fn(async () => ({ storage: "ok" })),
     listFiles: vi.fn(async () => ({ items: [], total: 0, pageSize: 100 })),
     purgeStatus: vi.fn(() => ({ state: "none" })),
-    changeSettings: vi.fn(async () => {}),
+    changeSettings: vi.fn(async () => ({ before: { keep: 7 }, after: { keep: 3 } })),
     startBackup: vi.fn(async () => {}),
-    startRestore: vi.fn(async () => {}),
-    startDelete: vi.fn(async () => {}),
+    startRestore: vi.fn(async () => ({ backupTime: 5 })),
+    startDelete: vi.fn(async () => ({ backupTime: 5 })),
     startClear: vi.fn(async () => {}),
+    summary: vi.fn(async (instances: unknown[]) => ({ storage: "ok", instances })),
     cancel: vi.fn(),
     dismissUnfinished: vi.fn(),
     retryComponentDownload: vi.fn()
@@ -72,6 +73,27 @@ describe("backup router", () => {
     expect(answer).toMatchObject({ status: 200, data: { accepted: true } });
     const instance = expect.objectContaining({ instanceUuid: "inst1" });
     expect(backupService[method]).toHaveBeenCalledWith(instance, ...args);
+  });
+
+  it("tells the panel what it needs for the operation log", async () => {
+    const target = { instanceUuid: "inst1" };
+    const data = { accepted: true, backupTime: 5 };
+    expect((await call("backup/restore", target)).data).toEqual(data);
+    expect((await call("backup/delete", target)).data).toEqual(data);
+    expect((await call("backup/settings", target)).data).toEqual({
+      accepted: true,
+      before: { keep: 7 },
+      after: { keep: 3 }
+    });
+  });
+
+  it("summarizes the known instances only", async () => {
+    await call("backup/summary", { instanceUuids: ["inst1", "gone"] });
+    expect(backupService.summary).toHaveBeenLastCalledWith([
+      expect.objectContaining({ instanceUuid: "inst1" })
+    ]);
+    await call("backup/summary", {});
+    expect(backupService.summary).toHaveBeenLastCalledWith([]);
   });
 
   it("answers a refusal with its code, not as an error", async () => {

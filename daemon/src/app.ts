@@ -9,6 +9,7 @@ import { globalConfiguration } from "./entity/config";
 import { $t, i18next } from "./i18n";
 import "./service/async_task_service";
 import "./service/async_task_service/quick_install";
+import { backupComponent, backupService } from "./service/backup";
 import { checkDependencies } from "./service/dependencies";
 import * as koa from "./service/http";
 import logger from "./service/log";
@@ -109,12 +110,17 @@ instanceTrendService.start(defaultTrendDatabasePath(), logger);
 
 // Initialize application instance system
 try {
+  // Before any instance can start: ends backup processes of the previous run.
+  backupService.recover();
   InstanceSubsystem.loadInstances();
   logger.info($t("TXT_CODE_app.instanceLoad", { n: InstanceSubsystem.getInstances().length }));
 } catch (err) {
   logger.error($t("TXT_CODE_app.instanceLoadError"), err);
   process.exit(-1);
 }
+
+// In the background: a missing restic is downloaded, which may take minutes or fail.
+void backupComponent.start();
 
 (function initCompressModule() {
   try {
@@ -162,6 +168,16 @@ async function stopSftp() {
   }
 }
 
+// Ends backups and restores first: a restore keeps its instance busy, and the
+// shutdown of the instances waits for that.
+async function stopBackups() {
+  try {
+    await backupService.shutdown();
+  } catch (error) {
+    logger.warn("Failed to stop the backup tasks:", error);
+  }
+}
+
 async function listenExitSig(signal: string, isForce = true) {
   if (isExiting && !isForce) {
     logger.warn($t("TXT_CODE_6f862823"));
@@ -173,7 +189,7 @@ async function listenExitSig(signal: string, isForce = true) {
       // User interrupted the process, now force exit
       logger.warn($t("TXT_CODE_4ffdc91d", { signal }));
       logger.info($t("TXT_CODE_app.forcedShutdown"));
-      await stopSftp();
+      await Promise.all([stopSftp(), stopBackups()]);
       await InstanceSubsystem.exit(true); // Force close all instances
       await uploadManager.exit();
       instanceTrendService.stop();
@@ -182,7 +198,7 @@ async function listenExitSig(signal: string, isForce = true) {
     } else {
       logger.warn($t("TXT_CODE_4ffdc91d", { signal }));
       isExiting = true;
-      await stopSftp();
+      await Promise.all([stopSftp(), stopBackups()]);
 
       if (isForce || !config.enableSoftShutdown) {
         // Force mode

@@ -14,7 +14,7 @@ export interface S3Object {
   size: number;
 }
 
-export class S3Error extends Error {
+class S3Error extends Error {
   constructor(
     public readonly status: number,
     public readonly code: string
@@ -207,7 +207,7 @@ export class S3Client {
   }
 }
 
-export function classifyS3Error(error: unknown): Exclude<BackupStorageTestResult, "ok"> {
+function classifyS3Error(error: unknown): Exclude<BackupStorageTestResult, "ok"> {
   if (error instanceof S3Error) {
     if (error.status === 404 || error.code === "NoSuchBucket") return "noBucket";
     if ([200, 400, 401, 403].includes(error.status)) return "denied";

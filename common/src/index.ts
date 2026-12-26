@@ -80,8 +80,10 @@ export {
   MIN_INTERVAL_SECONDS,
   SCHEDULE_TYPE,
   ScheduleTriggerError,
+  hasBackupAction,
   validateCronTrigger,
   validateIntervalTrigger,
+  validateScheduleActions,
   validateScheduleTrigger
 } from "./schedule_trigger";
 

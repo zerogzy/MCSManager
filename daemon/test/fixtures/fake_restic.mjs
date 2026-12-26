@@ -25,7 +25,7 @@ if (mode === "env") {
   // Slower than the stall limit in total, but always moving.
   for (let i = 1; i <= 6; i++) {
     status(i, i);
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await new Promise((resolve) => setTimeout(resolve, 1000));
   }
 } else {
   // "stall": the elapsed time moves, the counters do not. "deaf" ignores SIGINT.

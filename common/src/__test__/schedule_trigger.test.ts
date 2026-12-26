@@ -6,6 +6,7 @@ import {
   MAX_INTERVAL_SECONDS,
   validateCronTrigger,
   validateIntervalTrigger,
+  validateScheduleActions,
   validateScheduleTrigger
 } from "../schedule_trigger";
 
@@ -158,5 +159,42 @@ describe("schedule trigger messages exist in every language catalog", () => {
       expect(catalog[key].trim(), `${file} ${key}`).not.toBe("");
       expect(placeholders(catalog[key]), `${file} ${key}`).toEqual(placeholders(english[key]));
     }
+  });
+});
+
+describe("validateScheduleActions", () => {
+  const actions = (...types: unknown[]) => types.map((type) => ({ type, payload: "" }));
+  const TOO_OFTEN = "TXT_CODE_schedule_trigger.backupTooOften";
+
+  it("accepts every known action, and none", () => {
+    const all = actions("delay", "command", "stop", "start", "restart", "kill", "backup");
+    expect(validateScheduleActions(1, "600", all)).toBeNull();
+    expect(validateScheduleActions(1, "5", actions("command"))).toBeNull();
+    expect(validateScheduleActions(1, "5", [])).toBeNull();
+  });
+
+  it("rejects unknown actions", () => {
+    for (const bad of [actions("start", "foo"), actions(undefined), [null], "backup", undefined]) {
+      expect(validateScheduleActions(1, "600", bad)?.key).toBe(
+        "TXT_CODE_schedule_trigger.invalidAction"
+      );
+    }
+    expect(validateScheduleActions(1, "600", actions("foo"))?.params).toEqual({ type: "foo" });
+  });
+
+  it.each([
+    [1, "599", TOO_OFTEN],
+    [1, 300, TOO_OFTEN],
+    [1, "600", undefined],
+    [2, "0 30 4 * * 1,2", undefined],
+    [3, "5 4 13 25 12 *", undefined],
+    [2, "0 */10 * * * *", TOO_OFTEN],
+    [2, "0 * 4 * * *", TOO_OFTEN],
+    [2, "0 0,30 4 * * *", TOO_OFTEN],
+    [2, "0,30 0 4 * * *", TOO_OFTEN],
+    [2, "0 0-5 4 * * *", TOO_OFTEN]
+  ])("limits a backup to every 10 minutes: %i %s", (type, time, key) => {
+    expect(validateScheduleTrigger(type, time)).toBeNull();
+    expect(validateScheduleActions(type, time, actions("stop", "backup", "start"))?.key).toBe(key);
   });
 });

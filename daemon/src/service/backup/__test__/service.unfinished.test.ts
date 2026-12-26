@@ -26,7 +26,6 @@ describe("unfinished restore", () => {
     const status = await t.service.status(t.instance);
     expect(status.lastFailure).toBeUndefined();
     expect(status.backups).toHaveLength(1);
-    expect(t.service.workspaceLock(t.uuid)).toBe("unfinished");
     expect(t.service.flags(t.uuid)).toMatchObject({ restoring: false, restoreUnfinished: true });
   });
 

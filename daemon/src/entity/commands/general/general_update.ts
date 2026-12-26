@@ -1,4 +1,5 @@
 import { $t } from "../../../i18n";
+import { assertWorkspaceFree } from "../../../service/backup/guards";
 import { InstanceUpdateAction } from "../../../service/instance_update_action";
 import logger from "../../../service/log";
 import Instance from "../../instance/instance";
@@ -22,6 +23,11 @@ export default class GeneralUpdateCommand extends InstanceCommand {
       return instance.failure(new Error($t("TXT_CODE_general_update.statusErr_notStop")));
     if (instance.asynchronousTask)
       return instance.failure(new Error($t("TXT_CODE_general_update.statusErr_otherProgress")));
+    try {
+      assertWorkspaceFree(instance.instanceUuid);
+    } catch (error: any) {
+      return instance.failure(error);
+    }
 
     try {
       instance.setLock(true);

@@ -15,6 +15,7 @@ import Instance, {
 import InstanceConfig from "../entity/instance/Instance_config";
 import { $t } from "../i18n";
 import { sleep } from "../utils/sleep";
+import { backupService } from "./backup";
 import logger from "./log";
 import { instanceTrendService } from "./instance_trend";
 import InstanceControl from "./system_instance_control";
@@ -39,6 +40,7 @@ class InstanceSubsystem extends EventEmitter {
     }
     if (!fs.existsSync(instanceDataDir)) fs.mkdirsSync(instanceDataDir);
     this.instanceDataDir = path.normalize(instanceDataDir);
+    backupService.bind(this);
   }
 
   public getInstanceDataDir() {
@@ -222,6 +224,7 @@ class InstanceSubsystem extends EventEmitter {
       StorageSubsystem.delete("InstanceConfig", instanceUuid);
       InstanceControl.deleteInstanceAllTask(instanceUuid);
       instanceTrendService.deleteInstance(instanceUuid);
+      backupService.instanceRemoved(instanceUuid);
       if (deleteFile) fs.remove(instance.absoluteCwdPath(), () => {});
       return true;
     }

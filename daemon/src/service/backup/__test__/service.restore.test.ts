@@ -102,7 +102,6 @@ describe("while a restore runs", () => {
     await t.service.startRestore(t.instance, { backupId: id, mode: "exact", items: [] });
     expect(t.instance.status()).toBe(-1);
     expect(t.service.flags(t.uuid).restoring).toBe(true);
-    expect(t.service.workspaceLock(t.uuid)).toBe("active");
     await until(() => ran("restore") === 1);
 
     // What kill and the generic task stop do.

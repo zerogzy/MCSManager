@@ -11,6 +11,8 @@ import { DefaultDocker } from "../../../service/docker_service";
 import Docker from "dockerode";
 
 export default class DockerTakeoverCommand extends AbsStartCommand {
+  protected readonly attaches = true;
+
   constructor(private containerInfo: Docker.ContainerInfo) {
     super();
   }

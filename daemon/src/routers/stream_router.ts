@@ -6,6 +6,7 @@ import {
   missionPassport,
   streamLoginSuccessful
 } from "../service/mission_passport";
+import { backupService } from "../service/backup";
 import * as protocol from "../service/protocol";
 import { routerApp } from "../service/router_app";
 import InstanceSubsystem from "../service/system_instance";
@@ -70,7 +71,8 @@ routerApp.on("stream/detail", async (ctx) => {
       status: instance.status(),
       config: instance.config,
       info: instance.info,
-      watcher: instance.watchers.size
+      watcher: instance.watchers.size,
+      ...backupService.flags(instance.instanceUuid)
     });
   } catch (error: any) {
     protocol.responseError(ctx, error);

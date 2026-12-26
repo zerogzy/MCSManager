@@ -1,5 +1,6 @@
 import fs from "fs-extra";
 import { $t } from "../../i18n";
+import { assertRestoreFinished } from "../../service/backup/guards";
 import disk_limit_service from "../../service/disk_limit_service";
 import Instance from "../instance/instance";
 import InstanceCommand from "./base/command";
@@ -11,6 +12,9 @@ class StartupError extends Error {
 }
 
 export default abstract class AbsStartCommand extends InstanceCommand {
+  /** Attaching to a running container is not a start (spec "Lifecycle State Machine"). */
+  protected readonly attaches: boolean = false;
+
   private async sleep() {
     return new Promise((ok) => {
       setTimeout(ok, 1000 * 2);
@@ -20,6 +24,14 @@ export default abstract class AbsStartCommand extends InstanceCommand {
   async exec(instance: Instance) {
     if (instance.status() !== Instance.STATUS_STOP)
       return instance.failure(new StartupError($t("TXT_CODE_start.instanceNotDown")));
+
+    if (!this.attaches) {
+      try {
+        assertRestoreFinished(instance.instanceUuid);
+      } catch (error: any) {
+        return instance.failure(error);
+      }
+    }
 
     // Create the instance directory if it doesn't exist
     if (!fs.existsSync(instance.absoluteCwdPath())) {

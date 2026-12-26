@@ -1,4 +1,5 @@
 import { $t } from "../../../i18n";
+import { assertRestoreFinished } from "../../../service/backup/guards";
 import Instance from "../../instance/instance";
 import InstanceCommand from "../base/command";
 
@@ -8,6 +9,11 @@ export default class GeneralRestartCommand extends InstanceCommand {
   }
 
   async exec(instance: Instance) {
+    try {
+      assertRestoreFinished(instance.instanceUuid);
+    } catch (error: any) {
+      return instance.failure(error);
+    }
     try {
       instance.ignoreEventTaskOnce();
       instance.println("INFO", $t("TXT_CODE_restart.start"));

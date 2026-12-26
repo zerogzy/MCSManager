@@ -1,5 +1,5 @@
 import InstanceConfig from "../entity/instance/Instance_config";
-export interface IInstanceDetail {
+export interface IInstanceDetail extends IInstanceBackupFlags {
   instanceUuid: string;
   started: number;
   autoRestarted: number;

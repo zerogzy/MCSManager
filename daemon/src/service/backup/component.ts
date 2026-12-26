@@ -34,7 +34,7 @@ export interface BackupComponentOptions {
   baseUrl?: string;
 }
 
-export async function sha256File(file: string): Promise<string> {
+async function sha256File(file: string): Promise<string> {
   const hash = createHash("sha256");
   for await (const chunk of fs.createReadStream(file)) hash.update(chunk);
   return hash.digest("hex");

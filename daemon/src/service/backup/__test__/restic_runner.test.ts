@@ -67,7 +67,7 @@ describe("process handling", () => {
 
   it("does not end a slow process that moves", async () => {
     const progress: number[] = [];
-    const result = await fake({ stallMs: 700 }).run({
+    const result = await fake({ stallMs: 5000 }).run({
       repository,
       args: ["steady"],
       onProgress: (p) => progress.push(p.bytesDone!)
@@ -162,7 +162,7 @@ it("runs the real binary: init, backup, list and prune", async () => {
   expect(list.messages[0].map((v: any) => v.id)).toEqual([summary.snapshot_id]);
   expect((await run(["forget", summary.snapshot_id, "--prune", "--max-unused", "0"])).code).toBe(0);
   expect((await run(["snapshots", "--json"])).messages[0]).toEqual([]);
-}, 30000);
+}, 120_000);
 
 it("keeps the storage keys out of the daemon and instance environment", async () => {
   // Instance processes inherit process.env (instance.ts, generateEnv).

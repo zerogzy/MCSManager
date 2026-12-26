@@ -48,6 +48,7 @@ import type { BackupStorage } from "./storage";
 const STATUS_BUSY = -1;
 const STATUS_STOP = 0;
 const STATUS_STOPPING = 1;
+const STATUS_STARTING = 2;
 
 const PROBE_CACHE_MS = 5000;
 const SCHEDULE_MAX_WAIT_MS = 60 * 60 * 1000;
@@ -59,7 +60,7 @@ const SHUTDOWN_WAIT_MS = 11 * 1000;
 const EXIT_LOCKED = 11;
 const MAX_PARALLEL_LISTINGS = 2;
 const LISTING_CACHE_SIZE = 8;
-export const LISTING_PAGE_SIZE = 100;
+const LISTING_PAGE_SIZE = 100;
 const MAX_LIMIT_GB = 1024 * 1024;
 const MAX_RESTORE_ARGUMENT_BYTES = process.platform === "win32" ? 30 * 1000 : 1024 * 1024;
 
@@ -166,6 +167,8 @@ function occupy(instance: Instance) {
   };
 }
 
+type BackupSettings = IBackupStatus["settings"];
+
 /** All backup operations of this node. Every rule that protects data is enforced here. */
 export class BackupService {
   private host?: BackupHost;
@@ -219,12 +222,6 @@ export class BackupService {
       restoreUnfinished: this.isRestoreUnfinished(instanceUuid),
       deleting: kind === "purge"
     };
-  }
-
-  /** Why the files or the directory of an instance must not be replaced now. */
-  workspaceLock(instanceUuid: string): "active" | "unfinished" | undefined {
-    if (this.isActive(instanceUuid)) return "active";
-    return this.isRestoreUnfinished(instanceUuid) ? "unfinished" : undefined;
   }
 
   private assertSupported(instance: Instance) {
@@ -285,7 +282,6 @@ export class BackupService {
     if (storage && storageState === "ok") void this.syncInBackground(instance, storage);
 
     const state = this.store.get(uuid);
-    const { scope, keep, limitGb } = effectiveSettings(state);
     const visible = !!storage && state.location === storage.location;
     const task = this.tasks.get(uuid);
     const ahead = this.queue.position(uuid) ?? 0;
@@ -294,7 +290,7 @@ export class BackupService {
       component: this.options.component.state,
       backups: visible ? state.backups : [],
       usedBytes: visible ? state.usedBytes : 0,
-      settings: { scope, keep, limitGb },
+      settings: this.settings(uuid),
       task: task && {
         kind: task.kind,
         trigger: task.trigger,
@@ -344,7 +340,7 @@ export class BackupService {
   async changeSettings(
     instance: Instance,
     change: { scope?: BackupScope; keep?: number; limitGb?: number }
-  ) {
+  ): Promise<{ before: BackupSettings; after: BackupSettings }> {
     this.assertSupported(instance);
     const invalid = () => new BackupRefusedError("invalidSettings");
     const { keep, limitGb } = change;
@@ -371,6 +367,7 @@ export class BackupService {
         for (const item of scope.items) await checkItemOnDisk(root, item);
       }
     }
+    const before = this.settings(instance.instanceUuid);
     this.store.update(instance.instanceUuid, (state) => {
       if (scope) {
         state.scopeMode = scope.mode;
@@ -379,6 +376,12 @@ export class BackupService {
       if (keep !== undefined) state.keep = keep;
       if (limitGb !== undefined) state.limitGb = limitGb;
     });
+    return { before, after: this.settings(instance.instanceUuid) };
+  }
+
+  private settings(uuid: string): BackupSettings {
+    const { scope, keep, limitGb } = effectiveSettings(this.store.get(uuid));
+    return { scope, keep, limitGb };
   }
 
   // -------------------------------------------------------------- running tasks
@@ -644,7 +647,9 @@ export class BackupService {
       if (!instance) return;
       // "stop, backup, start": the stop action does not wait for the process.
       const deadline = Date.now() + STOPPING_MAX_WAIT_MS;
-      while (instance.status() === STATUS_STOPPING && Date.now() < deadline) await sleep(500);
+      const changing = () => [STATUS_STOPPING, STATUS_STARTING].includes(instance.status());
+      while (changing() && Date.now() < deadline) await sleep(500);
+      if (changing()) throw new BackupRefusedError("instanceBusy");
 
       this.assertSupported(instance);
       if (!this.options.settings.current || this.isShutdown()) return;
@@ -823,6 +828,7 @@ export class BackupService {
     void this.enqueue(instance, "restore", (ctx) =>
       this.runRestore(ctx, entry, area, { ...request, items })
     ).finally(release);
+    return { backupTime: entry.time };
   }
 
   private assertNotActive(instance: Instance) {
@@ -921,6 +927,7 @@ export class BackupService {
     this.assertIdle(instance);
     const entry = this.entry(instance.instanceUuid, backupId);
     void this.enqueue(instance, "delete", (ctx) => this.runDelete(ctx, entry.id));
+    return { backupTime: entry.time };
   }
 
   private async runDelete(ctx: TaskContext, backupId: string) {
@@ -973,6 +980,24 @@ export class BackupService {
     await this.requireStorage(false);
     this.assertIdle(instance);
     void this.enqueue(instance, "clear", (ctx) => this.runDeleteAll(ctx));
+  }
+
+  /** What the confirmation of an instance deletion has to say. */
+  async summary(instances: Instance[]): Promise<IBackupSummary> {
+    const storage = this.options.settings.current;
+    return {
+      storage: storage ? await this.testStorage(storage, true) : "notConfigured",
+      instances: instances.map(({ instanceUuid }) => {
+        const { location, backups, dataLocations } = this.store.get(instanceUuid);
+        const inStorage = this.hasData(instanceUuid);
+        return {
+          instanceUuid,
+          backups: inStorage && location === storage?.location ? backups.length : 0,
+          inStorage,
+          elsewhere: dataLocations.some((v) => v !== "*" && v !== storage?.location)
+        };
+      })
+    };
   }
 
   private hasData(uuid: string) {
@@ -1103,21 +1128,30 @@ export class BackupService {
   /** Handles what the previous run left behind (design D16). Call before instances start. */
   recover() {
     for (const uuid of this.store.list()) {
-      const { operation } = this.store.get(uuid);
-      if (!operation.kind) continue;
-      this.log.warn(`Backup: ${operation.kind} of instance ${uuid} was interrupted`);
-      this.endLeftoverProcess(operation.pid);
-      this.store.update(uuid, (state) => {
-        state.needsUnlock = true;
-        if (operation.kind !== "restore") state.leftover = true;
-        if (operation.kind === "backup") {
-          state.failedOperations.push(operation.id);
-          const reason: BackupFailure = "nodeRestarted";
-          state.lastFailure = { time: Date.now(), reason, file: "" };
-        }
-        state.operation = { kind: "", id: "", pid: 0 };
-      });
+      try {
+        this.recoverInstance(uuid);
+      } catch (error: any) {
+        // For example a full disk. That must not keep the daemon from starting.
+        this.log.error(`Backup: cannot recover the state of ${uuid}: ${error?.message}`);
+      }
     }
+  }
+
+  private recoverInstance(uuid: string) {
+    const { operation } = this.store.get(uuid);
+    if (!operation.kind) return;
+    this.log.warn(`Backup: ${operation.kind} of instance ${uuid} was interrupted`);
+    this.endLeftoverProcess(operation.pid);
+    this.store.update(uuid, (state) => {
+      state.needsUnlock = true;
+      if (operation.kind !== "restore") state.leftover = true;
+      if (operation.kind === "backup") {
+        state.failedOperations.push(operation.id);
+        const reason: BackupFailure = "nodeRestarted";
+        state.lastFailure = { time: Date.now(), reason, file: "" };
+      }
+      state.operation = { kind: "", id: "", pid: 0 };
+    });
   }
 
   private endLeftoverProcess(pid: number) {

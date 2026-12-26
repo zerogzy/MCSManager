@@ -31,11 +31,11 @@ function onInstance(event: string, work: (instance: Instance, data: any) => unkn
   );
 }
 
-/** The same for events that change something: they answer before the task ends. */
+/** For events that change something: they answer before the task ends. */
 function onInstanceAction(event: string, work: (instance: Instance, data: any) => unknown) {
   onInstance(event, async (instance, data) => {
-    await work(instance, data);
-    return { accepted: true };
+    const result = await work(instance, data);
+    return { accepted: true, ...(result as object | undefined) };
   });
 }
 
@@ -56,6 +56,15 @@ onInstanceAction("restore", (instance, { backupId, mode, items }) =>
 onInstanceAction("delete", (instance, data) => backupService.startDelete(instance, data.backupId));
 onInstanceAction("clear", (instance) => backupService.startClear(instance));
 onInstanceAction("dismiss", (instance) => backupService.dismissUnfinished(instance));
+
+// What the confirmation of an instance deletion shows.
+routerApp.on("backup/summary", (ctx, data) =>
+  answer(ctx, () => {
+    const uuids: unknown[] = Array.isArray(data?.instanceUuids) ? data.instanceUuids : [];
+    const instances = uuids.map((uuid) => InstanceSubsystem.getInstance(String(uuid)));
+    return backupService.summary(instances.filter((v) => v !== undefined));
+  })
+);
 
 routerApp.on("backup/component_download", (ctx) =>
   answer(ctx, () => {

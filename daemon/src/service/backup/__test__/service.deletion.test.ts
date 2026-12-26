@@ -51,6 +51,24 @@ describe("deleting the instance", () => {
     await idle();
   });
 
+  it("summarizes what a deletion removes and what stays elsewhere", async () => {
+    const summary = async () => {
+      const { storage, instances } = await t.service.summary([t.instance]);
+      const { instanceUuid, ...rest } = instances[0];
+      expect(instanceUuid).toBe(t.uuid);
+      return { storage, ...rest };
+    };
+    const nothing = { backups: 0, inStorage: false, elsewhere: false };
+    expect(await summary()).toEqual({ storage: "ok", ...nothing });
+    await backup();
+    const stored = { backups: 1, inStorage: true, elsewhere: false };
+    expect(await summary()).toEqual({ storage: "ok", ...stored });
+    t.lab.storage!.result = "denied";
+    expect(await summary()).toEqual({ storage: "denied", ...stored });
+    t.lab.storage = undefined;
+    expect(await summary()).toEqual({ storage: "notConfigured", ...nothing, elsewhere: true });
+  });
+
   it("refuses during a backup", async () => {
     await t.service.startBackup(t.instance);
     expect(await t.service.prepareInstanceDeletion(t.instance)).toEqual({

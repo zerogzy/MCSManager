@@ -341,6 +341,20 @@ declare global {
     reason?: string;
   }
 
+  /** The backups of instances that are about to be deleted. */
+  interface IBackupSummary {
+    storage: IBackupStatus["storage"];
+    instances: {
+      instanceUuid: string;
+      /** Known backups in the configured storage. */
+      backups: number;
+      /** The configured storage holds data that has to be deleted first. */
+      inStorage: boolean;
+      /** Data in another bucket or folder, which stays there. */
+      elsewhere: boolean;
+    }[];
+  }
+
   interface IBackupScope {
     mode: "all" | "exclude" | "include";
     items: string[];

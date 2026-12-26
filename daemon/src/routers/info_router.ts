@@ -67,7 +67,7 @@ routerApp.on("info/overview", async (ctx) => {
       softShutdownWaitSeconds: globalConfiguration.config.softShutdownWaitSeconds
     },
     dockerPlatforms,
-    features: daemonFeatures()
+    features: [...daemonFeatures(), "instance-backup"]
   };
   protocol.response(ctx, info);
 });

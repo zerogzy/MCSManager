@@ -1,6 +1,7 @@
 import fs from "fs-extra";
 import { $t } from "../../../i18n";
 import { QuickInstallTask } from "../../../service/async_task_service/quick_install";
+import { assertWorkspaceFree } from "../../../service/backup/guards";
 import Instance from "../../instance/instance";
 import InstanceCommand from "../base/command";
 
@@ -22,6 +23,11 @@ export default class GeneralInstallCommand extends InstanceCommand {
       return instance.failure(new Error($t("TXT_CODE_general_update.statusErr_notStop")));
     if (instance.asynchronousTask)
       return instance.failure(new Error($t("TXT_CODE_general_update.statusErr_otherProgress")));
+    try {
+      assertWorkspaceFree(instance.instanceUuid);
+    } catch (error: any) {
+      return instance.failure(error);
+    }
     if (!params) throw new Error("GeneralInstallCommand: No params");
     try {
       instance.setLock(true);
