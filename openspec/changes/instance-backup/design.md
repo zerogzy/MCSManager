@@ -166,7 +166,7 @@ The `backup` action calls a function that never throws, waits for the end, and r
 `daemon/src/service/backup/restic_release.json` holds the version and, per platform, the upstream file name and two SHA-256 values (archive and binary). Two consumers:
 
 - `scripts/fetch-restic.mjs --out <dir> --platform <list>`: used by `release.yml`, `test.yml`, `daemon.dockerfile`, `install-dependents.bat` and developers. It also copies the license text, which is kept in the repository.
-- The daemon at start: if `lib/restic_<os>_<arch>` is missing or does not match the hash, it downloads the upstream file from the restic release on GitHub in the background, verifies it, extracts it with the bundled 7z, verifies the result, sets the mode, and moves it into place.
+- The daemon at start, and when it notices that the file is gone while it runs: if `lib/restic_<os>_<arch>` is missing or does not match the hash, it downloads the upstream file from the restic release on GitHub in the background (three attempts, because about half of the connections from the test server to GitHub failed on 2026-12-26), verifies it, extracts it with the bundled 7z, verifies the result, sets the mode, and moves it into place.
 
 Checked on the test server: the bundled 7z extracts the upstream `.bz2` to the expected binary; the archive is 12.6 MB, the binary 39 MB; the download took 2.4 seconds. Linux and Windows packages get only their own binaries. The binary is not part of `checkDependencies()`, which would stop the daemon. Alternative: putting it into the update packages, which would make them ten times larger and force all platforms on every node.
 
@@ -201,6 +201,8 @@ Unit tests in the daemon run the real restic against a repository in a temporary
 - [First backup of 1.5 GiB used up to 454 MiB of memory] → One task per node, lower priority. Memory with several million files is unknown.
 - [Damaged data in the storage can break several backups, since they share data] → Restore reports it as unfinished; an administrator can clear all backups and start again.
 - [On Windows, locked files may make every backup of a running server fail, and restic cannot be interrupted, only killed] → Recorded as a known issue.
+- [The daemon does not run as root and the workspace holds files of another user] → Measured on 2026-12-26 on Linux as uid 12345 with files of uid 23456, in both modes: readable foreign files are backed up. A restore that has to change one of them, or to write into a foreign folder, fails and leaves the "restore unfinished" mark, so it is never reported as complete; the page shows "unknown error" and the node log has the details. Foreign files that no longer exist are restored with the daemon's user as owner.
+- [Load on a running server] → Measured on 2026-12-26 on the test server (6 cores, storage in the LAN) while a Cuberite server ran: 512 MiB of new data took 22 s with 22 MB/s upload on average (50 at most), restic used 27 % of one core on average (86 % at most) and 288 MiB of memory at most; the server stayed at 20 ticks per second.
 - [An instance deletion waits in the node queue behind a long backup] → The list shows it as being deleted; the wait has no time limit.
 
 ## Migration Plan

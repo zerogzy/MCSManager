@@ -15,6 +15,7 @@ let dir: string;
 let archive: Buffer;
 let served: Buffer | undefined;
 let requests = 0;
+let failures = 0;
 let server: http.Server;
 let baseUrl: string;
 let caseNo = 0;
@@ -28,7 +29,7 @@ beforeAll(async () => {
   archive = fs.readFileSync(path.join(dir, "restic.bz2"));
   server = http.createServer((_req, res) => {
     requests++;
-    if (!served) return res.writeHead(404).end();
+    if (!served || failures-- > 0) return res.writeHead(404).end();
     res.end(served);
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -43,6 +44,7 @@ afterAll(async () => {
 beforeEach(() => {
   served = archive;
   requests = 0;
+  failures = 0;
 });
 
 function create(url = baseUrl, binarySha256 = sha256(BINARY)) {
@@ -55,6 +57,7 @@ function create(url = baseUrl, binarySha256 = sha256(BINARY)) {
     log,
     platform: "test",
     baseUrl: url,
+    retryDelayMs: 1,
     release: {
       version: "1.0.0",
       platforms: { test: { file: "restic.bz2", archiveSha256: sha256(archive), binarySha256 } }
@@ -84,6 +87,17 @@ it("downloads a missing binary and reports the state meanwhile", async () => {
   }
 });
 
+it("downloads a binary again that was deleted while the daemon runs", async () => {
+  const { component } = create();
+  fs.writeFileSync(component.file, BINARY);
+  await component.start();
+  fs.removeSync(component.file);
+  expect(component.state).toBe("downloading");
+  await component.settled();
+  expect(component.state).toBe("ok");
+  expect(fs.readFileSync(component.file, "utf-8")).toBe(BINARY);
+});
+
 it("replaces a binary of another version", async () => {
   const { component } = create();
   fs.writeFileSync(component.file, "an older version");
@@ -103,6 +117,15 @@ it("stays missing when the address cannot be reached, and a retry works", async 
   served = archive;
   await component.start();
   expect(component.state).toBe("ok");
+});
+
+it("survives two failed attempts", async () => {
+  const { component, log } = create();
+  failures = 2;
+  await component.start();
+  expect(component.state).toBe("ok");
+  expect(requests).toBe(3);
+  expect(log.warn).not.toHaveBeenCalled();
 });
 
 it("never rejects when nothing listens", async () => {

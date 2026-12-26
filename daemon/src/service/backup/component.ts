@@ -3,6 +3,7 @@ import { createHash } from "crypto";
 import fs from "fs-extra";
 import { downloadToFile } from "mcsmanager-common";
 import path from "path";
+import { setTimeout } from "timers/promises";
 import { promisify } from "util";
 import { RESTIC_PATH, SEVEN_ZIP_PATH } from "../../const";
 import release from "./restic_release.json";
@@ -10,6 +11,9 @@ import release from "./restic_release.json";
 const execFilePromise = promisify(execFile);
 
 const DOWNLOAD_TIMEOUT_MS = 10 * 60 * 1000;
+// Connections to GitHub fail at random in some countries.
+const DOWNLOAD_ATTEMPTS = 3;
+const RETRY_DELAY_MS = 5000;
 const EXTRACT_TIMEOUT_MS = 2 * 60 * 1000;
 
 export type BackupComponentState = "ok" | "downloading" | "missing";
@@ -32,6 +36,7 @@ export interface BackupComponentOptions {
   platform?: string;
   release?: ComponentRelease;
   baseUrl?: string;
+  retryDelayMs?: number;
 }
 
 async function sha256File(file: string): Promise<string> {
@@ -52,6 +57,11 @@ export class BackupComponent {
   constructor(private readonly options: BackupComponentOptions) {}
 
   get state() {
+    // Deleted while the daemon runs, for example by an antivirus: fetch it again.
+    if (this.current === "ok" && !fs.existsSync(this.options.file)) {
+      this.current = "downloading";
+      void this.start();
+    }
     return this.current;
   }
 
@@ -92,7 +102,7 @@ export class BackupComponent {
       }
       this.current = "downloading";
       log.info(`Backup component: downloading restic v${this.release.version}...`);
-      await this.download();
+      await this.downloadWithRetries();
       this.current = "ok";
       log.info(`Backup component: restic v${this.release.version} installed`);
     } catch (error: any) {
@@ -107,6 +117,17 @@ export class BackupComponent {
     if ((await sha256File(file)) !== this.entry.binarySha256) return false;
     await fs.chmod(file, 0o755);
     return true;
+  }
+
+  private async downloadWithRetries() {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.download();
+      } catch (error) {
+        if (attempt === DOWNLOAD_ATTEMPTS) throw error;
+        await setTimeout(this.options.retryDelayMs ?? RETRY_DELAY_MS);
+      }
+    }
   }
 
   private async download() {
