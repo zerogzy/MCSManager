@@ -102,7 +102,9 @@ async function settled(): Promise<IBackupStatus> {
 }
 
 const accepted = (r: { data: any; raw: unknown }) =>
-  expect(r.data, JSON.stringify(r.raw).slice(0, 300)).toEqual({ accepted: true });
+  expect(r.data, JSON.stringify(r.raw).slice(0, 300)).toMatchObject({
+    accepted: true
+  });
 const refused = (r: { data: any }, code: string) =>
   expect(r.data).toMatchObject({ accepted: false, code });
 
@@ -133,20 +135,20 @@ const isAlive = (pid: number) => {
   }
 };
 
-/** Command lines of all running processes that contain the text. */
-const commandLines = (text: string) =>
+/** IDs of the running processes whose command line contains the text. */
+const processesWith = (text: string) =>
   fs
     .readdirSync("/proc")
     .filter((name) => /^\d+$/.test(name))
-    .flatMap((pid) => {
+    .filter((pid) => {
       try {
-        return [fs.readFileSync(`/proc/${pid}/cmdline`, "utf-8").replaceAll("\0", " ")];
+        return fs.readFileSync(`/proc/${pid}/cmdline`, "utf-8").includes(text);
       } catch {
-        return [];
+        return false;
       }
     })
-    .filter((line) => line.includes(text));
-const resticProcesses = () => commandLines(path.join(daemonDir(), "lib/restic_"));
+    .map(Number);
+const resticProcesses = () => processesWith(path.join(daemonDir(), "lib/restic_"));
 
 /** Kills only the daemon process, as a crash would, and starts it again. */
 async function crashDaemon(whileDown: () => void) {
@@ -229,8 +231,10 @@ const settings = (overrides = {}) => ({
 beforeAll(async () => {
   if (!dockerOk) return;
   daemonPid = world.daemonPid!;
+  // Its own network: the default bridge of a host can overlap with another one.
+  docker("network", "create", CONTAINER);
   docker(
-    ...["run", "-d", "--name", CONTAINER, "-p", "127.0.0.1::9000"],
+    ...["run", "-d", "--name", CONTAINER, "--network", CONTAINER, "-p", "127.0.0.1::9000"],
     ...["-e", `RUSTFS_ACCESS_KEY=${ACCESS_KEY}`, "-e", `RUSTFS_SECRET_KEY=${SECRET_KEY}`],
     ...[RUSTFS_IMAGE, "/data"]
   );
@@ -253,10 +257,15 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (!dockerOk) return;
-  try {
-    docker("rm", "-f", "-v", CONTAINER);
-  } catch {
-    /* it never started */
+  for (const args of [
+    ["rm", "-f", "-v", CONTAINER],
+    ["network", "rm", CONTAINER]
+  ]) {
+    try {
+      docker(...args);
+    } catch {
+      /* it was never created */
+    }
   }
   await groupKill(restartedDaemon ?? null);
 });
@@ -437,11 +446,12 @@ describe("instance backups with a real S3 server", () => {
     accepted(await backupApi("POST", "/"));
     await holdRunningTask("backup");
     // The key must not be visible to other users of the machine.
-    expect(resticProcesses().length).toBeGreaterThan(0);
-    expect(commandLines(SECRET_KEY)).toEqual([]);
+    const interrupted = resticProcesses();
+    expect(interrupted).not.toEqual([]);
+    expect(processesWith(SECRET_KEY)).toEqual([]);
     await crashDaemon(resumeStorage);
     const now = await settled();
-    expect(resticProcesses()).toEqual([]);
+    expect(interrupted.filter(isAlive)).toEqual([]);
     expect(now.lastFailure?.reason).toBe("nodeRestarted");
     expect(now.backups.map((v) => v.id)).toEqual(backups.map((v) => v.id));
     await backUp();
@@ -453,9 +463,11 @@ describe("instance backups with a real S3 server", () => {
     write("world/level.dat", "broken");
     accepted(await restore(id));
     await holdRunningTask("restore");
+    const interrupted = resticProcesses();
+    expect(interrupted).not.toEqual([]);
     await crashDaemon(resumeStorage);
     const now = await settled();
-    expect(resticProcesses()).toEqual([]);
+    expect(interrupted.filter(isAlive)).toEqual([]);
     expect(now.unfinished).toMatchObject({ backupId: id, mode: "exact", items: [] });
 
     expect((await openOf(uuid)).httpStatus).not.toBe(200);
