@@ -399,6 +399,19 @@ export const batchRestart = useDefineApi<
   url: "/api/instance/multi_restart"
 });
 
+interface DeletedInstance {
+  instanceUuid: string;
+  nickname: string;
+}
+
+export interface InstanceDeletionResult {
+  instances: DeletedInstance[];
+  /** Disappear on their own, once their backups are deleted. */
+  purging: DeletedInstance[];
+  /** Kept; the reason is a code of refusalText(). */
+  refused: (DeletedInstance & { reason: string })[];
+}
+
 export const batchDelete = useDefineApi<
   {
     params: {
@@ -409,7 +422,7 @@ export const batchDelete = useDefineApi<
       deleteFile: boolean;
     };
   },
-  string[]
+  InstanceDeletionResult
 >({
   method: "DELETE",
   url: "/api/instance"

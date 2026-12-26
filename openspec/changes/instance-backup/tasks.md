@@ -52,16 +52,16 @@
 
 ## 7. Frontend
 
-- [ ] 7.1 Add the disabled-button-with-reason wrapper (hover, tap on touch devices), the API definitions, and the reason texts by code. Verify with component tests that every reason code has a text, and the frontend suite.
-- [ ] 7.2 Add `FilePicker` with an injected data source: folders, paging, selection across folders, "only show selected". Verify with component tests and the frontend suite.
-- [ ] 7.3 Add the backup page: list, storage bar, task progress, queue, failure line, unfinished-restore banner, unavailable states, polling, and the entry behind file management. Use `.local/backup-discussion/backup-ui-mockup-v7-4c1e.html` as the visual reference, without its yellow "files not read" mark. Verify with component tests for "Unavailable States", "Failure Reporting" and the disabled reasons, and the frontend suite.
-- [ ] 7.4 Add the settings dialog (scope, kept number with the notice, limit for administrators, clear all). Verify with component tests for both roles and for disabled file management, and the frontend suite.
-- [ ] 7.5 Add browsing and restoring: selection, whole restore, mode, confirmations with "current files are not backed up automatically" and the disk limit warning. Verify with component tests and the frontend suite.
-- [ ] 7.6 Show the restore states on the terminal page, the instance cards, the node table and the user list; skip marked instances in batch start with a message. Verify with component tests for the four places and the frontend suite.
-- [ ] 7.7 Change both delete dialogs: number of backups, storage state, what stays in the bucket, instances that cannot be deleted, "being deleted" in the list. Verify with component tests and the frontend suite.
-- [ ] 7.8 Add the settings tab "Backup": form, switch, test, save with the result per node, confirmation on bucket or folder change, clear. Verify with component tests and the frontend suite.
-- [ ] 7.9 Add the `backup` schedule action with the disabled states and the 10-minute hint, and show the action order in the schedule list. Verify with component tests and the frontend suite.
-- [ ] 7.10 Run `npm run build-only && npm run test:smoke` in `frontend` and look at all pages in a desktop and a phone width. Verify that no text is cut off and the page fits, then run the frontend suite.
+- [x] 7.1 Add the disabled-button-with-reason wrapper (hover, tap on touch devices), the API definitions, and the reason texts by code. Verify with component tests that every reason code has a text, and the frontend suite.
+- [x] 7.2 Add `FilePicker` with an injected data source: folders, paging, selection across folders, "only show selected". Verify with component tests and the frontend suite.
+- [x] 7.3 Add the backup page: list, storage bar, task progress, queue, failure line, unfinished-restore banner, unavailable states, polling, and the entry behind file management. Use `.local/backup-discussion/backup-ui-mockup-v7-4c1e.html` as the visual reference, without its yellow "files not read" mark. Verify with component tests for "Unavailable States", "Failure Reporting" and the disabled reasons, and the frontend suite.
+- [x] 7.4 Add the settings dialog (scope, kept number with the notice, limit for administrators, clear all). Verify with component tests for both roles and for disabled file management, and the frontend suite.
+- [x] 7.5 Add browsing and restoring: selection, whole restore, mode, confirmations with "current files are not backed up automatically" and the disk limit warning. Verify with component tests and the frontend suite.
+- [x] 7.6 Show the restore states on the terminal page, the instance cards, the node table and the user list; skip marked instances in batch start with a message. Verify with component tests for the four places and the frontend suite.
+- [x] 7.7 Change both delete dialogs: number of backups, storage state, what stays in the bucket, instances that cannot be deleted, "being deleted" in the list. Verify with component tests and the frontend suite.
+- [x] 7.8 Add the settings tab "Backup": form, switch, test, save with the result per node, confirmation on bucket or folder change, clear. Verify with component tests and the frontend suite.
+- [x] 7.9 Add the `backup` schedule action with the disabled states and the 10-minute hint, and show the action order in the schedule list. Verify with component tests and the frontend suite.
+- [x] 7.10 Run `npm run build-only && npm run test:smoke` in `frontend` and look at all pages in a desktop and a phone width. Verify that no text is cut off and the page fits, then run the frontend suite.
 
 ## 8. Integration and documentation
 

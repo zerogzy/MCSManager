@@ -20,8 +20,10 @@ import {
 import { computed, h, onMounted, ref } from "vue";
 
 import BetweenMenus from "@/components/BetweenMenus.vue";
+import DeleteBackupNotice from "@/components/DeleteBackupNotice.vue";
 import { openMarketDialog } from "@/components/fc";
 import { router } from "@/config/router";
+import { useDeletingInstances } from "@/hooks/useDeletingInstances";
 import { useInstanceTagSearch, useInstanceTagTips } from "@/hooks/useInstanceTag";
 import { useScreen } from "@/hooks/useScreen";
 import { remoteInstances, remoteInstancesGlobal, remoteNodeList } from "@/services/apis";
@@ -33,6 +35,8 @@ import {
   batchStop,
   getInstanceInfo
 } from "@/services/apis/instance";
+import { startBlockReason } from "@/tools/instanceBackupState";
+import { reportDeletion } from "@/tools/instanceDeletion";
 import { reportErrorMsg } from "@/tools/validator";
 import type { AntColumnsType } from "@/types/ant";
 import { INSTANCE_STATUS } from "@/types/const";
@@ -448,10 +452,26 @@ const batchOperation = async (actName: "start" | "stop" | "kill" | "restart") =>
     restart: async () => exec(batchRestart().execute, t("TXT_CODE_effefaab"))
   };
 
+  // A marked instance cannot start. The others are not held up by it.
+  const isStarting = actName === "start" || actName === "restart";
+  const skipped = selectedInstance.value.filter((item) => isStarting && startBlockReason(item));
+  const targets = selectedInstance.value.filter((item) => !skipped.includes(item));
+  if (skipped.length) {
+    notification.warning({
+      message: t("TXT_CODE_backupState.skipped", { n: skipped.length }),
+      description: h(
+        "div",
+        skipped.map((item) => h("div", `${item.config.nickname}：${startBlockReason(item)}`))
+      ),
+      duration: 10
+    });
+    if (!targets.length) return;
+  }
+
   const exec = async (fn: Function, msg: string) => {
     try {
       const state = await fn({
-        data: selectedInstance.value.map((item) => ({
+        data: targets.map((item) => ({
           instanceUuid: item.instanceUuid,
           daemonId: currentRemoteNode.value?.uuid ?? ""
         }))
@@ -476,6 +496,11 @@ const batchOperation = async (actName: "start" | "stop" | "kill" | "restart") =>
 const batchDeleteInstance = async (deleteFile: boolean) => {
   if (selectedInstance.value.length === 0) return reportErrorMsg(t("TXT_CODE_a0a77be5"));
   const { execute, state } = batchDelete();
+  const daemonId = currentRemoteNode.value?.uuid ?? "";
+  const targets = selectedInstance.value.map(({ instanceUuid, config }) => ({
+    instanceUuid,
+    name: config.nickname
+  }));
   const uuids: string[] = [];
   const paths: string[] = [];
   for (const i of selectedInstance.value) {
@@ -496,15 +521,20 @@ const batchDeleteInstance = async (deleteFile: boolean) => {
               t("TXT_CODE_91d70059"),
               h("br"),
               paths.join()
-            ])
+            ]),
+        h(DeleteBackupNotice, {
+          daemonId,
+          instances: targets,
+          onReady: (reason: string) =>
+            confirmDeleteInstanceModal.update({ okButtonProps: { disabled: !!reason } })
+        })
       ]),
     okText: t("TXT_CODE_d507abff"),
+    okButtonProps: { disabled: true },
     async onOk() {
       try {
         await execute({
-          params: {
-            daemonId: currentRemoteNode.value?.uuid ?? ""
-          },
+          params: { daemonId },
           data: {
             uuids: uuids,
             deleteFile: deleteFile
@@ -513,10 +543,7 @@ const batchDeleteInstance = async (deleteFile: boolean) => {
         if (state.value) {
           confirmDeleteInstanceModal.destroy();
           exitMultipleMode();
-          notification.success({
-            message: t("TXT_CODE_c3c06801"),
-            description: t("TXT_CODE_50075e02")
-          });
+          reportDeletion(state.value);
           await initInstancesData(true);
         }
       } catch (err: any) {
@@ -527,6 +554,28 @@ const batchDeleteInstance = async (deleteFile: boolean) => {
     onCancel() {}
   });
 };
+
+useDeletingInstances(
+  () =>
+    isGlobalDaemonMode.value
+      ? tableTreeData.value.flatMap((node) =>
+          node.children
+            .filter((child: any) => child.inst?.deleting)
+            .map((child: any) => ({
+              daemonId: child.daemonId,
+              instanceUuid: child.key,
+              name: child.name
+            }))
+        )
+      : (instances.value?.data ?? [])
+          .filter((item) => item.deleting)
+          .map((item) => ({
+            daemonId: currentRemoteNode.value?.uuid ?? "",
+            instanceUuid: item.instanceUuid,
+            name: item.config.nickname
+          })),
+  () => initInstancesData()
+);
 
 onMounted(async () => {
   await initInstancesData();

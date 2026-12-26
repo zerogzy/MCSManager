@@ -56,7 +56,7 @@ interface InstanceRuntimeInfo {
   }[];
 }
 
-export interface InstanceDetail {
+export interface InstanceDetail extends Partial<IInstanceBackupFlags> {
   instanceUuid: string;
   started: number;
   autoRestarted: number;
@@ -92,6 +92,7 @@ export interface Settings {
   loginInfo: string;
   canFileManager: boolean;
   canSftp: boolean;
+  allowUserBackup: boolean;
   language: string;
   presetPackAddr: string;
   redisUrl: string;
@@ -276,6 +277,7 @@ export interface PanelStatus {
     // Only returned for logged-in users
     canFileManager?: boolean;
     canSftp?: boolean;
+    allowUserBackup?: boolean;
     allowUsePreset?: boolean;
     allowChangeCmd?: boolean;
     panelId?: string;

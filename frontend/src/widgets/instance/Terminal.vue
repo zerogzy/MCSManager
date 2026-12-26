@@ -2,6 +2,8 @@
 import CardPanel from "@/components/CardPanel.vue";
 import { openInstanceReinstallDialog, openRenewalDialog } from "@/components/fc";
 import IconBtn from "@/components/IconBtn.vue";
+import InstanceBackupTag from "@/components/InstanceBackupTag.vue";
+import ReasonButton from "@/components/ReasonButton.vue";
 import TerminalCore from "@/components/TerminalCore.vue";
 import TerminalTopTags from "@/components/TerminalTopTags.vue";
 import { useLayoutCardTools } from "@/hooks/useCardTools";
@@ -17,6 +19,7 @@ import {
 } from "@/services/apis/instance";
 import { useAppStateStore } from "@/stores/useAppStateStore";
 import { sleep } from "@/tools/common";
+import { killBlockReason, showStartButton, startBlockReason } from "@/tools/instanceBackupState";
 import { reportErrorMsg } from "@/tools/validator";
 import type { LayoutCard } from "@/types";
 import { INSTANCE_CRASH_TIMEOUT, INSTANCE_STATUS } from "@/types/const";
@@ -35,7 +38,7 @@ import {
   PlayCircleOutlined,
   RedoOutlined
 } from "@ant-design/icons-vue";
-import { Modal } from "ant-design-vue";
+import { message, Modal } from "ant-design-vue";
 import { computed, h, onUnmounted } from "vue";
 import { GLOBAL_INSTANCE_NAME } from "../../config/const";
 import { useTerminal, type UseTerminalHook } from "../../hooks/useTerminal";
@@ -111,6 +114,12 @@ const toOpenInstance = async () => {
 
 const updateCmd = computed(() => (instanceInfo.value?.config.updateCommand ? true : false));
 const instanceStatusText = computed(() => INSTANCE_STATUS[instanceInfo.value?.status ?? -1]);
+/** Also blocks updating and reinstalling. */
+const startReason = computed(() => startBlockReason(instanceInfo.value));
+const canShowStart = computed(() => showStartButton(instanceInfo.value));
+/** For the entries that have no room for a disabled button with a hint. */
+const runOrExplain = (item: { reason?: string; click: () => unknown }) =>
+  item.reason ? message.info(item.reason) : item.click();
 const quickOperations = computed(() =>
   arrayFilter([
     {
@@ -121,7 +130,8 @@ const quickOperations = computed(() =>
       class: "button-color-success",
       click: toOpenInstance,
       props: {},
-      condition: () => isStopped.value
+      reason: startReason.value,
+      condition: () => canShowStart.value
     },
     {
       title: t("TXT_CODE_b1dedda3"),
@@ -184,6 +194,7 @@ const instanceOperations = computed(() =>
           reportErrorMsg(error);
         }
       },
+      reason: killBlockReason(instanceInfo.value),
       condition: () => !isStopped.value
     },
     {
@@ -207,7 +218,8 @@ const instanceOperations = computed(() =>
           reportErrorMsg(error);
         }
       },
-      condition: () => isStopped.value && updateCmd.value
+      reason: startReason.value,
+      condition: () => canShowStart.value && updateCmd.value
     },
     {
       title: t("TXT_CODE_b19ed1dd"),
@@ -225,8 +237,9 @@ const instanceOperations = computed(() =>
         }
       },
       props: {},
+      reason: startReason.value,
       condition: () =>
-        isStopped.value &&
+        canShowStart.value &&
         (state.settings.allowUsePreset || isAdmin.value) &&
         !isGlobalTerminal.value
     },
@@ -288,6 +301,7 @@ onUnmounted(() => {
               </span>
 
               <a-tag v-if="instanceTypeText" color="purple"> {{ instanceTypeText }} </a-tag>
+              <InstanceBackupTag :instance="instanceInfo" />
 
               <span
                 v-if="instanceInfo?.watcher && instanceInfo?.watcher > 1 && !isPhone"
@@ -304,13 +318,23 @@ onUnmounted(() => {
                 </span>
               </span>
             </a-typography-paragraph>
+            <InstanceBackupTag v-if="isPhone" :instance="instanceInfo" />
           </div>
         </template>
         <template #right>
           <div v-if="!isPhone">
             <template v-for="item in [...quickOperations, ...instanceOperations]" :key="item.title">
+              <ReasonButton
+                v-if="item.reason"
+                class="ml-8"
+                :danger="item.type === 'danger'"
+                :reason="item.reason"
+              >
+                <component :is="item.icon" />
+                {{ item.title }}
+              </ReasonButton>
               <a-button
-                v-if="item.noConfirm"
+                v-else-if="item.noConfirm"
                 class="ml-8"
                 :class="item.class ? item.class : ''"
                 :danger="item.type === 'danger'"
@@ -344,7 +368,8 @@ onUnmounted(() => {
                 <a-menu-item
                   v-for="item in [...quickOperations, ...instanceOperations]"
                   :key="item.title"
-                  @click="item.click"
+                  :class="{ 'operation-blocked': item.reason }"
+                  @click="runOrExplain(item)"
                 >
                   <component :is="item.icon" />
                   {{ item.title }}
@@ -390,6 +415,7 @@ onUnmounted(() => {
           {{ instanceStatusText }}
         </a-tag>
         <a-tag color="purple"> {{ instanceTypeText }} </a-tag>
+        <InstanceBackupTag :instance="instanceInfo" />
       </span>
     </template>
     <template #operator>
@@ -400,12 +426,22 @@ onUnmounted(() => {
         class="mr-2"
         v-bind="item.props"
       >
-        <IconBtn :icon="item.icon" :title="item.title" @click="item.click"></IconBtn>
+        <IconBtn
+          :class="{ 'operation-blocked': item.reason }"
+          :icon="item.icon"
+          :title="item.reason || item.title"
+          @click="runOrExplain(item)"
+        ></IconBtn>
       </span>
       <a-dropdown>
         <template #overlay>
           <a-menu>
-            <a-menu-item v-for="item in instanceOperations" :key="item.title" @click="item.click">
+            <a-menu-item
+              v-for="item in instanceOperations"
+              :key="item.title"
+              :class="{ 'operation-blocked': item.reason }"
+              @click="runOrExplain(item)"
+            >
               <component :is="item.icon"></component>
               <span>&nbsp;{{ item.title }}</span>
             </a-menu-item>

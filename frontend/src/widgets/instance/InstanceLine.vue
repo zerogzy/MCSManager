@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { useDeleteInstanceDialog } from "@/components/fc/index";
+import InstanceBackupTag from "@/components/InstanceBackupTag.vue";
+import ReasonButton from "@/components/ReasonButton.vue";
 import { useAppRouters } from "@/hooks/useAppRouters";
 import { verifyEULA } from "@/hooks/useInstance";
 import { t } from "@/lang/i18n";
 import { openInstance, restartInstance, stopInstance } from "@/services/apis/instance";
+import { deleteBlockReason, showStartButton, startBlockReason } from "@/tools/instanceBackupState";
 import { formatMemoryUsage } from "@/tools/memory";
 import { parseTimestamp } from "@/tools/time";
 import { reportErrorMsg } from "@/tools/validator";
@@ -85,9 +88,7 @@ const execInstanceAction = async (actName: "start" | "stop" | "restart") => {
 
 const tryDeleteInstance = async () => {
   const deleteInstanceResult = await useDeleteInstanceDialog(instanceId || "", daemonId || "");
-  if (!deleteInstanceResult) return;
-  message.success(t("TXT_CODE_f486dbb4"));
-  refreshList();
+  if (deleteInstanceResult) refreshList();
 };
 
 const { toPage } = useAppRouters();
@@ -138,6 +139,7 @@ const toInstanceTerminal = async () => {
           }}
         </span>
       </a-tag>
+      <InstanceBackupTag :instance="targetInstanceInfo" />
     </template>
 
     <template v-else-if="column.key === 'type' && !node">
@@ -169,14 +171,15 @@ const toInstanceTerminal = async () => {
 
     <template v-else-if="column.key === 'actions' && !node">
       <a-space warp :size="6" style="padding-right: 10px">
-        <a-button
-          v-if="record.inst.moreInfo?.isStopped"
+        <ReasonButton
+          v-if="showStartButton(record.inst)"
           size="small"
+          :reason="startBlockReason(record.inst)"
           :loading="openLoading"
           @click.stop="execInstanceAction('start')"
         >
           <PlayCircleOutlined style="font-size: 13px" />
-        </a-button>
+        </ReasonButton>
         <a-button
           v-if="record.inst.moreInfo?.isRunning"
           size="small"
@@ -196,9 +199,14 @@ const toInstanceTerminal = async () => {
         <a-button size="small" @click.stop="toInstanceTerminal()">
           <CodeOutlined style="font-size: 13px" />
         </a-button>
-        <a-button size="small" danger @click.stop="tryDeleteInstance()">
+        <ReasonButton
+          size="small"
+          danger
+          :reason="deleteBlockReason(record.inst)"
+          @click.stop="tryDeleteInstance()"
+        >
           <DeleteOutlined style="font-size: 13px" />
-        </a-button>
+        </ReasonButton>
       </a-space>
     </template>
   </div>

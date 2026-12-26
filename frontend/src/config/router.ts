@@ -124,6 +124,14 @@ const originRouterConfig: RouterConfig[] = [
             }
           },
           {
+            path: `/instances/terminal/backup`,
+            name: t("TXT_CODE_backup.pageTitle"),
+            component: LayoutContainer,
+            meta: {
+              permission: ROLE.USER
+            }
+          },
+          {
             path: `/instances/terminal/mods`,
             name: t("TXT_CODE_MOD_MANAGER"),
             component: LayoutContainer,

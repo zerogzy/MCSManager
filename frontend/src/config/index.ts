@@ -7,6 +7,7 @@ import EmptyCard from "@/widgets/EmptyCard.vue";
 import ImageManager from "@/widgets/imageManager/index.vue";
 import NewImage from "@/widgets/imageManager/NewImage.vue";
 import InstanceBaseInfo from "@/widgets/instance/BaseInfo.vue";
+import InstanceBackup from "@/widgets/instance/backup/InstanceBackup.vue";
 import InstanceFileManager from "@/widgets/instance/FileManager.vue";
 import InstanceManagerBtns from "@/widgets/instance/ManagerBtns.vue";
 import InstanceModManager from "@/widgets/instance/ModManager.vue";
@@ -70,6 +71,7 @@ export const LAYOUT_CARD_TYPES: { [key: string]: any } = {
   InstanceBaseInfo,
   InstanceServerConfigOverview,
   InstanceServerConfigFile,
+  InstanceBackup,
   InstanceFileManager,
   InstanceModManager,
   UserAccessSettings,

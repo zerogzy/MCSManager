@@ -1,4 +1,4 @@
-export interface UserInstance {
+export interface UserInstance extends Partial<IInstanceBackupFlags> {
   instanceUuid: string;
   daemonId: string;
   hostIp: string;

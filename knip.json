@@ -3,7 +3,7 @@
   "workspaces": {
     ".": {
       "entry": ["scripts/*.mjs", "i18-scanner.config.js"],
-      "ignoreBinaries": ["tar.exe", "netstat"]
+      "ignoreBinaries": ["bzip2", "tar.exe", "netstat"]
     },
     "common": {
       "vitest": {

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import CardPanel from "@/components/CardPanel.vue";
 import { openInstanceTagsEditor, useDeleteInstanceDialog } from "@/components/fc/index";
+import InstanceBackupTag from "@/components/InstanceBackupTag.vue";
+import ReasonButton from "@/components/ReasonButton.vue";
 import { useAppRouters } from "@/hooks/useAppRouters";
 import { useLayoutCardTools } from "@/hooks/useCardTools";
 import { useInstanceInfo, verifyEULA } from "@/hooks/useInstance";
@@ -14,6 +16,12 @@ import {
 } from "@/services/apis/instance";
 import { useLayoutContainerStore } from "@/stores/useLayoutContainerStore";
 import { arrayFilter } from "@/tools/array";
+import {
+  deleteBlockReason,
+  killBlockReason,
+  showStartButton,
+  startBlockReason
+} from "@/tools/instanceBackupState";
 import { formatMemoryUsage } from "@/tools/memory";
 import { parseTimestamp } from "@/tools/time";
 import { reportErrorMsg } from "@/tools/validator";
@@ -144,6 +152,8 @@ const execInstanceAction = async (
   }
 };
 
+const startReason = computed(() => startBlockReason(instanceInfo.value));
+
 const instanceOperations = computed(() =>
   arrayFilter([
     {
@@ -155,7 +165,8 @@ const instanceOperations = computed(() =>
       },
       loading: openLoading.value,
       disabled: containerState.isDesignMode,
-      condition: () => isStopped.value
+      reason: startReason.value,
+      condition: () => showStartButton(instanceInfo.value)
     },
     {
       title: t("TXT_CODE_b1dedda3"),
@@ -201,7 +212,8 @@ const instanceOperations = computed(() =>
       },
       loading: updateLoading.value,
       disabled: containerState.isDesignMode,
-      condition: () => isStopped.value
+      reason: startReason.value,
+      condition: () => showStartButton(instanceInfo.value)
     },
     {
       title: t("TXT_CODE_7b67813a"),
@@ -219,6 +231,7 @@ const instanceOperations = computed(() =>
       loading: killLoading.value,
       disabled: containerState.isDesignMode,
       danger: true,
+      reason: killBlockReason(instanceInfo.value),
       condition: () => !isStopped.value
     },
     {
@@ -261,11 +274,10 @@ const instanceOperations = computed(() =>
           instanceId || "",
           daemonId || ""
         );
-        if (!deleteInstanceResult) return;
-        message.success(t("TXT_CODE_f486dbb4"));
-        refreshList();
+        if (deleteInstanceResult) refreshList();
       },
       danger: true,
+      reason: deleteBlockReason(instanceInfo.value),
       disabled: containerState.isDesignMode
     }
   ])
@@ -302,6 +314,8 @@ const instanceOperations = computed(() =>
                 {{ statusText }}
               </span>
             </a-tag>
+
+            <InstanceBackupTag :instance="instanceInfo" />
 
             <div v-if="instanceInfo?.config.tag && instanceInfo?.config.tag.length > 0">|</div>
             <a-tag v-for="item in instanceInfo?.config.tag" :key="item" class="m-0">
@@ -379,6 +393,15 @@ const instanceOperations = computed(() =>
         <a-space warp :size="6" class="mb-4">
           <div v-for="item in instanceOperations" :key="item.title">
             <a-divider v-if="item.area" type="vertical" />
+            <ReasonButton
+              v-else-if="item.reason"
+              size="small"
+              :danger="item.danger"
+              :reason="item.reason"
+              @click.stop
+            >
+              <component :is="item.icon" style="font-size: 13px"></component>
+            </ReasonButton>
             <a-tooltip v-else :title="item.title">
               <a-button
                 size="small"

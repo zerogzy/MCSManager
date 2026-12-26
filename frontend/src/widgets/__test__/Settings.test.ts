@@ -8,6 +8,7 @@
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { Modal, message } from "ant-design-vue";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { router } from "@/config/router";
 import Settings from "@/widgets/Settings.vue";
 
 const mocks = vi.hoisted(() => ({
@@ -77,6 +78,20 @@ vi.mock("@/lang/i18n", () => ({
   getCurrentLang: () => "zh_cn",
   SUPPORTED_LANGS: [{ label: "English", value: "en_us" }]
 }));
+
+vi.mock("@/widgets/settings/BackupSettings.vue", async () => {
+  const { h } = await import("vue");
+  return {
+    default: {
+      props: ["allowUserBackup"],
+      emits: ["update:allowUserBackup"],
+      setup: (_: unknown, { emit }: any) => {
+        return () =>
+          h("button", { id: "allow", onClick: () => emit("update:allowUserBackup", true) });
+      }
+    }
+  };
+});
 
 vi.mock("@/tools/validator", () => ({
   reportErrorMsg: mocks.reportErrorMsg
@@ -191,7 +206,9 @@ describe("Settings.vue auto update tab", () => {
 
     const sourceInput = wrapper.find('input[placeholder="TXT_CODE_AUTOUPDATE_WEB_SOURCE_PH"]');
     expect(sourceInput.exists()).toBe(true);
-    expect((sourceInput.element as HTMLInputElement).value).toBe("https://example.com/manifest.json");
+    expect((sourceInput.element as HTMLInputElement).value).toBe(
+      "https://example.com/manifest.json"
+    );
 
     expect(wrapper.text()).toContain("TXT_CODE_AUTOUPDATE_WEB_SOURCE_DESC");
     expect(wrapper.text()).toContain("TXT_CODE_AUTOUPDATE_WEB_ACTION_DESC");
@@ -327,7 +344,9 @@ describe("Settings.vue auto update tab", () => {
     expect(mocks.submitExecute).toHaveBeenCalledTimes(1);
     const payload = mocks.submitExecute.mock.calls[0][0];
     expect(payload.data.updateSourceUrl).toBe("https://primary.example.com/manifest.json");
-    expect(payload.data.updateSourceUrlFallback).toBe("https://new-backup.example.com/manifest.json");
+    expect(payload.data.updateSourceUrlFallback).toBe(
+      "https://new-backup.example.com/manifest.json"
+    );
   });
 
   it("refreshes upgrade info via getPanelUpgradeInfo", async () => {
@@ -350,12 +369,10 @@ describe("Settings.vue auto update tab", () => {
     await openAutoUpdateTab();
 
     let confirmOptions: any = null;
-    const confirmSpy = vi
-      .spyOn(Modal, "confirm")
-      .mockImplementation(((opts: any) => {
-        confirmOptions = opts;
-        return {} as any;
-      }) as any);
+    const confirmSpy = vi.spyOn(Modal, "confirm").mockImplementation(((opts: any) => {
+      confirmOptions = opts;
+      return {} as any;
+    }) as any);
     const successSpy = vi.spyOn(Modal, "success").mockImplementation((() => ({})) as any);
 
     await findButton("TXT_CODE_AUTOUPDATE_WEB_BTN")!.trigger("click");
@@ -565,7 +582,9 @@ describe("Settings.vue security tab: SFTP switch", () => {
     expect(html).toContain("TXT_CODE_sftp.switchTitle");
     expect(html).toContain("TXT_CODE_sftp.switchHint");
     expect(wrapper.find('[data-testid="setting-can-sftp"]').exists()).toBe(true);
-    expect(html.indexOf("TXT_CODE_adab942e")).toBeLessThan(html.indexOf("TXT_CODE_sftp.switchTitle"));
+    expect(html.indexOf("TXT_CODE_adab942e")).toBeLessThan(
+      html.indexOf("TXT_CODE_sftp.switchTitle")
+    );
   });
 
   it("saves canSftp with the other security settings", async () => {
@@ -573,11 +592,30 @@ describe("Settings.vue security tab: SFTP switch", () => {
     await mountSettings();
     await openSecurityTab();
     vi.spyOn(message, "success").mockImplementation((() => ({})) as any);
-    const saveButtons = wrapper.findAll("button").filter((b) => b.text().includes("TXT_CODE_abfe9512"));
+    const saveButtons = wrapper
+      .findAll("button")
+      .filter((b) => b.text().includes("TXT_CODE_abfe9512"));
     expect(saveButtons.length).toBeGreaterThan(0);
     await saveButtons[saveButtons.length - 1].trigger("click");
     await flushPromises();
     expect(mocks.submitExecute).toHaveBeenCalled();
     expect(mocks.submitExecute.mock.calls[0][0].data.canSftp).toBe(true);
+  });
+});
+
+describe("Settings.vue backup tab", () => {
+  it("opens from the link of the backup page, and other tabs keep a changed switch", async () => {
+    router.currentRoute.value.query = { tab: "backup" };
+    try {
+      await mountSettings();
+      await vi.waitFor(() => expect(wrapper.find("#allow").exists()).toBe(true));
+    } finally {
+      router.currentRoute.value.query = {};
+    }
+    await wrapper.get("#allow").trigger("click");
+    await openAutoUpdateTab();
+    await findButton("TXT_CODE_AUTOUPDATE_WEB_SAVE")!.trigger("click");
+    await flushPromises();
+    expect(mocks.submitExecute.mock.calls[0][0].data).toMatchObject({ allowUserBackup: true });
   });
 });

@@ -11,6 +11,9 @@ const instanceInfo = ref<any>();
 const toPageSpy = vi.fn();
 const dialogs = vi.hoisted(() => ({ javaManager: vi.fn(), javaEnvironment: vi.fn() }));
 const modFolders = ref<string[]>([]);
+const isAdmin = ref(false);
+const isGlobal = ref(false);
+const settings: Record<string, boolean> = { canFileManager: true, allowChangeCmd: false };
 
 vi.mock("@/lang/i18n", () => ({ t: (key: string) => key }));
 vi.mock("ant-design-vue", () => ({ message: {}, Modal: {} }));
@@ -23,7 +26,7 @@ vi.mock("@/hooks/useInstance", async () => {
     useInstanceInfo: () => ({
       instanceInfo,
       execute: vi.fn(),
-      isGlobalTerminal: ref(false)
+      isGlobalTerminal: isGlobal
     })
   };
 });
@@ -45,8 +48,8 @@ vi.mock("@/services/apis/modManager", () => ({
 }));
 vi.mock("@/stores/useAppStateStore", () => ({
   useAppStateStore: () => ({
-    isAdmin: ref(false),
-    state: { settings: { canFileManager: true, allowChangeCmd: false } }
+    isAdmin,
+    state: { settings }
   })
 }));
 
@@ -110,10 +113,19 @@ const ResponsiveLayoutGroupStub = defineComponent({
   }
 });
 
-async function render(config: { type: string; processType: string }) {
+async function render(config: { type: string; processType: string; cwd?: string }) {
   instanceInfo.value = { config: { ...config, docker: {} } };
   const wrapper = mount(ManagerBtns, {
-    props: { card: { id: "c1", meta: {}, type: "InstanceManagerBtns", title: "", width: 6, height: "" } as any },
+    props: {
+      card: {
+        id: "c1",
+        meta: {},
+        type: "InstanceManagerBtns",
+        title: "",
+        width: 6,
+        height: ""
+      } as any
+    },
     global: {
       stubs: {
         CardPanel: { template: "<div><slot name='title' /><slot name='body' /></div>" },
@@ -220,12 +232,51 @@ describe("ManagerBtns: Java Selection Entries in Instance Features", () => {
   });
 
   it("Plugins/Mods stays limited to Minecraft types", async () => {
-    expect(titles(await render({ type: "minecraft/bedrock/bds", processType: "docker" }))).toContain(
-      MODS
-    );
+    expect(
+      titles(await render({ type: "minecraft/bedrock/bds", processType: "docker" }))
+    ).toContain(MODS);
     expect(titles(await render({ type: "universal/mcdr", processType: "docker" }))).toContain(MODS);
     expect(titles(await render({ type: "steam/terraria", processType: "docker" }))).not.toContain(
       MODS
     );
+  });
+});
+
+describe("ManagerBtns: backup entry", () => {
+  const BACKUP = "TXT_CODE_backup.pageTitle";
+  const FILES = "TXT_CODE_ae533703";
+  const config = { type: "minecraft/java", processType: "docker", cwd: "/opt/mc" };
+  const shown = async (overrides = {}) =>
+    titles(await render({ ...config, ...overrides })).includes(BACKUP);
+
+  beforeEach(() => {
+    isAdmin.value = false;
+    isGlobal.value = false;
+    delete settings.allowUserBackup;
+  });
+
+  it("is shown to regular users only while they may use backups", async () => {
+    expect(await shown()).toBe(false);
+    settings.allowUserBackup = true;
+    expect(await shown()).toBe(true);
+  });
+
+  it("follows file management and opens the backup page", async () => {
+    isAdmin.value = true;
+    const w = await render(config);
+    const t = titles(w);
+    expect(t.indexOf(BACKUP)).toBe(t.indexOf(FILES) + 1);
+    toPageSpy.mockReset();
+    await w.find(`[data-key="${BACKUP}"]`).trigger("click");
+    expect(toPageSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ path: "/instances/terminal/backup" })
+    );
+  });
+
+  it("is hidden for the global instance and an instance in the root directory", async () => {
+    isAdmin.value = true;
+    expect(await shown({ cwd: "/" })).toBe(false);
+    isGlobal.value = true;
+    expect(await shown()).toBe(false);
   });
 });

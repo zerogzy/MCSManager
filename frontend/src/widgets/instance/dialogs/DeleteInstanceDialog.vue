@@ -3,7 +3,10 @@ import { ref } from "vue";
 import { t } from "@/lang/i18n";
 import { Modal } from "ant-design-vue";
 
+import DeleteBackupNotice from "@/components/DeleteBackupNotice.vue";
+import ReasonButton from "@/components/ReasonButton.vue";
 import { batchDelete } from "@/services/apis/instance";
+import { reportDeletion } from "@/tools/instanceDeletion";
 import { reportErrorMsg } from "@/tools/validator";
 
 const props = defineProps<{
@@ -16,12 +19,14 @@ const props = defineProps<{
 const deleteFiles = ref(false);
 const isOpen = ref(true);
 const submitBtnLoading = ref(false);
+/** Unknown until the node told what happens to the backups. */
+const blockedReason = ref<string>();
 
 const submit = async (deleteFile: boolean | null = deleteFiles.value) => {
   const { execute } = batchDelete();
   submitBtnLoading.value = true;
   try {
-    await execute({
+    const { value } = await execute({
       params: {
         daemonId: props.daemonId || ""
       },
@@ -30,6 +35,7 @@ const submit = async (deleteFile: boolean | null = deleteFiles.value) => {
         deleteFile: deleteFile || false
       }
     });
+    if (value) reportDeletion(value);
     props.emitResult(true);
   } catch (error) {
     reportErrorMsg(error);
@@ -72,19 +78,27 @@ const onDelete = async () => {
       {{ t("TXT_CODE_7542201a") }}
     </a-checkbox>
 
+    <DeleteBackupNotice
+      class="mt-16"
+      :daemon-id="daemonId"
+      :instances="[{ instanceUuid: instanceId, name: '' }]"
+      @ready="blockedReason = $event"
+    />
+
     <template #footer>
       <a-button key="back" @click="onCancel">
         {{ t("TXT_CODE_a0451c97") }}
       </a-button>
-      <a-button
+      <ReasonButton
         key="submit"
         :danger="deleteFiles"
-        :loading="submitBtnLoading"
+        :loading="submitBtnLoading || blockedReason === undefined"
+        :reason="blockedReason"
         type="primary"
         @click="onDelete"
       >
         {{ deleteFiles ? t("TXT_CODE_584d786d") : t("TXT_CODE_a0e19f38") }}
-      </a-button>
+      </ReasonButton>
     </template>
   </a-modal>
 </template>

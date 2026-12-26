@@ -183,6 +183,9 @@ Shutdown stops the queue, sends `SIGINT` to restic, waits up to 10 seconds and t
 - A small wrapper for "disabled button with a reason": tooltip on hover, and on touch devices a message on tap.
 - The start buttons in `Terminal.vue`, `Shortcut.vue` and `InstanceLine.vue` are hidden today when unavailable. For the two backup states they become disabled with the reason.
 - The delete dialogs ask for the number of backups and the storage state when they open.
+- The instance list follows instances that are being deleted (every 5 seconds) and refreshes when one is gone or was kept.
+- Editing a schedule deletes the old one first, so the editor checks the permission, the node and the 10-minute minimum before that. Without a storage the backup action cannot be newly chosen, but an existing schedule that has it can still be saved.
+- On a phone the backup table shows trigger and size below the time, so the buttons need no sideways scrolling.
 
 ### D18. Tests
 

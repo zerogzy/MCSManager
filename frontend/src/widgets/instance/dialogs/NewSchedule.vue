@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { useSchedule } from "@/hooks/useSchedule";
 import { t } from "@/lang/i18n";
+import { backupStatus, isBackupRefusal } from "@/services/apis/backup";
+import { useAppStateStore } from "@/stores/useAppStateStore";
+import { refusalText } from "@/tools/backupReasons";
 import { reportErrorMsg } from "@/tools/validator";
 import type { Schedule, ScheduleAction, ScheduleTaskForm } from "@/types";
 import {
@@ -19,6 +22,10 @@ const props = defineProps<{
   daemonId: string;
   instanceId: string;
 }>();
+/** The node refuses more frequent backups, too. */
+const MIN_BACKUP_INTERVAL_SECONDS = 600;
+
+const { isAdmin, state } = useAppStateStore();
 const isLoading = ref(false);
 const editMode = ref(false);
 const {
@@ -56,6 +63,48 @@ const openDialog = (task?: Schedule) => {
   if (editMode.value) parseTime[newTask.type](newTask.time);
 
   open.value = true;
+  backupCheck = checkBackup();
+};
+
+/** Why the backup action cannot be chosen, or empty. */
+const backupReason = ref("");
+/** The panel refuses to save a schedule with a backup action. */
+const backupRefused = ref(false);
+let backupCheck = Promise.resolve();
+const checkBackup = async () => {
+  const setReason = (reason: string, refused: boolean) => {
+    backupReason.value = reason;
+    backupRefused.value = refused;
+  };
+  if (!isAdmin.value && !state.settings.allowUserBackup) {
+    return setReason(t("TXT_CODE_backupSchedule.noPermission"), true);
+  }
+  setReason("", false);
+  try {
+    const { value } = await backupStatus().execute({
+      params: { daemonId: props.daemonId, uuid: props.instanceId },
+      forceRequest: true
+    });
+    if (isBackupRefusal(value)) setReason(refusalText(value.code, value.detail), true);
+    else if (value?.storage === "notConfigured") setReason(refusalText("notConfigured"), false);
+  } catch (err) {
+    // The panel checks again when the schedule is saved.
+    console.error(err);
+  }
+};
+
+const hasBackup = () => newTask.actions.some((v) => v.type === ScheduleActionTypeEnum.Backup);
+
+/** Editing deletes the old schedule first, so a refusal has to be found before. */
+const assertBackupAllowed = async () => {
+  if (!hasBackup()) return;
+  await backupCheck;
+  if (backupRefused.value) throw new Error(backupReason.value);
+  if (newTask.type !== ScheduleCreateType.INTERVAL) return;
+  const [seconds, minutes, hours] = newTask.cycle.map(Number);
+  if (!(seconds + minutes * 60 + hours * 3600 >= MIN_BACKUP_INTERVAL_SECONDS)) {
+    throw new Error(t("TXT_CODE_backupSchedule.minInterval"));
+  }
 };
 
 const weeks = [
@@ -104,6 +153,7 @@ const getInputPlaceholder = (action: ScheduleAction) => {
 const submit = async () => {
   try {
     isLoading.value = true;
+    await assertBackupAllowed();
     if (editMode.value) await deleteSchedule(newTask.name, false);
     await create[newTask.type](newTask);
     if (createState.value) {
@@ -271,8 +321,16 @@ defineExpose({
                 :dropdown-match-select-width="false"
                 @change="action.payload = ''"
               >
-                <a-select-option v-for="(type, i) in ScheduleActionType" :key="i" :value="i">
+                <a-select-option
+                  v-for="(type, i) in ScheduleActionType"
+                  :key="i"
+                  :value="i"
+                  :disabled="i === ScheduleActionTypeEnum.Backup && !!backupReason"
+                >
                   {{ type }}
+                  <template v-if="i === ScheduleActionTypeEnum.Backup && backupReason">
+                    （{{ backupReason }}）
+                  </template>
                 </a-select-option>
               </a-select>
             </a-col>
@@ -297,6 +355,9 @@ defineExpose({
           </a-row>
         </a-form-item>
       </template>
+      <a-typography-text v-if="hasBackup()" type="secondary" data-testid="backup-interval-hint">
+        {{ t("TXT_CODE_backupSchedule.minInterval") }}
+      </a-typography-text>
     </a-form-item>
   </a-modal>
 </template>

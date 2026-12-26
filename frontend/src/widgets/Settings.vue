@@ -17,12 +17,14 @@ import { useLayoutContainerStore } from "@/stores/useLayoutContainerStore";
 import { arrayFilter } from "@/tools/array";
 import { pickLocalizedNotes } from "@/tools/localizedNotes";
 import { reportErrorMsg } from "@/tools/validator";
+import BackupSettings from "@/widgets/settings/BackupSettings.vue";
 import { DataPlaneMode, type LayoutCard, type Settings } from "@/types";
 import {
   ApiOutlined,
   BankOutlined,
   BookOutlined,
   BugOutlined,
+  CloudServerOutlined,
   CloudUploadOutlined,
   EditOutlined,
   FileProtectOutlined,
@@ -125,6 +127,11 @@ const menus = arrayFilter([
     title: t("TXT_CODE_9c3ca8f"),
     key: "security",
     icon: LockOutlined
+  },
+  {
+    title: t("TXT_CODE_backupStorage.tab"),
+    key: "backup",
+    icon: CloudServerOutlined
   },
   {
     title: t("TXT_CODE_ea1600d2"),
@@ -507,9 +514,8 @@ onMounted(async () => {
     sidebarPosition.value = cfg.theme.sidebarPosition;
   }
   setTimeout(() => {
-    if (router.currentRoute.value.query.tab === "pro") {
-      leftMenusPanelRef.value?.setActiveKey("pro");
-    }
+    const { tab } = router.currentRoute.value.query;
+    if (tab === "pro" || tab === "backup") leftMenusPanelRef.value?.setActiveKey(tab);
   }, 100);
 
   refreshPanelUpgradeInfo();
@@ -1106,10 +1112,7 @@ onUnmounted(() => {
                       </a-typography-text>
                     </a-typography-paragraph>
 
-                    <a-select
-                      v-model:value="(formData as any).dataPlane"
-                      style="max-width: 320px"
-                    >
+                    <a-select v-model:value="(formData as any).dataPlane" style="max-width: 320px">
                       <a-select-option
                         v-for="item in dataPlaneOptions"
                         :key="item.value"
@@ -1127,6 +1130,15 @@ onUnmounted(() => {
                   </div>
                 </a-form>
               </div>
+            </div>
+          </template>
+
+          <template #backup>
+            <div class="content-box" :style="{ maxHeight: card.height }">
+              <a-typography-title :level="4" class="mb-24">
+                {{ t("TXT_CODE_backupStorage.tab") }}
+              </a-typography-title>
+              <BackupSettings v-model:allowUserBackup="formData.allowUserBackup" />
             </div>
           </template>
 

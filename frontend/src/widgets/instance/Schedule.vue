@@ -7,8 +7,13 @@ import { useSchedule } from "@/hooks/useSchedule";
 import { useScreen } from "@/hooks/useScreen";
 import { t as $t, t } from "@/lang/i18n";
 import { padZero } from "@/tools/common";
-import { ScheduleActionType, ScheduleCreateType, ScheduleType } from "@/types/const";
-import type { LayoutCard, Schedule } from "@/types/index";
+import {
+  ScheduleActionType,
+  ScheduleCreateType,
+  ScheduleType,
+  type ScheduleActionTypeEnum
+} from "@/types/const";
+import type { LayoutCard, Schedule, ScheduleAction } from "@/types/index";
 import NewSchedule from "@/widgets/instance/dialogs/NewSchedule.vue";
 import { DeleteOutlined, EditOutlined, FieldTimeOutlined } from "@ant-design/icons-vue";
 import { message } from "ant-design-vue";
@@ -79,11 +84,13 @@ const columns: AntColumnsType[] = [
   {
     align: "center",
     title: t("TXT_CODE_82fbc5ad"),
-    dataIndex: "action",
-    key: "action",
+    dataIndex: "actions",
+    key: "actionOrder",
     minWidth: 180,
-    customRender: (e: { text: "delay" | "command" | "stop" | "start" | "restart" | "kill" }) =>
-      ScheduleActionType[e.text]
+    customRender: ({ text }: { text?: ScheduleAction[] }) =>
+      (text ?? [])
+        .map(({ type }) => ScheduleActionType[type as ScheduleActionTypeEnum] ?? type)
+        .join(" → ")
   },
   {
     align: "center",

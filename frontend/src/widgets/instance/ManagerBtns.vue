@@ -15,11 +15,13 @@ import { useServerConfig } from "@/hooks/useServerConfig";
 import { t } from "@/lang/i18n";
 import { modListApi } from "@/services/apis/modManager";
 import { useAppStateStore } from "@/stores/useAppStateStore";
+import { isRootPath } from "@/tools/instanceBackupState";
 import type { LayoutCard } from "@/types";
 import {
   AppstoreAddOutlined,
   ArrowRightOutlined,
   BuildOutlined,
+  CloudUploadOutlined,
   CodeOutlined,
   CoffeeOutlined,
   ControlOutlined,
@@ -153,6 +155,17 @@ const btns = computed(() => {
         toPage({ path: "/instances/terminal/files" });
       },
       condition: () => state.settings.canFileManager || isAdmin.value
+    },
+    {
+      title: t("TXT_CODE_backup.pageTitle"),
+      icon: CloudUploadOutlined,
+      click: () => {
+        toPage({ path: "/instances/terminal/backup" });
+      },
+      condition: () =>
+        !isGlobalTerminal.value &&
+        !isRootPath(instanceInfo.value?.config.cwd) &&
+        (isAdmin.value || state.settings.allowUserBackup === true)
     },
     {
       title: t("TXT_CODE_MOD_MANAGER"),

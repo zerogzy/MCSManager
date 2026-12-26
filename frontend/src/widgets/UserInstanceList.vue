@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InstanceBackupTag from "@/components/InstanceBackupTag.vue";
 import { t } from "@/lang/i18n";
 import { onMounted } from "vue";
 import type { LayoutCard } from "@/types";
@@ -24,10 +25,7 @@ const columns = [
   {
     title: t("TXT_CODE_5476e012"),
     dataIndex: "status",
-    key: "status",
-    customRender: (e: { text: INSTANCE_STATUS_CODE }) => {
-      return INSTANCE_STATUS[e.text] || e.text;
-    }
+    key: "status"
   },
   {
     title: t("TXT_CODE_5ab2062d"),
@@ -85,9 +83,15 @@ onMounted(() => {
         :scroll="{ x: 'max-content' }"
       >
         <template #bodyCell="{ column, record }">
-          <template v-if="column.key === 'operate'">
+          <template v-if="column.key === 'status'">
+            {{ INSTANCE_STATUS[record.status as INSTANCE_STATUS_CODE] || record.status }}
+            <InstanceBackupTag :instance="record" />
+          </template>
+          <template v-else-if="column.key === 'operate'">
             <a-button
-              :disabled="record.status === INSTANCE_STATUS_CODE.BUSY"
+              :disabled="
+                record.status === INSTANCE_STATUS_CODE.BUSY && !record.restoring && !record.deleting
+              "
               @click="operate(record.daemonId, record.instanceUuid)"
             >
               {{ t("TXT_CODE_aa43b248") }}
