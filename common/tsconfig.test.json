@@ -5,7 +5,7 @@
   "compilerOptions": {
     "module": "preserve",
     "noEmit": true,
-    "rootDir": "."
+    "rootDir": ".."
   },
   "include": ["src/**/*", "test/**/*", "global.d.ts"],
   // Explicit: the inherited exclude would drop the test files again.

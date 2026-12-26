@@ -41,7 +41,7 @@ node node_modules/vitest/vitest.mjs run --config test/integration/vitest.config.
 ### 2.2 环境限制
 
 - 端口固定：panel `127.0.0.1:23333`，daemon `127.0.0.1:24444`，`sftp` 套件还会让 daemon 监听 SFTP 端口 `24446`。同一台机器上已部署的面板必须先停掉，两个集成测试也不能同时跑（远程测试服务器上用 `flock /tmp/mcsm-integration.lock` 互斥）。
-- `docker` 套件只在 Linux + 可用的 `docker info` 时运行；否则 `run.mjs` 直接跳过整个套件，套件内部也用 `dockerIt = dockerOk ? it : it.skip` 显式标记跳过。
+- `docker` 和 `backup` 套件只在 Linux + 可用的 `docker info` 时运行；否则 `run.mjs` 直接跳过这两个套件，套件内部也用 `dockerIt = dockerOk ? it : it.skip` 显式标记跳过。
 - `run.mjs` 遇到第一个失败的套件就停止，后面的套件不再运行。
 
 ## 3. 架构
@@ -176,6 +176,7 @@ panel 的用户存储在连续创建用户后可能短暂读不到数据（约 1
 | `security_auth` | 17 | API key、2FA、限速、登录封禁（破坏性，放在最后） |
 | `java_container` | 18 | 切换 Docker 实例 Java 环境的鉴权和校验；镜像和容器部分需要 Linux + Docker |
 | `docker` | 6 | 真实 Docker 实例生命周期（仅 Linux + Docker） |
+| `backup` | 19 | 实例备份，存储是固定版本的 rustfs 容器（仅 Linux + Docker）：存储配置和连接测试、备份、浏览、整份和部分恢复、排除、保留份数、权限；用 `docker pause` 模拟存储断开；备份和恢复途中 `SIGKILL` daemon 再重启；按 `docs/backup.md` 手工恢复；删除实例；密钥不进日志和命令行 |
 
 `_smoke.test.ts`（3 个用例）验证框架本身（启动、真实登录、daemon 密钥不进日志文件），不在 `SUITES` 里，需要时单独运行。
 

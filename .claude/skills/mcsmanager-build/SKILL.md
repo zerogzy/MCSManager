@@ -48,6 +48,7 @@ At runtime the two processes each create `data/` (persistence) and `logs/` (logs
 | `pty_<platform>` / `pty_win32_x64.exe` | terminal PTY                   | MCSManager/PTY `latest`; hashes in `pty-sha256.txt`, checked after every download     |
 | `file_zip_*` / `7z_*`                  | compress/decompress            | MCSManager/Zip-Tools `v1.0.2`                                                         |
 | `steamcmd.exe` (or `steamcmd_<arch>`)  | Steam game server installation | `STEAM_CMD_PATH` in `daemon/src/const.ts`; `initSteamCmd()` auto-downloads if missing |
+| `restic_<os>_<arch>`                   | instance backups               | restic release pinned in `daemon/src/service/backup/restic_release.json`; fetched by `scripts/fetch-restic.mjs`, or by the daemon at start if missing or changed |
 
 PTY and Zip-Tools come from `lib-urls.txt`: CI (`test.yml`) and `release.yml` fetch every file in it with `wget --input-file=lib-urls.txt`. `install-dependents.bat` downloads only the three Windows x64 files (`pty_win32_x64.exe`, `file_zip_win32_x64.exe`, `7z_win32_x64.exe`); `install-dependents.sh` downloads none. `build.sh` / `build.bat` only copy whatever is already in `daemon/lib/`.
 
@@ -108,10 +109,12 @@ cd <deploy-dir>\web;    node --enable-source-maps --max-old-space-size=8192 app.
 - Sensitive files (do not print their contents, do not commit, and remove before packaging/distribution):
   - `daemon/data/Config/global.json` — panel↔node access key;
   - `web/data/User/*.json` — apiKey, password hash, 2FA secret;
-  - `web/data/RemoteServiceConfig/*.json` — node apiKey.
+  - `web/data/RemoteServiceConfig/*.json` — node apiKey;
+  - `web/data/SystemConfig/config.json` and `daemon/data/BackupStorage/storage.json` — S3 keys of the backup storage.
 - `daemon/data/InstanceConfig/global0001.json` (`__MCSM_GLOBAL_INSTANCE__`) is the global instance settings template and is **not counted as an instance** (the log `All 0 instances` is normal).
 - `daemon/data/InstanceTrend/trend.db` (plus `trend.db-wal` / `trend.db-shm` while running) — SQLite database (Node's built-in `node:sqlite`, nothing to install) with the per-minute resource history of Docker instances: one row per running Docker instance per minute (average CPU and memory, traffic in that minute, the cumulative network counters and short container id it was computed from), kept 30 days, deleted with the instance. A `meta` table holds `recording_started_at`. About 6 MB per Docker instance at full retention. Not sensitive. Created on first daemon start; an unreadable file is moved aside as `trend.db.corrupt-<timestamp>` and a fresh one is created. Deleting the folder only loses the history.
 - `web/data/layout_migrations.json` — ids of the one-time layout migrations already applied to the saved `layout.json` (for example `overview-instance-trend-card`, which appends the Instance Trends card to the Data Monitor page once). Saving the layout marks all of them applied, so a removed card is never re-added. Deleting the file lets the migrations run once more on the next layout read. Not sensitive.
+- `daemon/data/InstanceBackup/<uuid>.json` — backup settings, cached backup list and the "restore unfinished" mark of each instance. Not sensitive, but deleting one resets the settings and drops the mark. `daemon/data/BackupCache/` is the restic cache: safe to delete while the daemon is stopped. Never run two daemons with copies of the same `daemon/data`: they would use the same backup repositories. See `docs/backup.md`.
 
 ## 7. FAQ
 

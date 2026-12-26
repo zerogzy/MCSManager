@@ -29,13 +29,15 @@ const SUITES = [
   "security_sso_redirect",
   "security_auth",
   "java_container",
-  "docker"
+  "docker",
+  "backup"
 ];
+const DOCKER_SUITES = ["docker", "backup"];
 
-// docker.test.ts executes only on Linux + a reachable dockerd. The suite's own
+// docker.test.ts and backup.test.ts execute only on Linux + a reachable dockerd. Their
 // `dockerIt = dockerOk ? it : it.skip` already visibly skips `it`s off-Linux, but
-// invoking vitest still boots a fresh daemon+panel for it (~12s wasted). Skip the
-// docker suite at the runner level when Docker is unavailable to avoid that boot.
+// invoking vitest still boots a fresh daemon+panel for each (~12s wasted). Skip the
+// Docker suites at the runner level when Docker is unavailable to avoid that boot.
 function dockerOk() {
   if (process.platform !== "linux") return false;
   try {
@@ -107,8 +109,8 @@ try {
 let failed = false;
 const summary = [];
 for (const name of SUITES) {
-  if (name === "docker" && !dockerOk()) {
-    summary.push("docker: SKIP (non-Linux / no Docker socket)");
+  if (DOCKER_SUITES.includes(name) && !dockerOk()) {
+    summary.push(`${name}: SKIP (non-Linux / no Docker socket)`);
     continue;
   }
   const status = runSuite(name);
