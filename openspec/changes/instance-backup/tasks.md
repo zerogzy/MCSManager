@@ -69,7 +69,7 @@
 - [x] 8.2 Write `docs/backup.md` (setup, rules, consequences of the shared key and of missing encryption, manual restore with restic when a node is lost, unsupported cases), and add the new data directories to `docs/build-production.md` and the `mcsmanager-build` skill, and the Windows notes to `docs/maintenance/windows-known-issues.md`. Verify that the manual restore commands work as written against a test repository, and that `cd common && npm test` passes.
 - [x] 8.3 Run all suites with the `mcsmanager-test` skill. Verify that all pass and report the counts.
 - [x] 8.4 Ask the user before this step. Deploy to the test server following `.local/remote-test-server.md`, put only the Linux restic into its `daemon/lib`, and use the test storage from `.local/s3-test-server.md`. Check in a browser: configure, back up a running instance, restore, storage unreachable, node restart during a restore, scheduled "stop, backup, start", delete an instance; remove the restic binary once and check the download. Record the load on a running game server during a backup. Empty the test bucket afterwards and report what was observed; `cd daemon && npm test` still passes.
-- [x] 8.5 Build the daemon image for amd64 (the user dropped the arm64 check on 2026-12-26) and in it run `restic version`, one backup and one restore. Verify that all succeed and note the change in image size (about 73 MB for the two Linux binaries); `cd daemon && npm test` still passes.
+- [x] 8.5 Build the daemon image for amd64 (the user dropped the arm64 check on 2026-12-27) and in it run `restic version`, one backup and one restore. Verify that all succeed and note the change in image size (about 73 MB for the two Linux binaries); `cd daemon && npm test` still passes.
 
 ## Workflow follow-up
 
