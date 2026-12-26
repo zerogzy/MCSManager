@@ -320,6 +320,76 @@ declare global {
     hours?: number;
     daemonUuid?: string;
   }
+
+  /** Why the last backup task of an instance failed. The browser holds the texts. */
+  interface IBackupFailureInfo {
+    time: number;
+    reason: string;
+    /** The file the failure is about, or empty. */
+    file: string;
+  }
+
+  /** The backup marks shown wherever an instance appears. */
+  interface IInstanceBackupFlags {
+    restoring: boolean;
+    restoreUnfinished: boolean;
+    deleting: boolean;
+  }
+
+  interface IBackupPurgeStatus {
+    state: "none" | "running" | "done" | "failed";
+    reason?: string;
+  }
+
+  interface IBackupScope {
+    mode: "all" | "exclude" | "include";
+    items: string[];
+  }
+
+  interface IBackupEntry {
+    id: string;
+    time: number;
+    trigger: "manual" | "schedule";
+    size: number;
+    files: number;
+    scope: IBackupScope;
+  }
+
+  interface IBackupTask {
+    kind: "backup" | "restore" | "delete" | "clear" | "purge";
+    trigger: "manual" | "schedule";
+    queued: boolean;
+    /** Tasks of the node before this one. */
+    ahead: number;
+    phase: "preparing" | "running" | "cleanup";
+    cancellable: boolean;
+    /** 0 to 1, or undefined while restic does not know the total yet. */
+    percent?: number;
+    bytesDone?: number;
+    totalBytes?: number;
+  }
+
+  interface IBackupStatus {
+    storage: "ok" | "notConfigured" | "unreachable" | "denied" | "noBucket";
+    component: string;
+    backups: IBackupEntry[];
+    usedBytes: number;
+    settings: { scope: IBackupScope; keep: number; limitGb: number };
+    task?: IBackupTask;
+    /** The last backup failed and none succeeded since. */
+    lastFailure?: IBackupFailureInfo;
+    /** The last restore or deletion failed. Forgotten with the next task. */
+    taskError?: IBackupFailureInfo & { kind: string };
+    unfinished?: {
+      time: number;
+      backupId: string;
+      backupTime: number;
+      mode: "exact" | "keep";
+      items: string[];
+    };
+    /** Disk limit of the instance, 0 for none. */
+    diskLimitBytes: number;
+  }
 }
 
 export {};

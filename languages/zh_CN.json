@@ -3405,5 +3405,10 @@
   "TXT_CODE_instanceTrend.upload": "上行",
   "TXT_CODE_instanceTrend.viewTrend": "查看趋势",
   "TXT_CODE_instanceTrend.zoomInLimit": "已经放到最大",
-  "TXT_CODE_instanceTrend.zoomOutLimit": "已经缩到最小"
+  "TXT_CODE_instanceTrend.zoomOutLimit": "已经缩到最小",
+  "TXT_CODE_backup.invalidEndpoint": "S3 地址必须是 http:// 或 https:// 开头的网址，不能带路径",
+  "TXT_CODE_backup.invalidBucket": "存储桶名称无效",
+  "TXT_CODE_backup.invalidPrefix": "文件夹只能包含字母、数字、点、横线和下划线",
+  "TXT_CODE_backup.invalidAccessKey": "Access Key 无效",
+  "TXT_CODE_backup.invalidSecretKey": "Secret Key 无效"
 }

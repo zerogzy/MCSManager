@@ -1,0 +1,125 @@
+import fs from "fs-extra";
+import path from "path";
+import { describe, expect, it } from "vitest";
+import { readFiles, until, useBackupLab, writeFiles } from "../../../../test/harness/backup";
+
+const t = useBackupLab();
+const { idle, backup, names, failReading } = t;
+
+describe("retention and limit", () => {
+  it("keeps the newest N, and a failed backup deletes nothing", async () => {
+    await t.service.changeSettings(t.instance, { keep: 2 });
+    for (const content of ["1", "2", "3"]) {
+      writeFiles(t.ws, { a: content });
+      await backup();
+    }
+    const { backups } = await t.service.status(t.instance);
+    expect(backups).toHaveLength(2);
+    expect(backups[0].time).toBeGreaterThan(backups[1].time);
+
+    await t.service.changeSettings(t.instance, { keep: 1 });
+    failReading(2, "a");
+    expect((await backup()).backups).toHaveLength(2);
+    t.lab.intercept = undefined;
+    expect((await backup()).backups).toHaveLength(1);
+  });
+
+  it("counts a backup as successful when the cleanup fails, and repeats the cleanup", async () => {
+    await t.service.changeSettings(t.instance, { keep: 1 });
+    await backup();
+    t.lab.intercept = async (options, run) =>
+      options.args[4] === "forget"
+        ? { code: 1, stderr: "broken", cancelled: false, stalled: false }
+        : run();
+    const status = await backup();
+    expect(status.lastFailure).toBeUndefined();
+    expect(status.backups).toHaveLength(2);
+    t.lab.intercept = undefined;
+    expect((await backup()).backups).toHaveLength(1);
+  });
+
+  it("refuses a backup at the limit, and records it for a schedule", async () => {
+    writeFiles(t.ws, { a: "a" });
+    await backup();
+    const storage = t.lab.storage!;
+    storage.usedBytes = async () => 1024 ** 3;
+    await t.service.changeSettings(t.instance, { limitGb: 1 });
+    await t.service.status(t.instance, true);
+    await until(async () => (await t.service.status(t.instance)).usedBytes === 1024 ** 3);
+    await expect(t.service.startBackup(t.instance)).rejects.toMatchObject({ code: "limitReached" });
+    await t.service.runScheduledBackup(t.uuid);
+    const status = await t.service.status(t.instance);
+    expect(status.lastFailure?.reason).toBe("limitReached");
+    expect(status.backups).toHaveLength(1);
+  });
+
+  it.each([
+    { keep: 0 },
+    { keep: 101 },
+    { keep: 1.5 },
+    { limitGb: 0 },
+    { limitGb: 0.5 },
+    { keep: "3" as any },
+    { scope: { mode: "x" as any, items: [] } },
+    { scope: { mode: "include" as const, items: [] } },
+    { keep: 3, scope: { mode: "include" as const, items: ["ok", "../other/world"] } }
+  ])("refuses the settings %j and changes nothing", async (change) => {
+    const before = (await t.service.status(t.instance)).settings;
+    await expect(t.service.changeSettings(t.instance, change)).rejects.toThrow();
+    expect((await t.service.status(t.instance)).settings).toEqual(before);
+  });
+});
+
+describe("deleting", () => {
+  it("frees the space of a deleted backup and keeps the others complete", async () => {
+    const noise = (seed: number) =>
+      Buffer.from(Array.from({ length: 200000 }, (_, i) => (i * i * seed + (i >> 3)) & 255));
+    fs.writeFileSync(path.join(t.ws, "only-in-first"), noise(31));
+    writeFiles(t.ws, { shared: "shared" });
+    await backup();
+    fs.removeSync(path.join(t.ws, "only-in-first"));
+    const full = await backup();
+    await t.service.startDelete(t.instance, full.backups[1].id);
+    await idle();
+    const status = await t.service.status(t.instance);
+    expect(status.backups).toEqual([full.backups[0]]);
+    expect(status.usedBytes).toBeLessThan(full.usedBytes / 2);
+    expect(await names(status.backups[0].id)).toEqual(["shared"]);
+  });
+
+  it("leaves nothing behind after the last backup and after clearing", async () => {
+    const [entry] = (await backup()).backups;
+    await t.service.startDelete(t.instance, entry.id);
+    await idle();
+    expect(readable()).toEqual([]);
+    await backup();
+    await backup();
+    await t.service.startClear(t.instance);
+    await idle();
+    expect(readable()).toEqual([]);
+    expect(await t.service.status(t.instance)).toMatchObject({ backups: [], usedBytes: 0 });
+    expect((await backup()).backups).toHaveLength(1);
+
+    function readable() {
+      const folder = t.lab.storage!.folder(t.uuid);
+      return fs.existsSync(folder) ? Object.keys(readFiles(folder)) : [];
+    }
+  });
+
+  it("shows what still exists when clearing fails", async () => {
+    await backup();
+    t.lab.storage!.deleteError = new Error("reset");
+    await t.service.startClear(t.instance);
+    await idle();
+    const status = await t.service.status(t.instance);
+    expect(status.taskError).toMatchObject({ kind: "clear", reason: "unknown" });
+    expect(status.lastFailure).toBeUndefined();
+    expect(status.backups).toHaveLength(1);
+  });
+
+  it("refuses an unknown backup", async () => {
+    await expect(t.service.startDelete(t.instance, "none")).rejects.toMatchObject({
+      code: "backupNotFound"
+    });
+  });
+});

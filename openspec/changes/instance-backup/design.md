@@ -52,7 +52,7 @@ The user wants the smallest possible storage use, so every deletion runs `forget
 
 ### D3. A small S3 client in the daemon
 
-restic cannot delete a repository (only the snapshots; 608 bytes of `config` and `keys` remain), cannot report leftovers of failed backups, and takes 820 seconds to give up on an unreachable storage. The daemon therefore gets a client of about 150 lines (SigV4 with `node:crypto`, `fetch`) with three calls: `ListObjectsV2`, `DeleteObjects`, and a one-key list as connection test with a 3-second limit. It is used for the connection test, the occupied space, and removing everything of an instance (when the instance is deleted, all backups are cleared, or the last backup is deleted). Alternative: `@aws-sdk/client-s3`, which adds a large dependency tree to the bundle for three calls.
+restic cannot delete a repository (only the snapshots; 608 bytes of `config` and `keys` remain), cannot report leftovers of failed backups, and takes 820 seconds to give up on an unreachable storage. The daemon therefore gets a client of about 150 lines (SigV4 with `node:crypto`, `fetch`) with three calls: `ListObjectsV2`, `DeleteObjects`, and a one-key list as connection test with a 3-second limit. It is used for the connection test, the occupied space, and removing everything of an instance (when the instance is deleted, all backups are cleared, or the last backup is deleted). It deletes `snapshots/`, `index/`, `data/` and then the rest, so an interrupted deletion never leaves a backup in the list whose data is gone. Alternative: `@aws-sdk/client-s3`, which adds a large dependency tree to the bundle for three calls.
 
 `restic init` creates a missing bucket (from source, `internal/backend/s3/s3.go:231`), so the connection test always runs before it.
 
@@ -62,11 +62,16 @@ Each run uses the physical workspace path as the working directory, and stores p
 
 - Whole workspace: `backup .` with one `--exclude <absolute escaped path>` per excluded item.
 - Selected items: `backup --files-from-raw -` with NUL-separated relative paths on stdin. `--files-from-verbatim` breaks on names with a line break.
-- Tags carry the trigger and an operation ID.
+- One tag carries the operation ID, the trigger and the scope as base64url JSON (restic splits tags at commas). The snapshot's own `paths` and `excludes` are absolute, so they would be wrong after the workspace moved. The tag is one process argument, which Linux limits to 128 KiB; a scope whose tag exceeds 100 KiB is refused.
+- For "selected items" the tag holds only the items that existed. Otherwise a later restore in the default mode would delete an item that was created after the backup.
 
 Success is decided by the exit code only. In 8 backups of a directory that changed constantly, stderr contained up to 5 `lstat … no such file` errors while the exit code was 0. Exit code 3 means that a file could not be read and that restic still made a snapshot. The daemon then repeats the backup once; on a second code 3 it removes both snapshots and reports the file named in the last error line. Scope items that do not exist are filtered out first, because restic also answers them with code 3.
 
-Before each run every scope item is checked component by component with `lstat`: a link in the middle is refused. Measured: restic does read the target when a selected path passes through a link, while a link found inside a folder is stored as a link.
+restic refuses to make an empty snapshot. An empty or missing workspace, or one with every file excluded, is therefore reported as "selected files do not exist".
+
+Exit code 11 (repository locked) removes the lock and repeats the command once: this node is the only user of the repository and runs one task at a time.
+
+Before each run every scope item is checked component by component with `lstat`: a link in the middle is refused, and the backup fails with the reason "a file could not be read" and the item. Measured: restic does read the target when a selected path passes through a link, while a link found inside a folder is stored as a link.
 
 ### D5. Restore commands
 
@@ -80,8 +85,9 @@ Always into the current workspace, so unchanged data is not transferred again.
 | Default mode | additionally `--delete` |
 
 - `--include` and `--exclude` cannot be combined (restic refuses), but a negated include has the same effect and was verified, as were the three cases above.
-- Patterns are anchored with `/`, and `\ * ? [` are escaped. With escaping, all 19 difficult names tested were restored exactly; without it 5 were wrong. `--include-file` is not used: it fails for a trailing space, `$` and line breaks.
+- Patterns are anchored with `/`, and `\ * ? [` are escaped (on Windows, where a backslash separates folders, only `[` as `[[]`). With escaping, all 19 difficult names tested were restored exactly; without it 5 were wrong. `--include-file` is not used: it fails for a trailing space, `$` and line breaks.
 - 3000 `--include` arguments worked. The daemon refuses a selection above 1 MiB of arguments and asks to select folders instead.
+- Selected items are looked up in the backup with `ls` first. An item the backup does not contain would otherwise be deleted by the default mode.
 - Before writing, the parents of every restored item are checked with `lstat`; a link is refused. Measured: restoring one deep file through a linked parent writes outside, while restoring whole folders replaces the link.
 - If a folder is replaced by a link while restic is writing, restic does write outside (3 of 3 tries). This needs someone who can create links in the workspace during a restore. The panel offers no such way at that time: the instance is stopped, file management and extraction are blocked by `BUSY`, and SFTP refuses to create links. Shell access to the node is outside this boundary.
 
@@ -102,11 +108,11 @@ The error class is derived from the exit code, the connection test and known tex
 
 ### D8. State on the node
 
-One JSON file per instance, `data/InstanceBackup/<instanceId>.json`: scope, kept number, limit, storage location, list of backups, occupied bytes, leftover flag, last failure, unfinished restore, and the running operation (kind, operation ID, process ID).
+One JSON file per instance, `data/InstanceBackup/<instanceId>.json`: scope, kept number, limit, storage location, list of backups, occupied bytes, leftover flag, last failure, unfinished restore, the locations that hold data of the instance, and the running operation (kind, operation ID, process ID).
 
 - Separate from `InstanceConfig`, because administrators send that object as a whole through `instance/update`, it is returned by every list call, and a `null` in it prevents the instance from loading. The file still uses `StorageSubsystem`, so its fields have non-null defaults.
 - The limit is stored as 0 when unset and means "the default in code"; the API never accepts 0.
-- The storage is the truth and the file is a cache. After each task, on the first access after a start, and on "refresh", the daemon compares it with `snapshots --json`. A snapshot with the operation ID of an interrupted backup is removed; an unknown complete one is added, with trigger and scope taken from its tags, `paths` and `excludes`.
+- The storage is the truth and the file is a cache. After each task, on the first access after a start, and on "refresh", the daemon compares it with `snapshots --json`. A snapshot with the operation ID of an interrupted backup is removed; an unknown complete one is added, with trigger and scope taken from its tag.
 - The location (bucket and folder) is part of the file. When it differs from the current settings, the list is rebuilt from the new location. This also covers changing the bucket back.
 
 ### D9. Unfinished restore
@@ -145,13 +151,15 @@ Panel routes under `/api/protected_backup` follow `schedule_router`: ownership c
 
 Reasons travel as codes; the frontend holds the texts. The daemon reports the feature `instance-backup`, and `RemoteService` caches `supportsBackup` like `supportsTrend`.
 
-The flags `restoring` and `restoreUnfinished` are added to the five places that build instance data by hand (four in `Instance_router.ts`, one in `stream_router.ts`) through one helper, and to the user list in `instance_service.ts`.
+Failures of a backup are stored. Failures of a restore or deletion are kept in memory and returned by `status` until the next task, because the page only has to answer the user who just started it.
+
+The flags `restoring`, `restoreUnfinished` and `deleting` (the backups of the instance are being removed, see D11) are added to the five places that build instance data by hand (four in `Instance_router.ts`, one in `stream_router.ts`) through one helper, and to the user list in `instance_service.ts`.
 
 ### D14. Schedules
 
 `common/src/schedule_trigger.ts` gets a second function that validates actions and the 10-minute rule, used by panel and daemon. For cron triggers it requires single numbers for second and minute, which the editor always produces and which limits them to once an hour.
 
-The `backup` action calls a function that never throws, waits for the end, and records failures itself. After waiting, the chain continues only if the instance still is the same object in `InstanceSubsystem`. Tasks with a backup get a "running" flag, so a new firing cannot start the server in the middle of the previous "stop, backup, start".
+The `backup` action calls a function that never throws, waits for the end, and records failures itself. An instance that is still stopping is waited for, at most 10 minutes, because the `stop` action does not wait for the process and "stop, backup, start" is the recommended order. After waiting, the chain continues only if the instance still is the same object in `InstanceSubsystem`. Tasks with a backup get a "running" flag, so a new firing cannot start the server in the middle of the previous "stop, backup, start".
 
 ### D15. The restic binary
 

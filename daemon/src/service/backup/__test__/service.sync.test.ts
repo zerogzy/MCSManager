@@ -1,0 +1,117 @@
+import fs from "fs-extra";
+import path from "path";
+import { describe, expect, it } from "vitest";
+import { until, useBackupLab, writeFiles } from "../../../../test/harness/backup";
+
+const t = useBackupLab();
+const { idle, backup, names, ran } = t;
+
+describe("the list follows the storage", () => {
+  const synced = (count: number) =>
+    until(async () => (await t.service.status(t.instance)).backups.length === count);
+
+  it("is rebuilt when the state file is lost", async () => {
+    writeFiles(t.ws, { "p/a": "a", "p/b": "b" });
+    await t.service.changeSettings(t.instance, { scope: { mode: "exclude", items: ["p/b"] } });
+    const before = await backup();
+    fs.removeSync(path.join(t.lab.dir, "data/InstanceBackup"));
+    t.service = t.lab.createService();
+    await synced(1);
+    expect((await t.service.status(t.instance)).backups).toEqual(before.backups);
+  });
+
+  it("changes with the bucket and comes back", async () => {
+    const first = t.lab.storage;
+    const before = await backup();
+    t.lab.storage = t.lab.makeStorage(`second${t.uuid}`);
+    expect((await t.service.status(t.instance)).backups).toEqual([]);
+    expect((await backup()).backups).toHaveLength(1);
+    t.lab.storage = first;
+    await synced(1);
+    expect((await t.service.status(t.instance)).backups).toEqual(before.backups);
+  });
+
+  it("does not count a backup that a crash interrupted", async () => {
+    await backup();
+    const store = path.join(t.lab.dir, `data/InstanceBackup/${t.uuid}.json`);
+    // The snapshot was written, but the daemon died before it recorded that.
+    t.lab.intercept = async (options, run) => {
+      const result = await run();
+      if (options.args[4] === "backup") fs.copySync(store, `${store}.crashed`);
+      return result;
+    };
+    await backup();
+    fs.moveSync(`${store}.crashed`, store, { overwrite: true });
+    t.lab.intercept = undefined;
+
+    t.service = t.lab.createService();
+    t.service.recover();
+    await until(() => ran("snapshots") > 4);
+    const status = await t.service.status(t.instance);
+    expect(status.lastFailure?.reason).toBe("nodeRestarted");
+    await synced(1);
+    const after = await backup();
+    expect(after.backups).toHaveLength(2);
+    expect(after.lastFailure).toBeUndefined();
+    expect(fs.readdirSync(path.join(t.lab.storage!.folder(t.uuid), "snapshots"))).toHaveLength(2);
+  });
+
+  it("ends the running task at shutdown and records it at the next start", async () => {
+    t.lab.intercept = async (options, run) => {
+      if (options.args[4] === "backup") void t.service.shutdown();
+      return run();
+    };
+    writeFiles(t.ws, { a: "a" });
+    await t.service.startBackup(t.instance);
+    await until(() => !t.service.isActive(t.uuid));
+    await t.service.shutdown();
+    await expect(t.service.startBackup(t.instance)).rejects.toMatchObject({ code: "shuttingDown" });
+    t.lab.intercept = undefined;
+    t.service = t.lab.createService();
+    t.service.recover();
+    expect((await t.service.status(t.instance)).lastFailure?.reason).toBe("nodeRestarted");
+    expect((await backup()).backups).toHaveLength(1);
+  });
+});
+
+describe("browsing", () => {
+  it("lists nested folders, special names and pages, folders first", async () => {
+    const many = Array.from({ length: 120 }, (_, i) => `many/f${String(i).padStart(3, "0")}`);
+    writeFiles(t.ws, Object.fromEntries(many.map((v) => [v, "x"])));
+    writeFiles(t.ws, { "many/zdir/in": "1", "mods/[1.20.1] jei.jar": "j", "中文 目录/a'b": "q" });
+    const [entry] = (await backup()).backups;
+    const list = (folder: string, page = 1) =>
+      t.service.listFiles(t.instance, entry.id, folder, page);
+
+    const first = await list("many");
+    expect(first).toMatchObject({ total: 121, pageSize: 100 });
+    expect(first.items).toHaveLength(100);
+    expect(first.items[0]).toMatchObject({ name: "zdir", type: "dir" });
+    const calls = ran("ls");
+    const second = await list("many", 2);
+    expect(second.items).toHaveLength(21);
+    expect(second.items.at(-1)).toMatchObject({ name: "f119", type: "file", size: 1 });
+    expect(ran("ls")).toBe(calls);
+
+    expect(await names(entry.id, "many/zdir")).toEqual(["in"]);
+    expect(await names(entry.id, "mods")).toEqual(["[1.20.1] jei.jar"]);
+    expect(await names(entry.id, "中文 目录")).toEqual(["a'b"]);
+    await expect(list("../x")).rejects.toMatchObject({ code: "invalidPath" });
+  });
+
+  it("works while a deletion runs", async () => {
+    await backup();
+    const { backups } = await backup();
+    let listed: string[] | undefined;
+    writeFiles(t.ws, { a: "a" });
+    t.lab.intercept = async (options, run) => {
+      if (options.args[4] !== "forget") return run();
+      const deletion = run();
+      listed = await names(backups[0].id);
+      return deletion;
+    };
+    await t.service.startDelete(t.instance, backups[1].id);
+    await idle();
+    expect(listed).toEqual(["default"]);
+  });
+});

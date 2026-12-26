@@ -43,8 +43,9 @@ export default class StorageSubsystem {
     return fs.existsSync(targetPath);
   }
 
-  // Stored in local file based on class definition and identifier
-  public store(category: string, uuid: string, object: any) {
+  // Stored in local file based on class definition and identifier.
+  // `mode` restricts the file from its creation on, for content such as keys.
+  public store(category: string, uuid: string, object: any, mode?: number) {
     const dirPath = path.join(StorageSubsystem.DATA_PATH, category);
     if (!fs.existsSync(dirPath)) fs.mkdirsSync(dirPath);
     if (!this.checkFileName(uuid))
@@ -52,7 +53,9 @@ export default class StorageSubsystem {
     const filePath = path.join(dirPath, `${uuid}.json`);
     const tmpPath = `${filePath}.tmp`;
     const data = JSON.stringify(object, null, 4);
-    fs.writeFileSync(tmpPath, data, { encoding: "utf-8" });
+    // The mode only applies to a file that is created, not to a leftover one.
+    if (mode !== undefined) fs.removeSync(tmpPath);
+    fs.writeFileSync(tmpPath, data, { encoding: "utf-8", mode });
     fs.renameSync(tmpPath, filePath);
   }
 

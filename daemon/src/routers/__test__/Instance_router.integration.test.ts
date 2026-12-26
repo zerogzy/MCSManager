@@ -703,6 +703,35 @@ describe("General process instance interactive lifecycle (real)", () => {
     await stopInstance(inst);
   }, 90000);
 
+  it("does not hand the keys of the backup storage to an instance", async () => {
+    if (!nodeOk) return;
+    await import("../backup_router");
+    const settings = {
+      endpoint: "http://127.0.0.1:1",
+      bucket: "mcsm",
+      prefix: "",
+      accessKey: "ENVTESTACCESS",
+      secretKey: "ENVTESTSECRET"
+    };
+    const { socket } = invoke("backup/storage", settings);
+    await waitFor(() => packetsFor(socket, "backup/storage").length > 0, 5000, "answer");
+    expect(packetsFor(socket, "backup/storage")[0]).toMatchObject({ status: 200, data: true });
+
+    const cwd = path.join(tmpDir, "env-check");
+    fs.outputFileSync(
+      path.join(cwd, "env.mjs"),
+      `import fs from "fs"; fs.writeFileSync("env.json", JSON.stringify(process.env));`
+    );
+    const { inst } = createInstance({ ...processConfig("env-check"), startCommand: "node env.mjs" });
+    await inst.execPreset("start");
+    await waitFor(() => fs.existsSync(path.join(cwd, "env.json")), 20000, "environment written");
+    await waitFor(() => inst.status() === Instance.STATUS_STOP, 20000, "process ended");
+    const env = fs.readFileSync(path.join(cwd, "env.json"), "utf-8");
+    expect(env.toUpperCase()).toContain("PATH");
+    expect(env).not.toMatch(/ENVTEST|AWS_|RESTIC_/);
+    invoke("backup/storage", {});
+  }, 60000);
+
   it("delete removes the stopped instance and its persisted config", async () => {
     if (!nodeOk) return;
 

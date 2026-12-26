@@ -92,3 +92,10 @@ export {
 } from "./java_download";
 
 export { normalizeLanguageCode } from "./language_code";
+
+export {
+  isBackupStorageEmpty,
+  normalizeBackupStorage,
+  validateBackupStorage
+} from "./backup_storage";
+export type { BackupStorageSettings, BackupStorageTestResult } from "./backup_storage";
