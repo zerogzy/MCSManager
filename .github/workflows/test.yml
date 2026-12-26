@@ -78,6 +78,9 @@ jobs:
         working-directory: daemon/lib
         run: sha256sum --check --strict "${GITHUB_WORKSPACE}/pty-sha256.txt"
 
+      - name: Download the backup component (restic)
+        run: node scripts/fetch-restic.mjs --out daemon/lib --platform linux_x64
+
       - name: Provide market cache fixture
         run: |
           mkdir -p panel/data

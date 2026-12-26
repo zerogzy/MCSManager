@@ -43,6 +43,14 @@ jobs:
           cp -r production-code dist_linux
           mv production-code dist_windows
 
+      # Each package carries the backup component of its own system only. The
+      # version and the hashes are in daemon/src/service/backup/restic_release.json;
+      # a mismatch fails the release.
+      - name: Add the backup component (restic)
+        run: |
+          node scripts/fetch-restic.mjs --out dist_linux/daemon/lib --platform linux_x64,linux_arm64
+          node scripts/fetch-restic.mjs --out dist_windows/daemon/lib --platform win32_x64
+
       - name: Copy startup scripts
         run: |
           cp prod-scripts/linux/* dist_linux/

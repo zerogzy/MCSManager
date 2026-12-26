@@ -12,6 +12,7 @@ RUN apk add --no-cache wget &&\
     ./install-dependents.sh &&\
     ./build.sh &&\
     wget --input-file=lib-urls.txt --directory-prefix=production-code/daemon/lib/ &&\
+    node scripts/fetch-restic.mjs --out production-code/daemon/lib --platform linux_x64,linux_arm64 &&\
     chmod a+x production-code/daemon/lib/*
 
 FROM eclipse-temurin:${EMBEDDED_JAVA_VERSION}-jdk

@@ -343,4 +343,6 @@ docker compose pull && docker compose up -d
 
 此项目遵循 [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) 协议。
 
+发布包和守护进程镜像附带 [restic](https://github.com/restic/restic)（BSD 2-Clause 协议），用于实例备份，协议全文见 `daemon/lib/restic-license.txt`。
+
 Copyright ©2025 MCSManager.

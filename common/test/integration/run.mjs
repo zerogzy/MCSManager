@@ -59,6 +59,8 @@ function prereq() {
   const libs = existsSync(libDir) ? readdirSync(libDir) : [];
   if (!libs.some((f) => /^pty_/.test(f))) missing.push("daemon/lib/pty_<os>_<arch>");
   if (!libs.some((f) => /^file_zip_/.test(f))) missing.push("daemon/lib/file_zip_<os>_<arch>");
+  if (!libs.some((f) => /^restic_[a-z0-9]+_/.test(f)))
+    missing.push("daemon/lib/restic_<os>_<arch> (node scripts/fetch-restic.mjs --out daemon/lib)");
   if (missing.length) {
     console.error("\n[run.mjs] Build prerequisite missing:\n  " + missing.join("\n  "));
     console.error(

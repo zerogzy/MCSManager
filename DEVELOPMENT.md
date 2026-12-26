@@ -56,6 +56,15 @@ wget https://github.com/MCSManager/Zip-Tools/releases/download/latest/7z_linux_x
 
 PTY 只在滚动的 `latest` 标签下发布，仓库根目录的 `pty-sha256.txt` 记录了 `lib-urls.txt` 里每个 PTY 文件的 sha256，CI、发布流程和 `install-dependents.bat` 下载后都会校验。手动下载后可以在 `lib` 目录里运行 `sha256sum --check --ignore-missing ../../pty-sha256.txt` 核对。
 
+实例备份功能用到的 restic 由脚本下载并校验（版本和哈希写在 `daemon/src/service/backup/restic_release.json`），在仓库根目录运行：
+
+```bash
+# 默认下载当前系统的版本；其他平台用 --platform linux_x64,linux_arm64,win32_x64 指定
+node scripts/fetch-restic.mjs --out daemon/lib
+```
+
+解压 Linux 版需要系统里有 `bzip2`。`install-dependents.bat` 会自动运行这个脚本。缺少 restic 时守护进程仍能启动，但会在后台尝试下载；守护进程的单元测试和备份的集成测试需要它。
+
 #### 3. 安装 Node.js 依赖库
 
 ```bash

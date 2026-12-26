@@ -26,7 +26,15 @@ set "PTY_GOT=%PTY_GOT: =%"
 echo expected %PTY_WANT%
 echo got      %PTY_GOT%
 if /i not "%PTY_GOT%"=="%PTY_WANT%" goto pty-mismatch
+echo Downloading restic_win32_x64.exe...
+node ..\scripts\fetch-restic.mjs --out .\lib --platform win32_x64
+if errorlevel 1 goto restic-failed
 goto cont
+
+:restic-failed
+echo The backup component (restic) could not be downloaded or verified. See the message above.
+pause
+exit /b 1
 
 :pty-mismatch
 echo pty_win32_x64.exe does not match pty-sha256.txt. Upstream PTY may have changed; see docs/maintenance/2026-12-small-fixes.md.
