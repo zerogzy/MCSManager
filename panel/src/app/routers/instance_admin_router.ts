@@ -8,6 +8,7 @@ import { ROLE } from "../entity/user";
 import { $t } from "../i18n";
 import permission from "../middleware/permission";
 import validator from "../middleware/validator";
+import { deleteInstances } from "../service/backup/instance_deletion";
 import { updateInstanceWithAudit } from "../service/instance_config_audit";
 import { multiOperationForwarding } from "../service/instance_service";
 import { logger } from "../service/log";
@@ -17,7 +18,6 @@ import { timeUuid } from "../service/password";
 import { isHaveInstanceByUuid, isTopPermissionByUuid } from "../service/permission_service";
 import RemoteRequest, { INSTANCE_KILL_TIMEOUT } from "../service/remote_command";
 import RemoteServiceSubsystem from "../service/remote_service";
-import userSystem from "../service/user_service";
 import { systemConfig } from "../setting";
 import GatewayToken from "../service/gateway_token";
 import { browserFacingAddr } from "../service/proxy_addr";
@@ -171,30 +171,12 @@ router.delete(
       const daemonId = String(ctx.query.daemonId);
       const instanceUuids = ctx.request.body.uuids;
       const deleteFile = ctx.request.body.deleteFile;
-      const remoteService = RemoteServiceSubsystem.getInstance(daemonId);
       if (!instanceUuids || !Array.isArray(instanceUuids))
         throw new Error("Type error, invalid uuids or daemonId");
-      const result = await new RemoteRequest(remoteService).request("instance/delete", {
-        instanceUuids,
-        deleteFile
-      });
-      const instanceIds = result.instances.map((instance: { instanceUuid: string }) => ({
-        instanceUuid: instance.instanceUuid,
-        daemonId
-      }));
-      userSystem.deleteUserInstances(null, instanceIds, true);
-      result.instances.forEach((e: { instanceUuid: string; nickname: string }) => {
-        operationLogger.log(
-          "instance_delete",
-          {
-            daemon_id: daemonId,
-            instance_id: e.instanceUuid,
-            ...getOperationLoggerOperator(ctx),
-            instance_name: e.nickname
-          },
-          "error"
-        );
-      });
+      const result = await deleteInstances(
+        { daemonId, deleteFile, operator: getOperationLoggerOperator(ctx) },
+        instanceUuids
+      );
       ctx.body = result;
     } catch (err) {
       ctx.body = err;

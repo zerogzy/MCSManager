@@ -9,16 +9,24 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 // that reach outside the panel (daemon RPC, auth/session, operation log) are mocked.
 
 const remote = vi.hoisted(() => ({ request: vi.fn() }));
+const state = vi.hoisted(() => ({
+  user: { permission: 1 },
+  config: { allowUserBackup: true },
+  node: { available: true, supportsBackup: true }
+}));
 vi.mock("../../service/remote_command", () => ({
   default: class {
     request = remote.request;
   }
 }));
-vi.mock("../../service/remote_service", () => ({ default: { getInstance: vi.fn(() => ({})) } }));
+vi.mock("../../service/remote_service", () => ({ default: { getInstance: () => state.node } }));
 vi.mock("../../middleware/permission", () => ({
   default: () => async (_ctx: unknown, next: () => Promise<void>) => next()
 }));
-vi.mock("../../service/passport_service", () => ({ getUserUuid: () => "user-1" }));
+vi.mock("../../service/passport_service", () => ({
+  getUserUuid: () => "user-1",
+  getUserFromCtx: () => state.user
+}));
 vi.mock("../../service/permission_service", () => ({ isHaveInstanceByUuid: () => true }));
 vi.mock("../../service/operation_logger", () => ({
   operationLogger: { log: vi.fn() },
@@ -26,7 +34,7 @@ vi.mock("../../service/operation_logger", () => ({
 }));
 vi.mock("../../service/instance_name_service", () => ({ getInstanceNameSafely: async () => "inst" }));
 vi.mock("../../service/visual_data", () => ({ default: { addRequestCount: vi.fn() } }));
-vi.mock("../../setting", () => ({ systemConfig: {} }));
+vi.mock("../../setting", () => ({ systemConfig: state.config }));
 vi.mock("../../version", () => ({ getVersion: () => "test" }));
 
 let server: Server;
@@ -49,6 +57,9 @@ afterAll(() => new Promise((resolve) => server.close(resolve)));
 beforeEach(() => {
   remote.request.mockReset();
   remote.request.mockResolvedValue(true);
+  state.user.permission = 1;
+  state.config.allowUserBackup = true;
+  Object.assign(state.node, { available: true, supportsBackup: true });
 });
 
 const register = (body: Record<string, unknown>) =>
@@ -93,6 +104,48 @@ describe("POST /protected_schedule trigger validation", () => {
   it("rejects the cron-parser expansion attack (GHSA-r9w7-75q6-r884) without forwarding", async () => {
     const res = await register({ type: 2, time: `0 ${"*,".repeat(200_000)}* * * * *` });
     expect(res.status).toBe(500);
+    expect(remote.request).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /protected_schedule actions", () => {
+  const nightly = { type: 2, time: "0 0 4 * * 1", actions: [{ type: "backup", payload: "" }] };
+
+  it("accepts a backup from a user who may use backups", async () => {
+    expect((await register(nightly)).status).toBe(200);
+    expect(remote.request).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses a backup from a user while the switch is off, but not from an administrator", async () => {
+    state.config.allowUserBackup = false;
+    expect((await register(nightly)).status).toBe(403);
+    expect(remote.request).not.toHaveBeenCalled();
+    state.user.permission = 10;
+    expect((await register(nightly)).status).toBe(200);
+  });
+
+  it("other actions do not depend on the switch or the node", async () => {
+    state.config.allowUserBackup = false;
+    state.node.supportsBackup = false;
+    const actions = [{ type: "start", payload: "" }];
+    expect((await register({ ...nightly, actions })).status).toBe(200);
+  });
+
+  it.each([
+    ["an unknown action", { ...nightly, actions: [{ type: "explode", payload: "" }] }],
+    ["a backup every minute", { ...nightly, type: 1, time: "60" }]
+  ])("rejects %s without forwarding", async (_, body) => {
+    const res = await register(body);
+    expect(res.status).toBe(500);
+    expect(((await res.json()) as any).data).not.toContain("TXT_CODE_");
+    expect(remote.request).not.toHaveBeenCalled();
+  });
+
+  it("rejects a backup on a node that does not know the action", async () => {
+    state.node.supportsBackup = false;
+    const res = await register(nightly);
+    expect(res.status).toBe(500);
+    expect(((await res.json()) as any).data).not.toContain("TXT_CODE_");
     expect(remote.request).not.toHaveBeenCalled();
   });
 });

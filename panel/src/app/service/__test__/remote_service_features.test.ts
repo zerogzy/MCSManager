@@ -73,3 +73,18 @@ describe("RemoteService.supportsTrend", () => {
     expect(svc.supportsTrend).toBe(false);
   });
 });
+
+describe("RemoteService.supportsBackup", () => {
+  it("follows the reported feature, separately from the trend feature", async () => {
+    responses.overviewError = false;
+    responses.overview = { features: ["instance-backup"] };
+    const svc = makeService();
+    await svc.auth();
+    expect([svc.supportsBackup, svc.supportsTrend]).toEqual([true, false]);
+    await (svc as any).onDisconnect();
+    expect(svc.supportsBackup).toBe(false);
+    await svc.auth();
+    svc.disconnect();
+    expect(svc.supportsBackup).toBe(false);
+  });
+});

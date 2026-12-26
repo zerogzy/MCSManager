@@ -1,6 +1,7 @@
 import { t } from "@/lang/i18n";
 import { getOperationLog } from "@/services/apis/operationLog";
 import { convertFileSize } from "@/tools/fileSize";
+import { parseTimestamp } from "@/tools/time";
 import type { OperationLoggerItem, OperationLoggerType } from "@/types/operationLog";
 import { computed, ref } from "vue";
 
@@ -282,6 +283,75 @@ export const useOperationLog = () => {
           operator_name: getOperatorLabel(item),
           instance_name: item.instance_name || item.instance_id,
           task_name: item.task_name
+        }
+      })
+    },
+    instance_backup_create: {
+      title: t("TXT_CODE_backup.logCreateTitle"),
+      render: (item) => ({
+        text: t("TXT_CODE_backup.logCreate"),
+        data: {
+          operator_name: getOperatorLabel(item),
+          instance_name: item.instance_name || item.instance_id
+        }
+      })
+    },
+    instance_backup_restore: {
+      title: t("TXT_CODE_backup.logRestoreTitle"),
+      render: (item) => ({
+        text: t("TXT_CODE_backup.logRestore"),
+        managementText: [
+          item.partial ? t("TXT_CODE_backup.logPartial") : t("TXT_CODE_backup.logWhole"),
+          item.mode === "exact"
+            ? t("TXT_CODE_backup.modeExact")
+            : t("TXT_CODE_backup.modeKeep")
+        ].join("  "),
+        data: {
+          operator_name: getOperatorLabel(item),
+          instance_name: item.instance_name || item.instance_id,
+          backup_time: parseTimestamp(item.backup_time)
+        }
+      })
+    },
+    instance_backup_delete: {
+      title: t("TXT_CODE_backup.logDeleteTitle"),
+      render: (item) => ({
+        text: t("TXT_CODE_backup.logDelete"),
+        data: {
+          operator_name: getOperatorLabel(item),
+          instance_name: item.instance_name || item.instance_id,
+          backup_time: parseTimestamp(item.backup_time)
+        }
+      })
+    },
+    instance_backup_clear: {
+      title: t("TXT_CODE_backup.logClearTitle"),
+      render: (item) => ({
+        text: t("TXT_CODE_backup.logClear"),
+        data: {
+          operator_name: getOperatorLabel(item),
+          instance_name: item.instance_name || item.instance_id
+        }
+      })
+    },
+    instance_backup_dismiss: {
+      title: t("TXT_CODE_backup.logDismissTitle"),
+      render: (item) => ({
+        text: t("TXT_CODE_backup.logDismiss"),
+        data: {
+          operator_name: getOperatorLabel(item),
+          instance_name: item.instance_name || item.instance_id
+        }
+      })
+    },
+    instance_backup_settings: {
+      title: t("TXT_CODE_backup.logSettingsTitle"),
+      render: (item) => ({
+        text: t("TXT_CODE_backup.logSettings"),
+        managementText: getChangedKeys(item),
+        data: {
+          operator_name: getOperatorLabel(item),
+          instance_name: item.instance_name || item.instance_id
         }
       })
     },

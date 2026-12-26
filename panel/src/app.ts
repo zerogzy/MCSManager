@@ -21,6 +21,7 @@ import { middleware as protocolMiddleware } from "./app/middleware/protocol";
 import { logger } from "./app/service/log";
 import SystemRemoteService from "./app/service/remote_service";
 import SystemUser from "./app/service/user_service";
+import { installBackupSync } from "./app/service/backup/sync";
 import { installSftpSync } from "./app/service/sftp/sync";
 import versionAdapter from "./app/service/version_adapter";
 import { initSystemConfig, systemConfig } from "./app/setting";
@@ -146,6 +147,7 @@ _  /  / / / /___  ____/ /_  /  / / / /_/ /_  / / / /_/ /_  /_/ //  __/  /
   await SystemUser.initialize();
   // Before nodes connect: every daemon authentication triggers an SFTP entitlement sync.
   installSftpSync();
+  installBackupSync();
   await SystemRemoteService.initialize();
 
   const app = new Koa({

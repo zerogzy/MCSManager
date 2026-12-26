@@ -79,6 +79,39 @@ type InstanceTaskDeleteOptions = {
   task_name: string;
 } & InstanceGeneralOptions;
 
+type InstanceBackupCreateOptions = {
+  type: "instance_backup_create";
+} & InstanceGeneralOptions;
+
+type InstanceBackupRestoreOptions = {
+  type: "instance_backup_restore";
+  // Time of the backup in milliseconds
+  backup_time: number;
+  // "exact" also deletes files that are not in the backup
+  mode: "exact" | "keep";
+  // Only selected files were restored
+  partial: boolean;
+} & InstanceGeneralOptions;
+
+type InstanceBackupDeleteOptions = {
+  type: "instance_backup_delete";
+  backup_time: number;
+} & InstanceGeneralOptions;
+
+type InstanceBackupClearOptions = {
+  type: "instance_backup_clear";
+} & InstanceGeneralOptions;
+
+type InstanceBackupDismissOptions = {
+  type: "instance_backup_dismiss";
+} & InstanceGeneralOptions;
+
+type InstanceBackupSettingsOptions = {
+  type: "instance_backup_settings";
+  config_before?: any;
+  config_after?: any;
+} & InstanceGeneralOptions;
+
 type DaemonCreateOptions = {
   type: "daemon_create";
   daemon_id: string;
@@ -211,6 +244,12 @@ export type OperationLoggerItem =
   | InstanceFileSftpSessionOptions
   | InstanceTaskCreateOptions
   | InstanceTaskDeleteOptions
+  | InstanceBackupCreateOptions
+  | InstanceBackupRestoreOptions
+  | InstanceBackupDeleteOptions
+  | InstanceBackupClearOptions
+  | InstanceBackupDismissOptions
+  | InstanceBackupSettingsOptions
   | DaemonCreateOptions
   | DaemonRemoveOptions
   | DaemonConfigChangeOptions

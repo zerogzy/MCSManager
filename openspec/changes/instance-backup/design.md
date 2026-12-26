@@ -143,9 +143,9 @@ If the panel or the daemon stops in between, the instance still exists and can b
 
 ### D13. Interfaces
 
-Daemon events under `backup/`: `status`, `settings`, `create`, `cancel`, `list_files`, `restore`, `delete`, `clear`, `dismiss`, `purge_status`, `storage`, `storage_test`, `component_download`. Starting calls answer at once.
+Daemon events under `backup/`: `status`, `settings`, `create`, `cancel`, `list_files`, `restore`, `delete`, `clear`, `dismiss`, `purge_status`, `summary`, `storage`, `storage_test`, `component_download`. Starting calls answer at once. `settings`, `restore` and `delete` also return what the operation log needs (the settings before and after, the time of the backup). `summary` tells the delete dialogs for a list of instances how many backups each has in the configured storage and whether data remains elsewhere.
 
-Panel routes under `/api/protected_backup` follow `schedule_router`: ownership check in `router.use` from the query, `ROLE.USER`, validators, `speedLimit(3)` for writes, and `speedLimit(0.1)` without the session limit for `status`. The rules "may use backups" and "may pick files" are two pure functions, like `canViewInstanceTrend`. Changing the limit, `clear` and `component_download` need `ROLE.ADMIN`.
+Panel routes for the storage and the summary are under `/api/backup` (administrators only). Panel routes under `/api/protected_backup` follow `schedule_router`: ownership check in `router.use` from the query, `ROLE.USER`, validators, `speedLimit(3)` for writes, and `speedLimit(0.1)` without the session limit for `status`. The rules "may use backups" and "may pick files" are two pure functions, like `canViewInstanceTrend`. Changing the limit, `clear` and `component_download` need `ROLE.ADMIN`.
 
 `status` answers everything the page needs in one call: storage, component, task with progress and queue position, list, occupied space, settings, last failure, unfinished restore. The page polls it every 3 seconds. The connection test result is cached for 5 seconds per node.
 
@@ -159,7 +159,7 @@ The flags `restoring`, `restoreUnfinished` and `deleting` (the backups of the in
 
 `common/src/schedule_trigger.ts` gets a second function that validates actions and the 10-minute rule, used by panel and daemon. For cron triggers it requires single numbers for second and minute, which the editor always produces and which limits them to once an hour.
 
-The `backup` action calls a function that never throws, waits for the end, and records failures itself. An instance that is still stopping is waited for, at most 10 minutes, because the `stop` action does not wait for the process and "stop, backup, start" is the recommended order. After waiting, the chain continues only if the instance still is the same object in `InstanceSubsystem`. Tasks with a backup get a "running" flag, so a new firing cannot start the server in the middle of the previous "stop, backup, start".
+The `backup` action calls a function that never throws, waits for the end, and records failures itself. An instance that is still stopping or starting is waited for, at most 10 minutes (then the backup is skipped), because the `stop` action does not wait for the process and "stop, backup, start" is the recommended order. After waiting, the chain continues only if the instance still is the same object in `InstanceSubsystem`. Tasks with a backup get a "running" flag, so a new firing cannot start the server in the middle of the previous "stop, backup, start".
 
 ### D15. The restic binary
 

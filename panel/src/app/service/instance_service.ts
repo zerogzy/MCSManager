@@ -39,6 +39,9 @@ export interface IAdvancedInstanceInfo {
   processType?: string;
   docker?: Record<string, any>;
   info?: Record<string, any>;
+  restoring?: boolean;
+  restoreUnfinished?: boolean;
+  deleting?: boolean;
 }
 
 // Multi-forward operation method
@@ -122,7 +125,11 @@ export async function getInstancesByUuid(
           stopCommand: instancesInfo.config.stopCommand,
           processType: instancesInfo.config.processType,
           docker: instancesInfo.config.docker || {},
-          info: instancesInfo.info || {}
+          info: instancesInfo.info || {},
+          // Absent on nodes without backup support
+          restoring: instancesInfo.restoring === true,
+          restoreUnfinished: instancesInfo.restoreUnfinished === true,
+          deleting: instancesInfo.deleting === true
         });
       } catch {
         // ignore error

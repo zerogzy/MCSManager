@@ -9,6 +9,8 @@ import { $t, i18next } from "../i18n";
 
 /** Capability the daemon reports in `info/overview` when it records resource history. */
 export const INSTANCE_TREND_FEATURE = "instance-trend";
+/** Reported by daemons that can back up instances. */
+const INSTANCE_BACKUP_FEATURE = "instance-backup";
 
 export default class RemoteService {
   public static readonly STATUS_OK = 200;
@@ -21,6 +23,8 @@ export default class RemoteService {
   public available: boolean = false;
   // Whether the node reports the "instance-trend" feature; cleared on disconnect
   public supportsTrend: boolean = false;
+  // The same for the "instance-backup" feature
+  public supportsBackup: boolean = false;
   public socket?: Socket;
   public readonly instanceStream = new InstanceStreamListener();
   public config: RemoteServiceConfig;
@@ -127,8 +131,10 @@ export default class RemoteService {
       const info = await new RemoteRequest(this).request("info/overview", undefined, 10000);
       const features: unknown = info?.features;
       this.supportsTrend = Array.isArray(features) && features.includes(INSTANCE_TREND_FEATURE);
+      this.supportsBackup = Array.isArray(features) && features.includes(INSTANCE_BACKUP_FEATURE);
     } catch (error: any) {
       this.supportsTrend = false;
+      this.supportsBackup = false;
       logger.warn(`Cannot read the features of node ${this.getDaemonInfo()}: ${error?.message}`);
     }
   }
@@ -140,6 +146,7 @@ export default class RemoteService {
   private async onDisconnect() {
     this.available = false;
     this.supportsTrend = false;
+    this.supportsBackup = false;
   }
 
   private async onConnect() {
@@ -159,6 +166,7 @@ export default class RemoteService {
     this.socket = undefined;
     this.available = false;
     this.supportsTrend = false;
+    this.supportsBackup = false;
   }
 
   refreshReconnect() {

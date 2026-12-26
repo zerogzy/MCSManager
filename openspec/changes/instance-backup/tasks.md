@@ -16,7 +16,7 @@
 
 ## 3. Daemon: backups
 
-- [ ] 3.1 Add the per-instance state store (design D8) with the helper that lists scope, kept number and limit including defaults, and remove the file when the instance is deleted. Verify with unit tests (defaults, limit 0 means 50 GB, damaged file, survives a restart) and the daemon suite.
+- [x] 3.1 Add the per-instance state store (design D8) with the helper that lists scope, kept number and limit including defaults, and remove the file when the instance is deleted. Verify with unit tests (defaults, limit 0 means 50 GB, damaged file, survives a restart) and the daemon suite.
 - [x] 3.2 Add path validation for scope items, selections and browse folders: relative, inside the workspace, no link in the middle, not dropped but refused; refuse the global instance and `/`. Add pattern escaping. Verify with unit tests for every scenario of "Scope and Selection Path Safety" and the 19 names from the measurement, and the daemon suite.
 - [x] 3.3 Add the node queue (design D6): first come first served, one worker, one task per instance, position, cancel while queued, separate limit for browsing. Verify with unit tests for the scenarios of "One Task at a Time" and the daemon suite.
 - [x] 3.4 Add the backup task (design D4, D10): limit check, scope to arguments, exit code rules with one retry, snapshot removal on failure, retention, reclaiming, occupied space, last failure. Verify with real-restic unit tests on a temporary repository for the scenarios of "Backup Content", "Backup Scope", "Backup Success and Failure", "Retention", "Storage Limit" and "Space Reclamation", and the daemon suite.
@@ -25,30 +25,30 @@
 
 ## 4. Daemon: restore and instance rules
 
-- [ ] 4.1 Add the restore task (design D5): preconditions including the container check, `BUSY` and task slot from acceptance to the end, parent link check, nested instance check, argument table, both modes. Verify with real-restic unit tests for every scenario of "Restore Preconditions", "Restore Content and Modes" and "Restore Stays Inside the Workspace", and the daemon suite.
-- [ ] 4.2 Add the unfinished-restore mark (design D9): written before restic starts, coverage rule, dismiss. Refuse start in `AbsStartCommand.exec` (exempt `DockerTakeoverCommand`), restart, update, reinstall and new backups. Verify with unit tests for every scenario of "Unfinished Restore" and the daemon suite.
-- [ ] 4.3 Make kill and the generic task stop leave a restore running; refuse a workspace change, update, reinstall and delete during a task. Verify with unit tests for the modified instance-management scenarios and the daemon suite.
-- [ ] 4.4 Add the flags `restoring` and `restoreUnfinished` to the five places that build instance data, through one helper, with the shared type in `common/global.d.ts`. Verify with a unit test per place and the daemon and common suites.
-- [ ] 4.5 Change `instance/delete` to the three lists `instances`, `purging`, `refused`, add the purge task and `backup/purge_status` (design D11). Verify with unit tests for the scenarios of "Instance Creation and Deletion", including an instance without data while the storage is down, and the daemon suite.
+- [x] 4.1 Add the restore task (design D5): preconditions including the container check, `BUSY` and task slot from acceptance to the end, parent link check, nested instance check, argument table, both modes. Verify with real-restic unit tests for every scenario of "Restore Preconditions", "Restore Content and Modes" and "Restore Stays Inside the Workspace", and the daemon suite.
+- [x] 4.2 Add the unfinished-restore mark (design D9): written before restic starts, coverage rule, dismiss. Refuse start in `AbsStartCommand.exec` (exempt `DockerTakeoverCommand`), restart, update, reinstall and new backups. Verify with unit tests for every scenario of "Unfinished Restore" and the daemon suite.
+- [x] 4.3 Make kill and the generic task stop leave a restore running; refuse a workspace change, update, reinstall and delete during a task. Verify with unit tests for the modified instance-management scenarios and the daemon suite.
+- [x] 4.4 Add the flags `restoring` and `restoreUnfinished` to the five places that build instance data, through one helper, with the shared type in `common/global.d.ts`. Verify with a unit test per place and the daemon and common suites.
+- [x] 4.5 Change `instance/delete` to the three lists `instances`, `purging`, `refused`, add the purge task and `backup/purge_status` (design D11). Verify with unit tests for the scenarios of "Instance Creation and Deletion", including an instance without data while the storage is down, and the daemon suite.
 - [ ] 4.6 Add the shutdown step in both exit paths and the start recovery (design D16). Verify on Linux with a test that kills the daemon process during a backup and during a restore, then the daemon suite.
-- [ ] 4.7 Add the `backup/*` router and the feature `instance-backup`. Verify with unit tests for validation errors and for starting calls answering before the task ends, and the daemon suite.
+- [x] 4.7 Add the `backup/*` router and the feature `instance-backup`. Verify with unit tests for validation errors and for starting calls answering before the task ends, and the daemon suite.
 - [ ] 4.8 Because instance commands and `Instance_router.ts` changed, run the Docker and instance lifecycle suites from the `mcsmanager-test` skill on Linux. Verify that the counts equal the baseline plus the new tests.
 - [ ] 4.9 Check restored ownership when the daemon does not run as root: on Linux, back up and restore as an ordinary user a workspace with files of that user and of another user, in both modes. Verify that the files stay usable for the instance process or that the restore reports the failure; record the result in design.md under Risks, and run the daemon suite.
 
 ## 5. Schedules
 
-- [ ] 5.1 Add the shared validation of schedule actions and the 10-minute rule to `common/src/schedule_trigger.ts`. Verify with unit tests for the interval, cron and unknown-action scenarios, and the common suite.
-- [ ] 5.2 Add the `backup` action to the daemon: wait for the end, never throw, skip rules, 1-hour queue limit, no overlapping firing, check that the instance still exists. Verify with unit tests with fake timers for every new scenario of "Schedule Action Execution" and the daemon suite.
-- [ ] 5.3 Validate actions, node support and permission in `schedule_router.ts` of the panel. Verify with unit tests (unknown action, old node, regular user with the switch off) and the panel suite.
+- [x] 5.1 Add the shared validation of schedule actions and the 10-minute rule to `common/src/schedule_trigger.ts`. Verify with unit tests for the interval, cron and unknown-action scenarios, and the common suite.
+- [x] 5.2 Add the `backup` action to the daemon: wait for the end, never throw, skip rules, 1-hour queue limit, no overlapping firing, check that the instance still exists. Verify with unit tests with fake timers for every new scenario of "Schedule Action Execution" and the daemon suite.
+- [x] 5.3 Validate actions, node support and permission in `schedule_router.ts` of the panel. Verify with unit tests (unknown action, old node, regular user with the switch off) and the panel suite.
 
 ## 6. Panel
 
-- [ ] 6.1 Add the settings fields and their own read and write route with validation, blank secret with `backupS3SecretSet`, clearing, and masking of access keys in `config_diff`; blank the secret in `GET /overview/setting` too. Verify with unit tests for "Storage Settings", "Secret Key Protection" and "Changing or Clearing the Storage", and the panel suite.
-- [ ] 6.2 Add the push to nodes with retry, the per-node test result, and `supportsBackup`. Verify with unit tests (on connect, on save, retry, offline node, old node) and the panel suite.
-- [ ] 6.3 Add the access functions and the `/protected_backup` router with speed limits and codes for offline and old nodes. Verify with unit tests for every scenario of "Backup Access Control" and "Global Node Instance Is Excluded", and the panel suite.
-- [ ] 6.4 Add the two-step deletion with background polling; clear assignments and write the log only after the instance is really removed; pass `refused` on. Verify with unit tests (success, storage down, old daemon without the lists) and the panel suite.
-- [ ] 6.5 Add the operation log types in the panel and the frontend (types and display rules). Verify with unit tests for "Backup Audit Logging", and the panel and frontend suites.
-- [ ] 6.6 Add the backup page to the default layout and a layout migration, and pass the flags through `instance_service.ts`. Verify with unit tests (saved layout gains the page once, a fresh default has it) and the panel suite.
+- [x] 6.1 Add the settings fields and their own read and write route with validation, blank secret with `backupS3SecretSet`, clearing, and masking of access keys in `config_diff`; blank the secret in `GET /overview/setting` too. Verify with unit tests for "Storage Settings", "Secret Key Protection" and "Changing or Clearing the Storage", and the panel suite.
+- [x] 6.2 Add the push to nodes with retry, the per-node test result, and `supportsBackup`. Verify with unit tests (on connect, on save, retry, offline node, old node) and the panel suite.
+- [x] 6.3 Add the access functions and the `/protected_backup` router with speed limits and codes for offline and old nodes. Verify with unit tests for every scenario of "Backup Access Control" and "Global Node Instance Is Excluded", and the panel suite.
+- [x] 6.4 Add the two-step deletion with background polling; clear assignments and write the log only after the instance is really removed; pass `refused` on. Verify with unit tests (success, storage down, old daemon without the lists) and the panel suite.
+- [x] 6.5 Add the operation log types in the panel and the frontend (types and display rules). Verify with unit tests for "Backup Audit Logging", and the panel and frontend suites.
+- [x] 6.6 Add the backup page to the default layout and a layout migration, and pass the flags through `instance_service.ts`. Verify with unit tests (saved layout gains the page once, a fresh default has it) and the panel suite.
 
 ## 7. Frontend
 

@@ -34,7 +34,12 @@ router.get("/setting", permission({ level: ROLE.ADMIN }), async (ctx) => {
     ctx.body = systemConfig;
     return;
   }
-  ctx.body = { ...systemConfig, ssoClientSecret: "" };
+  ctx.body = {
+    ...systemConfig,
+    ssoClientSecret: "",
+    backupS3SecretKey: "",
+    backupS3SecretSet: systemConfig.backupS3SecretKey !== ""
+  };
 });
 
 // [Top-level Permission]
@@ -76,6 +81,9 @@ router.put("/setting", permission({ level: ROLE.ADMIN }), async (ctx) => {
     if (config.allowChangeCmd != null) systemConfig.allowChangeCmd = Boolean(config.allowChangeCmd);
     if (config.allowUserInstanceTrend != null)
       systemConfig.allowUserInstanceTrend = Boolean(config.allowUserInstanceTrend);
+    if (config.allowUserBackup != null)
+      systemConfig.allowUserBackup = Boolean(config.allowUserBackup);
+    // The storage of the backups has its own route (backup_settings_router.ts).
     if (config.registerCode != null) systemConfig.registerCode = String(config.registerCode);
     if (config.panelId != null) systemConfig.panelId = String(config.panelId);
     if (config.enableApiKey != null) systemConfig.enableApiKey = config.enableApiKey;

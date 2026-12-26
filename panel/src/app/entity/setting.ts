@@ -91,6 +91,17 @@ export default class SystemConfig {
   // instances assigned to them. Administrators can always view it.
   allowUserInstanceTrend = false;
 
+  // Whether regular users may back up and restore the instances assigned to
+  // them. Administrators always can.
+  allowUserBackup = false;
+
+  // S3 storage of the instance backups. Written only by routers/backup_settings_router.ts.
+  backupS3Endpoint = "";
+  backupS3Bucket = "";
+  backupS3Prefix = "";
+  backupS3AccessKey = "";
+  backupS3SecretKey = "";
+
   // This option determines whether the entire panel can use an API key.
   // If set to fail, even if the user has already generated an API key,
   // they will no longer be able to use it.

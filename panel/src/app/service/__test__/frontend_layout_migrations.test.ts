@@ -69,7 +69,8 @@ describe("instance trend layout migrations", () => {
     expect(overviewTypes(JSON.parse(files.get("layout.json")!))).toEqual(overviewTypes(first));
     expect(JSON.parse(files.get("layout_migrations.json")!)).toEqual([
       "overview-instance-trend-card",
-      "overview-instance-trend-page"
+      "overview-instance-trend-page",
+      "instance-backup-page"
     ]);
     expect(overviewTypes(layout())).toEqual(overviewTypes(first));
   });
@@ -112,5 +113,33 @@ describe("instance trend layout migrations", () => {
     layout();
     layout();
     expect(writes.count).toBe(before);
+  });
+});
+
+describe("instance backup page migration", () => {
+  const PAGE = "/instances/terminal/backup";
+  const pages = () => layout().filter((p) => p.page === PAGE);
+
+  beforeEach(() => {
+    files.clear();
+    GlobalVariable.set("versionChange", null);
+  });
+
+  it("a fresh default layout has the page", () => {
+    expect(pages()).toHaveLength(1);
+    expect(pages()[0].items[0].type).toBe("InstanceBackup");
+  });
+
+  it("a saved layout gains the page once, and nothing else changes", () => {
+    const old = layout().filter((p) => p.page !== PAGE);
+    files.set("layout.json", JSON.stringify(old));
+    files.set(
+      "layout_migrations.json",
+      JSON.stringify(["overview-instance-trend-card", "overview-instance-trend-page"])
+    );
+    const first = layout();
+    expect(first.slice(0, -1)).toEqual(old);
+    expect(first.at(-1)!.page).toBe(PAGE);
+    expect(layout()).toEqual(first);
   });
 });

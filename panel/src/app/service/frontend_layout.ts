@@ -18,6 +18,8 @@ const LAYOUT_MIGRATIONS_NAME = "layout_migrations.json";
 const INSTANCE_TREND_LIST_CARD = "InstanceTrendList";
 const INSTANCE_TREND_PAGE = "/overview/instance_trend";
 
+const INSTANCE_BACKUP_PAGE = "/instances/terminal/backup";
+
 function instanceTrendListCard(): ILayoutCard {
   return {
     id: getRandomId(),
@@ -55,6 +57,31 @@ function instanceTrendPage(): IPageLayoutConfig {
   };
 }
 
+function instanceBackupPage(): IPageLayoutConfig {
+  return {
+    page: INSTANCE_BACKUP_PAGE,
+    items: [
+      {
+        id: getRandomId(),
+        meta: {},
+        type: "InstanceBackup",
+        title: t("TXT_CODE_backup.pageTitle"),
+        width: 12,
+        height: LayoutCardHeight.AUTO,
+        disableDelete: true
+      },
+      {
+        id: getRandomId(),
+        meta: {},
+        type: "EmptyCard",
+        title: "",
+        width: 12,
+        height: LayoutCardHeight.MINI
+      }
+    ]
+  };
+}
+
 /**
  * One-time changes to a saved layout, independent of `versionChange`. Each runs
  * once per installation; a layout saved by an administrator marks all of them
@@ -74,6 +101,12 @@ const LAYOUT_MIGRATIONS: { id: string; apply: (layout: IPageLayoutConfig[]) => v
     id: "overview-instance-trend-page",
     apply: (layout) => {
       if (!layout.some((p) => p.page === INSTANCE_TREND_PAGE)) layout.push(instanceTrendPage());
+    }
+  },
+  {
+    id: "instance-backup-page",
+    apply: (layout) => {
+      if (!layout.some((p) => p.page === INSTANCE_BACKUP_PAGE)) layout.push(instanceBackupPage());
     }
   }
 ];
@@ -385,6 +418,7 @@ function getDefaultFrontendLayoutConfig(): IPageLayoutConfig[] {
         }
       ]
     },
+    instanceBackupPage(),
     {
       page: "/instances/terminal/mods",
       items: [

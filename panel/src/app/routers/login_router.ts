@@ -97,6 +97,7 @@ router.all(
     if (user && user.permission >= ROLE.USER) {
       settings.canFileManager = systemConfig?.canFileManager || false;
       settings.canSftp = systemConfig?.canSftp || false;
+      settings.allowUserBackup = systemConfig?.allowUserBackup || false;
       settings.allowUsePreset = systemConfig?.allowUsePreset || false;
       settings.allowChangeCmd = systemConfig?.allowChangeCmd || false;
       settings.panelId = systemConfig?.panelId || "";
