@@ -6,17 +6,17 @@ import { message, notification } from "ant-design-vue";
 import dayjs from "dayjs";
 
 export function useSchedule(instanceId: string, daemonId: string) {
-  const createTaskTypeInterval = async (newTask: ScheduleTaskForm) => {
+  const createTaskTypeInterval = async (newTask: ScheduleTaskForm, isEdit?: boolean) => {
     const arr = newTask.cycle;
     const ps = Number(arr[0]);
     const pm = Number(arr[1]);
     const ph = Number(arr[2]);
     const rs = ps + pm * 60 + ph * 60 * 60;
     newTask.time = rs.toString();
-    await createTask(newTask);
+    return createTask(newTask, isEdit);
   };
 
-  const createTaskTypeCycle = async (newTask: ScheduleTaskForm) => {
+  const createTaskTypeCycle = async (newTask: ScheduleTaskForm, isEdit?: boolean) => {
     const weekend = newTask.weekend;
     if (!newTask.objTime) throw new Error(t("TXT_CODE_349edc57"));
     if (weekend.length === 0) throw new Error(t("TXT_CODE_2fe0cc84"));
@@ -25,10 +25,10 @@ export function useSchedule(instanceId: string, daemonId: string) {
     const m = time.minute();
     const s = time.second();
     newTask.time = `${s} ${m} ${h} * * ${weekend.join(",")}`;
-    await createTask(newTask);
+    return createTask(newTask, isEdit);
   };
 
-  const createTaskTypeSpecify = async (newTask: ScheduleTaskForm) => {
+  const createTaskTypeSpecify = async (newTask: ScheduleTaskForm, isEdit?: boolean) => {
     if (!newTask.objTime) throw new Error(t("TXT_CODE_349edc57"));
     const time = newTask.objTime;
     const mm = time.month() + 1;
@@ -37,7 +37,7 @@ export function useSchedule(instanceId: string, daemonId: string) {
     const m = time.minute();
     const s = time.second();
     newTask.time = `${s} ${m} ${h} ${dd} ${mm} *`;
-    await createTask(newTask);
+    return createTask(newTask, isEdit);
   };
 
   const calculateIntervalFromTime = (time: string): string[] => {
@@ -100,20 +100,24 @@ export function useSchedule(instanceId: string, daemonId: string) {
     return objTime;
   };
 
-  const { state: createState, execute: create } = scheduleCreate();
-  const createTask = async (newTask: ScheduleTaskForm) => {
+  const { execute: create } = scheduleCreate();
+  /** Creates the task, or replaces the one of the same name. Tells whether that worked. */
+  const createTask = async (newTask: ScheduleTaskForm, isEdit = false) => {
     try {
       if (!newTask.count) newTask.count = -1;
       await create({
+        method: isEdit ? "PUT" : "POST",
         params: {
           daemonId: daemonId,
           uuid: instanceId
         },
         data: newTask
       });
+      return true;
     } catch (err: any) {
       console.error(err);
       reportErrorMsg(err.message);
+      return false;
     }
   };
 
@@ -162,7 +166,6 @@ export function useSchedule(instanceId: string, daemonId: string) {
     parseTaskTime,
 
     createTask,
-    createState,
 
     getScheduleList,
     scheduleListLoading,

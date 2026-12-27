@@ -46,6 +46,7 @@ vi.mock("@/stores/useAppStateStore", async () => {
   };
 });
 
+import { RequestError } from "@/services/apiService";
 import NewSchedule from "../dialogs/NewSchedule.vue";
 import Schedule from "../Schedule.vue";
 
@@ -90,7 +91,7 @@ afterEach(() => {
 });
 
 describe("schedule editor", () => {
-  const edit = async (schedule: object) => {
+  const edit = async (schedule?: object) => {
     wrapper = mount(NewSchedule, {
       props: { daemonId: "node", instanceId: "inst" },
       global: { mocks: { $t: (key: string) => key } },
@@ -116,8 +117,11 @@ describe("schedule editor", () => {
     await edit(task());
     expect(document.querySelector('[data-testid="backup-interval-hint"]')).not.toBeNull();
     await save();
-    expect(mocks.remove).toHaveBeenCalled();
+    expect(mocks.create).toHaveBeenCalledTimes(1);
     expect(mocks.create.mock.calls[0][0].data.time).toBe("600");
+    // The panel replaces the old schedule. Deleted here, it would be lost with a failure.
+    expect(mocks.create.mock.calls[0][0].method).toBe("PUT");
+    expect(mocks.remove).not.toHaveBeenCalled();
   });
 
   it("refuses a shorter interval before the old schedule is deleted", async () => {
@@ -144,6 +148,37 @@ describe("schedule editor", () => {
     expect(mocks.status).not.toHaveBeenCalled();
     await save();
     expect(mocks.remove).not.toHaveBeenCalled();
+  });
+
+  it("keeps the old schedule when the permission was withdrawn after the login", async () => {
+    mocks.isAdmin = false;
+    mocks.settings = { allowUserBackup: true };
+    mocks.status.mockRejectedValue(new RequestError("forbidden", 403));
+    await edit(task());
+    await save();
+    expect(mocks.report).toHaveBeenCalledWith("TXT_CODE_backupSchedule.noPermission");
+    expect(mocks.remove).not.toHaveBeenCalled();
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it("stays open with the input when saving fails, also after a success", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await edit(task());
+    await save();
+    expect(wrapper.emitted("getScheduleList")).toHaveLength(1);
+    wrapper.vm.openDialog(task());
+    await flushPromises();
+    mocks.create.mockRejectedValue(new Error("offline"));
+    await save();
+    expect(mocks.report).toHaveBeenCalledWith("offline");
+    expect(mocks.remove).not.toHaveBeenCalled();
+    expect(wrapper.emitted("getScheduleList")).toHaveLength(1);
+  });
+
+  it("creates a new schedule with POST", async () => {
+    await edit(undefined);
+    await save();
+    expect(mocks.create.mock.calls[0][0].method).toBe("POST");
   });
 
   it("gives the reason of the node", async () => {

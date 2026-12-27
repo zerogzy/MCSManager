@@ -2,6 +2,7 @@
 import { useSchedule } from "@/hooks/useSchedule";
 import { t } from "@/lang/i18n";
 import { backupStatus, isBackupRefusal } from "@/services/apis/backup";
+import { RequestError } from "@/services/apiService";
 import { useAppStateStore } from "@/stores/useAppStateStore";
 import { refusalText } from "@/tools/backupReasons";
 import { reportErrorMsg } from "@/tools/validator";
@@ -34,9 +35,7 @@ const {
   createTaskTypeSpecify,
   calculateIntervalFromTime,
   calculateTimeFromCycle,
-  parseTaskTime,
-  createState,
-  deleteSchedule
+  parseTaskTime
 } = useSchedule(props.instanceId, props.daemonId);
 
 const parseTime = {
@@ -88,6 +87,10 @@ const checkBackup = async () => {
     if (isBackupRefusal(value)) setReason(refusalText(value.code, value.detail), true);
     else if (value?.storage === "notConfigured") setReason(refusalText("notConfigured"), false);
   } catch (err) {
+    // The permission is read when the user logs in and can have been withdrawn since.
+    if (err instanceof RequestError && err.status === 403) {
+      return setReason(t("TXT_CODE_backupSchedule.noPermission"), true);
+    }
     // The panel checks again when the schedule is saved.
     console.error(err);
   }
@@ -95,7 +98,7 @@ const checkBackup = async () => {
 
 const hasBackup = () => newTask.actions.some((v) => v.type === ScheduleActionTypeEnum.Backup);
 
-/** Editing deletes the old schedule first, so a refusal has to be found before. */
+/** Says why the schedule cannot be saved before the panel is asked. */
 const assertBackupAllowed = async () => {
   if (!hasBackup()) return;
   await backupCheck;
@@ -136,9 +139,9 @@ const defaultTask: ScheduleTaskForm = {
 let newTask = reactive<ScheduleTaskForm>(_.cloneDeep(defaultTask));
 
 const create = {
-  [ScheduleCreateType.INTERVAL]: (newTask: ScheduleTaskForm) => createTaskTypeInterval(newTask),
-  [ScheduleCreateType.CYCLE]: (newTask: ScheduleTaskForm) => createTaskTypeCycle(newTask),
-  [ScheduleCreateType.SPECIFY]: (newTask: ScheduleTaskForm) => createTaskTypeSpecify(newTask)
+  [ScheduleCreateType.INTERVAL]: createTaskTypeInterval,
+  [ScheduleCreateType.CYCLE]: createTaskTypeCycle,
+  [ScheduleCreateType.SPECIFY]: createTaskTypeSpecify
 };
 
 const getInputPlaceholder = (action: ScheduleAction) => {
@@ -154,9 +157,7 @@ const submit = async () => {
   try {
     isLoading.value = true;
     await assertBackupAllowed();
-    if (editMode.value) await deleteSchedule(newTask.name, false);
-    await create[newTask.type](newTask);
-    if (createState.value) {
+    if (await create[newTask.type](newTask, editMode.value)) {
       emit("getScheduleList");
       notification.success({
         message: editMode.value ? t("TXT_CODE_d3de39b4") : t("TXT_CODE_d28c05df")

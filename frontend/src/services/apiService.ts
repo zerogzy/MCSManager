@@ -28,6 +28,16 @@ interface PacketProtocol<T> {
   time: number;
 }
 
+/** The panel answered with an error. */
+export class RequestError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number
+  ) {
+    super(message);
+  }
+}
+
 class ApiService {
   private readonly event = new EventEmitter();
   private readonly responseMap = new Map<string, ResponseDataRecord>();
@@ -117,7 +127,8 @@ class ApiService {
       if (axiosErr?.response?.data) {
         const protocol = axiosErr?.response?.data as IPanelResponseProtocol;
         if (protocol.data && protocol.status !== 200) {
-          this.throwRequestError(reqId, String(protocol.data));
+          const status = axiosErr.response.status;
+          this.throwRequestError(reqId, new RequestError(String(protocol.data), status));
           return;
         }
       }

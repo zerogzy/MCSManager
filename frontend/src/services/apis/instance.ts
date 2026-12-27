@@ -455,6 +455,7 @@ export const scheduleDelete = useDefineApi<
   url: "/api/protected_schedule"
 });
 
+/** With the method PUT it replaces the schedule of the same name. */
 export const scheduleCreate = useDefineApi<
   {
     params: {
