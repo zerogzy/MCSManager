@@ -10,6 +10,7 @@ import {
   getPublicBackupStorage,
   saveBackupStorage
 } from "../service/backup/storage_settings";
+import { checkBackupOutdated } from "../service/backup/support";
 import { pushBackupStorageToAll, testBackupStorage } from "../service/backup/sync";
 import { getOperationLoggerOperator, operationLogger } from "../service/operation_logger";
 import RemoteRequest from "../service/remote_command";
@@ -71,7 +72,7 @@ router.post(
   async (ctx) => {
     const service = RemoteServiceSubsystem.getInstance(String(ctx.query.daemonId));
     // A node without backup support has no backups to lose.
-    if (service?.available && !service.supportsBackup) {
+    if (service?.available && (await checkBackupOutdated(service))) {
       ctx.body = { storage: "notConfigured", instances: [] };
       return;
     }

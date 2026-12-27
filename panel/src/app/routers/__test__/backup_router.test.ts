@@ -212,6 +212,20 @@ describe("nodes", () => {
     expect(m.request).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["answers when the features were read by then", { supportsBackup: true }, { accepted: true }],
+    ["asks the node when they stay unknown", { featuresUnknown: true }, { accepted: true }],
+    ["refuses an old node", {}, { accepted: false, code: "nodeOutdated" }]
+  ])("features that could not be read: %s", async (_, features, answer) => {
+    const service: any = { available: true, supportsBackup: false, featuresUnknown: true };
+    service.refreshFeatures = vi.fn(async () =>
+      Object.assign(service, { featuresUnknown: false }, features)
+    );
+    m.services.set("n1", service);
+    expect((await call("user", "GET", on("/status"))).data).toMatchObject(answer);
+    expect(service.refreshFeatures).toHaveBeenCalledTimes(1);
+  });
+
   it("passes the query on and cannot be pointed at another instance by the body", async () => {
     await call("user", "GET", on("/files", "&backupId=b1&folder=world%2Fregion&page=2"));
     expect(m.request).toHaveBeenLastCalledWith(
@@ -370,6 +384,16 @@ describe("storage settings", () => {
       secretKey: "stored-secret"
     });
     expect(m.save).not.toHaveBeenCalled();
+  });
+
+  it("a node whose features are unknown is asked for its backups", async () => {
+    Object.assign(m.services.get("n1"), {
+      supportsBackup: false,
+      featuresUnknown: true,
+      refreshFeatures: async () => {}
+    });
+    await call("admin", "POST", "/backup/summary?daemonId=n1", { uuids: ["i1"] });
+    expect(m.request).toHaveBeenCalledWith("backup/summary", { instanceUuids: ["i1"] });
   });
 
   it("a node without backup support has nothing to summarize", async () => {

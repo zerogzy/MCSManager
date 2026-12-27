@@ -1,6 +1,7 @@
 import RemoteRequest from "../remote_command";
 import RemoteServiceSubsystem from "../remote_service";
 import { GLOBAL_INSTANCE_UUID } from "../sftp/entitlements";
+import { checkBackupOutdated } from "./support";
 
 /** The daemon first asks the storage (3 s) and checks the files on disk. */
 const ACTION_TIMEOUT_MS = 15 * 1000;
@@ -29,7 +30,7 @@ export async function requestBackup<T = any>(
   }
   const service = RemoteServiceSubsystem.getInstance(daemonId);
   if (!service?.available) return { accepted: false, code: "nodeOffline" };
-  if (!service.supportsBackup) return { accepted: false, code: "nodeOutdated" };
+  if (await checkBackupOutdated(service)) return { accepted: false, code: "nodeOutdated" };
   return new RemoteRequest(service).request<T>(
     `backup/${event}`,
     { ...data, instanceUuid },

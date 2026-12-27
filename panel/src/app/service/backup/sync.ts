@@ -4,6 +4,7 @@ import { logger } from "../log";
 import RemoteRequest from "../remote_command";
 import RemoteServiceSubsystem from "../remote_service";
 import { getBackupStorage } from "./storage_settings";
+import { checkBackupOutdated, isBackupOutdated } from "./support";
 
 // Sends the storage settings to the nodes (design D12). Every push replaces the
 // settings of the node as a whole, so a missed one is healed by the next.
@@ -42,6 +43,11 @@ function scheduleRetry(daemonId: string) {
 export async function pushBackupStorage(service: RemoteService): Promise<boolean> {
   const daemonId = service.uuid;
   if (!service.available) return false;
+  // Known only after the first try: the settings are sent before the features are read.
+  if (isBackupOutdated(service)) {
+    clearRetry(daemonId);
+    return false;
+  }
   clearTimeout(retries.get(daemonId)?.timer);
   try {
     await new RemoteRequest(service).request(
@@ -50,6 +56,8 @@ export async function pushBackupStorage(service: RemoteService): Promise<boolean
       REQUEST_TIMEOUT_MS
     );
     clearRetry(daemonId);
+    // The answer proves it, also when the features could not be read.
+    service.supportsBackup = true;
     return true;
   } catch (error: any) {
     // Logged once per run of failures. Older nodes do not know the event.
@@ -72,7 +80,20 @@ async function testNode(
   settings?: BackupStorageSettings
 ): Promise<BackupNodeResult["result"]> {
   if (!service.available) return "offline";
-  if (!service.supportsBackup) return "outdated";
+  if (isBackupOutdated(service)) return "outdated";
+  const result = sendTest(service, settings);
+  if (service.supportsBackup) return result;
+  // The features of the node are not known, for example right after it connected.
+  // An old node never answers the test, so its features are read at the same time.
+  const outdated = checkBackupOutdated(service);
+  const first = await Promise.race([result, outdated.then((v) => (v ? "outdated" : result))]);
+  return first === "failed" && (await outdated) ? "outdated" : first;
+}
+
+async function sendTest(
+  service: RemoteService,
+  settings?: BackupStorageSettings
+): Promise<BackupNodeResult["result"]> {
   try {
     // Without settings the node tests what it has stored, so it must have it first.
     if (!settings && !(await pushBackupStorage(service))) return "failed";

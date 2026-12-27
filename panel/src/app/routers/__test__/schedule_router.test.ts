@@ -59,7 +59,7 @@ beforeEach(() => {
   remote.request.mockResolvedValue(true);
   state.user.permission = 1;
   state.config.allowUserBackup = true;
-  Object.assign(state.node, { available: true, supportsBackup: true });
+  Object.assign(state.node, { available: true, supportsBackup: true, featuresUnknown: false });
 });
 
 const register = (body: Record<string, unknown>) =>
@@ -136,6 +136,31 @@ describe("POST /protected_schedule actions", () => {
     ["a backup every minute", { ...nightly, type: 1, time: "60" }]
   ])("rejects %s without forwarding", async (_, body) => {
     const res = await register(body);
+    expect(res.status).toBe(500);
+    expect(((await res.json()) as any).data).not.toContain("TXT_CODE_");
+    expect(remote.request).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["accepts", true, 200],
+    ["rejects", false, 500]
+  ])("%s a backup when the features could only be read now (%s)", async (_, supports, status) => {
+    Object.assign(state.node, {
+      supportsBackup: false,
+      featuresUnknown: true,
+      refreshFeatures: async () =>
+        Object.assign(state.node, { supportsBackup: supports, featuresUnknown: false })
+    });
+    expect((await register(nightly)).status).toBe(status);
+  });
+
+  it("rejects a backup while it is unknown whether the node can do it", async () => {
+    Object.assign(state.node, {
+      supportsBackup: false,
+      featuresUnknown: true,
+      refreshFeatures: async () => {}
+    });
+    const res = await register(nightly);
     expect(res.status).toBe(500);
     expect(((await res.json()) as any).data).not.toContain("TXT_CODE_");
     expect(remote.request).not.toHaveBeenCalled();

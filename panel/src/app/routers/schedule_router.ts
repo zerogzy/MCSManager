@@ -10,6 +10,7 @@ import { $t } from "../i18n";
 import permission from "../middleware/permission";
 import validator from "../middleware/validator";
 import { canUseBackups } from "../service/backup/access";
+import { checkBackupOutdated } from "../service/backup/support";
 import { getInstanceNameSafely } from "../service/instance_name_service";
 import { getOperationLoggerOperator, operationLogger } from "../service/operation_logger";
 import { getUserFromCtx, getUserUuid } from "../service/passport_service";
@@ -97,8 +98,12 @@ router.post(
         }
         // An older node would accept the task and then do nothing.
         const service = RemoteServiceSubsystem.getInstance(daemonId);
-        if (service?.available && !service.supportsBackup) {
-          throw new Error($t("TXT_CODE_backup.nodeOutdated"));
+        if (service?.available) {
+          if (await checkBackupOutdated(service)) {
+            throw new Error($t("TXT_CODE_backup.nodeOutdated"));
+          }
+          // Still not known: the same text as for any other request without an answer.
+          if (!service.supportsBackup) throw new Error($t("TXT_CODE_bd99b64e"));
         }
       }
 

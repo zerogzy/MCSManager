@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { services, requests, config, events } = vi.hoisted(() => ({
   services: new Map<string, any>(),
@@ -146,4 +146,48 @@ it("reports a result for every node, sending the saved settings first", async ()
     "backup/storage",
     "backup/storage_test"
   ]);
+});
+
+describe("a node whose features could not be read", () => {
+  /** `features` is what the node reports when it is asked again, undefined for no answer. */
+  const unread = (uuid: string, features?: string[], extra = {}) => {
+    const service = node(uuid, { supportsBackup: false, featuresUnknown: true, ...extra });
+    service.refreshFeatures = vi.fn(async () => {
+      if (!features) return;
+      service.supportsBackup = features.includes("instance-backup");
+      service.featuresUnknown = false;
+    });
+    services.set(uuid, service);
+    return service;
+  };
+  const sent = (event: string) =>
+    requests.filter((r) => r.event === event).map((r) => r.daemonId);
+
+  it.each([undefined, ["instance-backup"]])("gets saved settings (%s)", async (features) => {
+    const service = unread("n1", features);
+    expect(await testBackupStorage()).toEqual([{ daemonId: "n1", name: "N1", result: "ok" }]);
+    expect(sent("backup/storage")).toEqual(["n1"]);
+    // The backup pages of this node work from now on.
+    expect(service.supportsBackup).toBe(true);
+  });
+
+  it("learns that the settings were cleared, unlike an old node", async () => {
+    unread("n1");
+    services.set("old", node("old", { supportsBackup: false }));
+    await pushBackupStorageToAll();
+    expect(sent("backup/storage")).toEqual(["n1"]);
+  });
+
+  it("is outdated when it reports no backups, and is not asked again", async () => {
+    unread("n1", [], { fail: true });
+    expect((await testBackupStorage())[0].result).toBe("outdated");
+    const count = requests.length;
+    await vi.advanceTimersByTimeAsync(RETRY_MAX_MS * 3);
+    expect(requests).toHaveLength(count);
+  });
+
+  it("is reported as failed when it does not answer at all", async () => {
+    unread("n1", undefined, { fail: true });
+    expect((await testBackupStorage())[0].result).toBe("failed");
+  });
 });

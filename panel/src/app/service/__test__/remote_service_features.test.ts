@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const responses = vi.hoisted(() => ({ overview: undefined as unknown, overviewError: false }));
+const responses = vi.hoisted(() => ({
+  overview: undefined as unknown,
+  overviewError: false,
+  /** Answers that arrive later, in the order of the requests. */
+  late: [] as Promise<unknown>[]
+}));
 
 vi.mock("../log", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
@@ -11,6 +16,8 @@ vi.mock("../remote_command", () => ({
     async request(event: string) {
       if (event === "auth") return true;
       if (event === "info/overview") {
+        const late = responses.late.shift();
+        if (late) return late;
         if (responses.overviewError) throw new Error("timeout");
         return responses.overview;
       }
@@ -87,4 +94,55 @@ describe("RemoteService.supportsBackup", () => {
     svc.disconnect();
     expect(svc.supportsBackup).toBe(false);
   });
+});
+
+describe("RemoteService.featuresUnknown", () => {
+  beforeEach(() => {
+    responses.overview = { features: ["instance-backup"] };
+    responses.overviewError = false;
+  });
+
+  it("tells a failed request from a node without the feature, and can be repeated", async () => {
+    responses.overviewError = true;
+    const svc = makeService();
+    await svc.auth();
+    expect([svc.supportsBackup, svc.featuresUnknown]).toEqual([false, true]);
+    responses.overviewError = false;
+    await svc.refreshFeatures();
+    expect([svc.supportsBackup, svc.featuresUnknown]).toEqual([true, false]);
+
+    responses.overview = { version: "old" };
+    const old = makeService();
+    await old.auth();
+    expect([old.supportsBackup, old.featuresUnknown]).toEqual([false, false]);
+  });
+
+  it("asks the node once for questions at the same time", async () => {
+    const answer = Promise.withResolvers<unknown>();
+    responses.late = [answer.promise];
+    const svc = makeService();
+    const first = svc.refreshFeatures();
+    expect(svc.refreshFeatures()).toBe(first);
+    answer.resolve(responses.overview);
+    await first;
+    expect(svc.supportsBackup).toBe(true);
+  });
+
+  it.each(["fails", "answers"])(
+    "ignores a request of the previous connection that %s later",
+    async (end) => {
+      const lost = Promise.withResolvers<unknown>();
+      responses.late = [lost.promise];
+      const svc = makeService();
+      const first = svc.auth();
+      await vi.waitFor(() => expect(responses.late).toHaveLength(0));
+      await (svc as any).onDisconnect();
+      await svc.auth();
+      expect(svc.supportsBackup).toBe(true);
+      if (end === "fails") lost.reject(new Error("timeout"));
+      else lost.resolve({ features: [] });
+      await first;
+      expect([svc.supportsBackup, svc.featuresUnknown]).toEqual([true, false]);
+    }
+  );
 });

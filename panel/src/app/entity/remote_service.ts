@@ -25,6 +25,9 @@ export default class RemoteService {
   public supportsTrend: boolean = false;
   // The same for the "instance-backup" feature
   public supportsBackup: boolean = false;
+  // The node is connected, but its features could not be read (yet)
+  public featuresUnknown: boolean = false;
+  private featureRequest?: Promise<void>;
   public socket?: Socket;
   public readonly instanceStream = new InstanceStreamListener();
   public config: RemoteServiceConfig;
@@ -107,6 +110,7 @@ export default class RemoteService {
       const res = await new RemoteRequest(this).request("auth", this.config.apiKey, 5000, true);
       if (res === true) {
         this.available = true;
+        this.featuresUnknown = true;
         await this.setLanguage();
         logger.info($t("TXT_CODE_daemonInfo.authSuccess", { v: daemonInfo }));
         RemoteService.events.emit("authenticated", this);
@@ -126,17 +130,34 @@ export default class RemoteService {
 
   // Reads the node's optional features once per authenticated connection
   // (design.md §5). A node that does not report them is treated as outdated.
-  public async refreshFeatures() {
-    try {
-      const info = await new RemoteRequest(this).request("info/overview", undefined, 10000);
-      const features: unknown = info?.features;
-      this.supportsTrend = Array.isArray(features) && features.includes(INSTANCE_TREND_FEATURE);
-      this.supportsBackup = Array.isArray(features) && features.includes(INSTANCE_BACKUP_FEATURE);
-    } catch (error: any) {
-      this.supportsTrend = false;
-      this.supportsBackup = false;
-      logger.warn(`Cannot read the features of node ${this.getDaemonInfo()}: ${error?.message}`);
-    }
+  // When the request fails they stay unknown, and it can be repeated.
+  public refreshFeatures(timeout = 10000): Promise<void> {
+    if (this.featureRequest) return this.featureRequest;
+    const request: Promise<void> = new RemoteRequest(this)
+      .request("info/overview", undefined, timeout)
+      .then((info) => {
+        // An answer that belongs to an earlier connection says nothing about this one.
+        if (this.featureRequest !== request) return;
+        const features: unknown = info?.features;
+        this.supportsTrend = Array.isArray(features) && features.includes(INSTANCE_TREND_FEATURE);
+        this.supportsBackup = Array.isArray(features) && features.includes(INSTANCE_BACKUP_FEATURE);
+        this.featuresUnknown = false;
+      })
+      .catch((error: any) => {
+        logger.warn(`Cannot read the features of node ${this.getDaemonInfo()}: ${error?.message}`);
+      })
+      .finally(() => {
+        if (this.featureRequest === request) this.featureRequest = undefined;
+      });
+    this.featureRequest = request;
+    return request;
+  }
+
+  private forgetFeatures() {
+    this.supportsTrend = false;
+    this.supportsBackup = false;
+    this.featuresUnknown = false;
+    this.featureRequest = undefined;
   }
 
   public emit(event: string, data?: any) {
@@ -145,8 +166,7 @@ export default class RemoteService {
 
   private async onDisconnect() {
     this.available = false;
-    this.supportsTrend = false;
-    this.supportsBackup = false;
+    this.forgetFeatures();
   }
 
   private async onConnect() {
@@ -165,8 +185,7 @@ export default class RemoteService {
     }
     this.socket = undefined;
     this.available = false;
-    this.supportsTrend = false;
-    this.supportsBackup = false;
+    this.forgetFeatures();
   }
 
   refreshReconnect() {
