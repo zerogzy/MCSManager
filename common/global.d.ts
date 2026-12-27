@@ -393,6 +393,8 @@ declare global {
     backups: IBackupEntry[];
     usedBytes: number;
     settings: { scope: IBackupScope; keep: number; limitGb: number };
+    /** Failed backups left data, which the next backup frees when it needs the space. */
+    leftover: boolean;
     task?: IBackupTask;
     /** The last backup failed and none succeeded since. */
     lastFailure?: IBackupFailureInfo;

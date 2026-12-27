@@ -290,6 +290,8 @@ class InstanceControlSubsystem {
         if (actionType === ScheduleActionTypeEnum.Backup) {
           // Waits for the end and never throws; failures appear on the backup page.
           await backupService.runScheduledBackup(instanceUuid);
+          // Nothing may start any more: the instances are about to be ended.
+          if (backupService.isShutdown()) return;
           // The instance can be deleted in that time.
           if (InstanceSubsystem.getInstance(instanceUuid) !== instance) return;
           continue;

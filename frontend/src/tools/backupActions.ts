@@ -44,7 +44,10 @@ export function backupActionReason(
   if (instanceStatus === INSTANCE_STATUS_CODE.BUSY) return refusalText("instanceBusy");
   if (action === "backup") {
     if (status.unfinished) return refusalText("restoreUnfinished");
-    if (status.usedBytes >= status.settings.limitGb * GB) return refusalText("limitReached");
+    // The node first frees what failed backups left, and refuses if that is not enough.
+    if (status.usedBytes >= status.settings.limitGb * GB && !status.leftover) {
+      return refusalText("limitReached");
+    }
   }
   if (action === "clear" && !status.backups.length && !status.usedBytes) {
     return t("TXT_CODE_backupPage.empty");

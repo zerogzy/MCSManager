@@ -53,6 +53,8 @@ export class InstanceBackupState {
 
   /** Bucket and folder that `backups` and `usedBytes` belong to. */
   location = "";
+  /** The same with the server, to notice another one with the same names. */
+  address = "";
   backups: BackupEntry[] = [];
   usedBytes = 0;
   /** Failed or cancelled backups left data that the next task reclaims. */

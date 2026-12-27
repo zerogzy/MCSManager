@@ -83,6 +83,7 @@ async function createBackupLab() {
     const folder = (uuid: string) => path.join(dir, "storage", name, uuid);
     return {
       location: name,
+      address: `server/${name}`,
       secrets: ["TOPSECRET"],
       result: "ok" as "ok" | "unreachable" | "denied" | "noBucket",
       deleteError: undefined as Error | undefined,

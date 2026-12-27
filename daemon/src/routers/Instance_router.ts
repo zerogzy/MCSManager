@@ -387,7 +387,10 @@ routerApp.on("instance/delete", async (ctx, data) => {
     const targets = instanceUuids.map((instanceUuid: string) => {
       const instance = InstanceSubsystem.getInstance(instanceUuid);
       if (!instance) throw new Error($t("TXT_CODE_3bfb9e04"));
-      if (instance.status() !== Instance.STATUS_STOP) throw new Error($t("TXT_CODE_fb547313"));
+      // An instance whose backups were just deleted is busy until this request.
+      if (instance.status() !== Instance.STATUS_STOP && !backupService.isPurged(instanceUuid)) {
+        throw new Error($t("TXT_CODE_fb547313"));
+      }
       return {
         instanceUuid: instance.instanceUuid,
         nickname: instance.config.nickname

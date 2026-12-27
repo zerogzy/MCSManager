@@ -25,6 +25,7 @@ const status = (overrides: Partial<IBackupStatus> = {}): IBackupStatus => ({
   ],
   usedBytes: GB,
   settings: { scope: { mode: "all", items: [] }, keep: 7, limitGb: 50 },
+  leftover: false,
   diskLimitBytes: 0,
   ...overrides
 });

@@ -31,6 +31,47 @@ describe("the list follows the storage", () => {
     expect((await t.service.status(t.instance)).backups).toEqual(before.backups);
   });
 
+  it("is not overwritten by a listing that waited while a backup ran", async () => {
+    await backup();
+    const others = ["b", "c"].map((v) => t.lab.addInstance(`${t.uuid}${v}`));
+    for (const other of others) {
+      writeFiles(other.absoluteCwdPath(), { a: "a" });
+      await t.service.startBackup(other);
+      await idle(other);
+    }
+    t.service = t.lab.createService();
+    const turn = Promise.withResolvers<void>();
+    const end = Promise.withResolvers<void>();
+    let early = true;
+    t.lab.intercept = async (options, run) => {
+      const own = options.repository.url.endsWith(t.uuid);
+      const command = options.args[4];
+      if (command === "snapshots" && !own) await turn.promise;
+      const result = await run();
+      if (own && command === "backup") early = false;
+      // Read before the new backup, answered after it is in the list.
+      if (own && command === "snapshots" && early) await end.promise;
+      return result;
+    };
+    // Both places for listings are taken, so the one of this instance waits.
+    for (const other of others) await t.service.status(other);
+    await until(() => ran("snapshots") >= 2);
+    await t.service.status(t.instance);
+    const run = t.lab.intercept;
+    t.lab.intercept = async (options, real) => {
+      if (options.args[4] === "backup") {
+        turn.resolve();
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+      }
+      return run(options, real);
+    };
+    await t.service.startBackup(t.instance);
+    await until(() => !t.service.isActive(t.uuid));
+    end.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect((await t.service.status(t.instance)).backups).toHaveLength(2);
+  });
+
   it("does not count a backup that a crash interrupted", async () => {
     await backup();
     const store = path.join(t.lab.dir, `data/InstanceBackup/${t.uuid}.json`);
@@ -46,7 +87,6 @@ describe("the list follows the storage", () => {
 
     t.service = t.lab.createService();
     t.service.recover();
-    await until(() => ran("snapshots") > 4);
     const status = await t.service.status(t.instance);
     expect(status.lastFailure?.reason).toBe("nodeRestarted");
     await synced(1);
@@ -103,15 +143,22 @@ describe("browsing", () => {
     await backup();
     const { backups } = await backup();
     let listed: string[] | undefined;
+    const recorded: number[] = [];
+    const store = path.join(t.lab.dir, `data/InstanceBackup/${t.uuid}.json`);
+    const pid = () => fs.readJsonSync(store).operation.pid;
     writeFiles(t.ws, { a: "a" });
     t.lab.intercept = async (options, run) => {
       if (options.args[4] !== "forget") return run();
-      const deletion = run();
+      // The next start of the daemon has to find this process, not the listing.
+      options.onSpawn?.(4711);
+      recorded.push(pid());
       listed = await names(backups[0].id);
-      return deletion;
+      recorded.push(pid());
+      return run();
     };
     await t.service.startDelete(t.instance, backups[1].id);
     await idle();
     expect(listed).toEqual(["default"]);
+    expect(recorded).toEqual([4711, 4711]);
   });
 });

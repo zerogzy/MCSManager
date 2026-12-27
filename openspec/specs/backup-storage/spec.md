@@ -71,11 +71,15 @@ Saving SHALL succeed even if a node cannot reach the storage. After saving, and 
 - **THEN** the result says that the storage refused access
 
 ### Requirement: Changing or Clearing the Storage
-Changing the bucket or folder while a configuration exists SHALL require a confirmation that existing backups are not moved and will not be visible. Changing only the address or the keys SHALL NOT ask. An administrator SHALL be able to clear the settings after a confirmation that says that backups and restores stop working on all instances and that the backups in the bucket are not deleted. After the previous bucket and folder are configured again, the backups there SHALL be listed again.
+Changing the bucket or folder while a configuration exists SHALL require a confirmation that existing backups are not moved and will not be visible. Changing only the address or the keys SHALL NOT ask. After the address changed, the node SHALL read the list of an instance from the storage again before it relies on it; when the data stayed on the previous server, the instance SHALL be deletable, and the confirmation SHALL say that data remains elsewhere. An administrator SHALL be able to clear the settings after a confirmation that says that backups and restores stop working on all instances and that the backups in the bucket are not deleted. After the previous bucket and folder are configured again, the backups there SHALL be listed again.
 
 #### Scenario: Bucket changed and changed back
 - **WHEN** an administrator changes the bucket, confirms, and later sets the previous bucket again
 - **THEN** the backup page first shows an empty list and afterwards the earlier backups
+
+#### Scenario: Another server with the same bucket name
+- **WHEN** an administrator changes the address to a server whose bucket has the same name and holds no backups
+- **THEN** the backup page shows an empty list, and changing the address back shows the earlier backups again
 
 #### Scenario: Settings cleared
 - **WHEN** an administrator clears the settings

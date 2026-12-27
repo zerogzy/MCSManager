@@ -98,6 +98,21 @@ describe("failures", () => {
     expect(t.lab.commands).toEqual([]);
   });
 
+  it("does not take a list that did not arrive for an empty one", async () => {
+    await backup();
+    const { backups } = await backup();
+    t.lab.intercept = async (options, run) =>
+      options.args[4] === "snapshots"
+        ? { code: 0, stderr: "", cancelled: false, stalled: false }
+        : run();
+    await t.service.startDelete(t.instance, backups[1].id);
+    await t.idle();
+    const status = await t.service.status(t.instance);
+    expect(status.taskError).toMatchObject({ kind: "delete", reason: "unknown" });
+    expect(status.backups).toEqual(backups);
+    expect(fs.readdirSync(path.join(t.lab.storage!.folder(t.uuid), "snapshots"))).toHaveLength(2);
+  });
+
   it("unlocks and repeats a command when the repository is locked", async () => {
     await backup();
     let locked = true;

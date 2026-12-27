@@ -68,7 +68,7 @@ The daemon SHALL track every instance in exactly one of the states BUSY (-1), ST
 - **THEN** the command fails with a reason that points to the backup page, and the state is unchanged
 
 ### Requirement: Instance Creation and Deletion
-The daemon SHALL create instances with a fresh dashless UUID v4 and persist their configuration. Deletion SHALL be accepted only when every targeted instance is stopped, and SHALL remove the instance's configuration, its scheduled tasks, its recorded resource history, its backups, and optionally its workspace files. Backups SHALL be deleted first, with or without file removal; the instance SHALL be removed only after nothing of it remains in the backup storage. While the storage is configured but unreachable or refuses access, an instance that has data there SHALL NOT be deleted; the other instances of the same request SHALL still be deleted. When no storage is configured, deletion SHALL proceed and leave the bucket untouched. An instance without data in the storage SHALL be deletable regardless of the storage. The confirmation SHALL state how many backups will be deleted, and SHALL name the instances that cannot be deleted and why. The panel SHALL remove a deleted instance from every user's assignment list.
+The daemon SHALL create instances with a fresh dashless UUID v4 and persist their configuration. Deletion SHALL be accepted only when every targeted instance is stopped, and SHALL remove the instance's configuration, its scheduled tasks, its recorded resource history, its backups, and optionally its workspace files. Backups SHALL be deleted first, with or without file removal; the instance SHALL be removed only after nothing of it remains in the backup storage. From the start of the deletion of the backups until the instance is removed, the instance SHALL NOT be startable; if it is not removed within 10 minutes after its backups are gone, it SHALL become usable again. The deletion of the backups of an instance that is being deleted SHALL NOT be cancellable, also while it is queued. While the storage is configured but unreachable or refuses access, an instance that has data there SHALL NOT be deleted; the other instances of the same request SHALL still be deleted. When no storage is configured, deletion SHALL proceed and leave the bucket untouched. An instance without data in the storage SHALL be deletable regardless of the storage. The confirmation SHALL state how many backups will be deleted, and SHALL name the instances that cannot be deleted and why. The panel SHALL remove a deleted instance from every user's assignment list.
 
 #### Scenario: Deleting a running instance is refused
 - **WHEN** a delete request targets an instance that is running
@@ -93,6 +93,10 @@ The daemon SHALL create instances with a fresh dashless UUID v4 and persist thei
 #### Scenario: Deleting the backups fails halfway
 - **WHEN** the storage becomes unreachable while the backups of an instance are being deleted
 - **THEN** the instance is preserved, can be deleted again later, and the backup page shows the backups that still exist
+
+#### Scenario: Instance is not started between the two steps
+- **WHEN** the backups of an instance that is being deleted are gone and a schedule tries to start the instance before it is removed
+- **THEN** the instance does not start and is then removed
 
 #### Scenario: Storage settings were cleared
 - **WHEN** an instance with backups is deleted after an administrator cleared the storage settings

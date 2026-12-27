@@ -1,6 +1,6 @@
 // Stand-in for the restic binary in runner tests. The behaviour is the argument
-// after the fixed `--insecure-no-password`.
-const mode = process.argv[3];
+// after the two fixed options.
+const mode = process.argv[4];
 const status = (bytes_done, seconds) =>
   console.log(
     JSON.stringify({
@@ -18,7 +18,7 @@ if (mode === "env") {
   console.log(JSON.stringify({ message_type: "env", env: process.env }));
 } else if (mode === "exit") {
   console.error("Fatal: something with SECRET happened");
-  process.exitCode = Number(process.argv[4]);
+  process.exitCode = Number(process.argv[5]);
 } else if (mode === "stderr") {
   process.stderr.write("a".repeat(200 * 1024) + "END");
 } else if (mode === "counters") {

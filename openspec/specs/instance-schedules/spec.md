@@ -45,7 +45,7 @@ The daemon SHALL enforce at most 8 schedule tasks per instance, at most 10 actio
 - **THEN** the registration succeeds
 
 ### Requirement: Schedule Action Execution
-When a schedule fires, the daemon SHALL execute its actions sequentially with no enforced gap between known action types. Each action SHALL apply only when its precondition holds: start only from stopped, stop only when running, restart when running or stopped, command only when running, kill always; delay SHALL pause the action chain; backup when the instance is running or stopped. The next action after a backup SHALL start only when the backup has ended. A backup that fails SHALL be reported on the backup page only, and the remaining actions SHALL still run. A backup SHALL be skipped without a failure when the instance is busy, has an unfinished restore, or already has a backup or restore running or queued. A scheduled backup SHALL wait in the node's queue for at most 1 hour and then fail. A firing of a schedule that contains a backup SHALL be skipped while the previous firing of the same schedule is still running. An error in any other action SHALL skip the remaining actions of that firing but SHALL NOT unregister the task (current behavior).
+When a schedule fires, the daemon SHALL execute its actions sequentially with no enforced gap between known action types. Each action SHALL apply only when its precondition holds: start only from stopped, stop only when running, restart when running or stopped, command only when running, kill always; delay SHALL pause the action chain; backup when the instance is running or stopped. The next action after a backup SHALL start only when the backup has ended. A backup that fails SHALL be reported on the backup page only, and the remaining actions SHALL still run. A backup SHALL be skipped without a failure when the instance is busy, has an unfinished restore, or already has a backup or restore running or queued. A scheduled backup SHALL wait in the node's queue for at most 1 hour and then fail. A firing of a schedule that contains a backup SHALL be skipped while the previous firing of the same schedule is still running. An error in any other action SHALL skip the remaining actions of that firing but SHALL NOT unregister the task (current behavior). When a backup action ends because the daemon is shutting down, the remaining actions of that firing SHALL NOT run.
 
 #### Scenario: Conditional actions skip safely
 - **WHEN** a schedule whose first action is stop fires on an already stopped instance
@@ -66,6 +66,10 @@ When a schedule fires, the daemon SHALL execute its actions sequentially with no
 #### Scenario: Server starts again after a failed backup
 - **WHEN** a schedule "stop, backup, start" fires and the backup fails because the storage is unreachable
 - **THEN** the failure appears on the backup page and the instance is started
+
+#### Scenario: Daemon shuts down during a scheduled backup
+- **WHEN** the daemon is shut down while a schedule "stop, backup, start" is backing up
+- **THEN** the backup ends and the instance is not started
 
 #### Scenario: Start waits for the backup
 - **WHEN** a schedule "backup, command" fires and the backup takes three minutes

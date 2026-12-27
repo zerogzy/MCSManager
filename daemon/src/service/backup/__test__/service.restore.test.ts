@@ -64,6 +64,22 @@ describe("content", () => {
     expect(readFiles(t.ws)).toEqual({ "world/a": "a", jar: "2", "logs/x": "x" });
   });
 
+  it("stays in a selection scope when a parent folder is selected", async () => {
+    writeFiles(t.ws, { "plugins/a/x": "x", "plugins/a.jar": "1", "plugins/b/y": "y" });
+    const scope = { mode: "include" as const, items: ["plugins/a", "plugins/a.jar"] };
+    const id = (await backup(scope)).backups[0].id;
+    writeFiles(t.ws, { "plugins/a/x": "changed", "plugins/a/new": "n", "plugins/c/z": "z" });
+    await restore(id, ["plugins"]);
+    const kept = { "plugins/b/y": "y", "plugins/c/z": "z" };
+    expect(readFiles(t.ws)).toEqual({ "plugins/a/x": "x", "plugins/a.jar": "1", ...kept });
+
+    const request = { backupId: id, mode: "exact" as const, items: ["plugins/b"] };
+    await expect(t.service.startRestore(t.instance, request)).rejects.toMatchObject({
+      code: "noItems"
+    });
+    expect(t.instance.status()).toBe(0);
+  });
+
   it("takes names literally", async () => {
     const files = Object.fromEntries(
       [...DIFFICULT_NAMES, ...SIMILAR_NAMES].map((name) => [`mods/${name}`, name])

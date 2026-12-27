@@ -81,11 +81,15 @@ Each instance SHALL keep the newest N backups, where N is a setting from 1 to 10
 - **THEN** all seven backups remain
 
 ### Requirement: Storage Limit
-Each instance SHALL have a storage limit counted in the space its backups really occupy in the storage, including leftovers of failed backups. The default SHALL be 50 GB and SHALL be fixed in code; it MUST NOT appear in the panel settings. Only administrators SHALL be able to change it per instance, to at least 1 GB. When the occupied space has reached the limit, a new backup SHALL be refused before it starts. No estimate SHALL be made beforehand, so one backup may exceed the limit. Lowering the limit MUST NOT delete backups.
+Each instance SHALL have a storage limit counted in the space its backups really occupy in the storage, including leftovers of failed backups. The default SHALL be 50 GB and SHALL be fixed in code; it MUST NOT appear in the panel settings. Only administrators SHALL be able to change it per instance, to at least 1 GB. When the occupied space has reached the limit, a new backup SHALL be refused before it starts; when leftovers are part of that space, the backup SHALL be accepted, SHALL free them first, and SHALL fail with the reason "storage limit reached" if the limit is still reached. No estimate SHALL be made beforehand, so one backup may exceed the limit. Lowering the limit MUST NOT delete backups.
 
 #### Scenario: Limit reached
 - **WHEN** an instance occupies 50 GB with a limit of 50 GB
 - **THEN** the backup button is disabled with the reason, and a scheduled backup fails with the reason "storage limit reached"
+
+#### Scenario: Leftovers do not block backups for good
+- **WHEN** an instance has reached its limit because of the leftovers of a failed backup, and a backup is started
+- **THEN** the leftovers are deleted first, and the backup continues when the occupied space is below the limit
 
 #### Scenario: Limit below one gigabyte is refused
 - **WHEN** an administrator sets the limit to 0
@@ -96,7 +100,7 @@ Each instance SHALL have a storage limit counted in the space its backups really
 - **THEN** the request is refused and the stored limit is unchanged
 
 ### Requirement: Space Reclamation
-Deleting backups, by hand or by retention, SHALL free all data that no remaining backup needs, as part of the same operation. Leftovers of failed or cancelled backups SHALL be freed by the next deletion or successful backup.
+Deleting backups, by hand or by retention, SHALL free all data that no remaining backup needs, as part of the same operation. Leftovers of failed or cancelled backups SHALL be freed by the next deletion or successful backup, and before a backup that would otherwise be refused because of the storage limit.
 
 #### Scenario: No unused data remains after a deletion
 - **WHEN** a backup is deleted and the operation finishes
@@ -114,7 +118,7 @@ A restore SHALL write only into the instance the backup belongs to, and SHALL be
 - **THEN** the restore is refused and no file changes
 
 ### Requirement: Restore Content and Modes
-A user SHALL be able to restore a whole backup or selected files and folders of it, in one of two modes. "Return to the state at backup time" (default) SHALL make the restored area identical to the backup, deleting files that were added since. "Only put back the files in the backup" SHALL overwrite files of the same name and keep all others. In both modes, everything outside the scope of that backup or outside the selection MUST stay unchanged. Restored files SHALL have the owner and permissions they had at backup time, as far as the node's own permissions allow.
+A user SHALL be able to restore a whole backup or selected files and folders of it, in one of two modes. "Return to the state at backup time" (default) SHALL make the restored area identical to the backup, deleting files that were added since. "Only put back the files in the backup" SHALL overwrite files of the same name and keep all others. In both modes, everything outside the scope of that backup or outside the selection MUST stay unchanged, also when a selected folder contains items that the backup does not cover. Restored files SHALL have the owner and permissions they had at backup time, as far as the node's own permissions allow.
 
 #### Scenario: Extra files are deleted
 - **WHEN** `plugins/new.jar` was added after the backup and the whole backup is restored in the default mode
@@ -123,6 +127,10 @@ A user SHALL be able to restore a whole backup or selected files and folders of 
 #### Scenario: Excluded folder survives a whole restore
 - **WHEN** a backup made with `plugins/dynmap` excluded is restored as a whole in the default mode
 - **THEN** the current contents of `plugins/dynmap` are unchanged
+
+#### Scenario: Selected folder is wider than the scope
+- **WHEN** a backup made with only `world/region` selected is restored by selecting `world` in the default mode
+- **THEN** `world/region` is as it was at backup time and everything else in `world` is unchanged
 
 #### Scenario: Items never backed up survive
 - **WHEN** a backup made with only `world` selected is restored as a whole in the default mode
@@ -194,7 +202,15 @@ A node SHALL run at most one backup, restore or backup deletion at a time; other
 - **THEN** the request is refused with the reason
 
 ### Requirement: Progress and Stalled Tasks
-The page SHALL show the progress of a running task and refresh it without user action. A task that makes no progress for 5 minutes SHALL be ended and treated as failed; time spent in the queue SHALL NOT count. A backup or restore SHALL be cancellable while it runs.
+The page SHALL show the progress of a running task and refresh it without user action. A running backup or restore SHALL be the first row of the backup list, from the moment the user starts it, on every page of the list, also when there are no backups, and SHALL NOT count as a backup. The row SHALL show a progress bar without a percentage, and below it the checked files and bytes of a backup, or the restored bytes of a restore, each with the total; while no total is known it SHALL say that files are being checked, and while old backups are removed the bar SHALL stay full. A queued task SHALL be the first row as well, with its kind and the number of tasks ahead and without a bar. A running deletion SHALL NOT have a row; the delete button of each backup being deleted SHALL say so instead, also after the page is reloaded. A task that makes no progress for 5 minutes SHALL be ended and treated as failed; time spent in the queue SHALL NOT count. A backup or restore SHALL be cancellable while it runs.
+
+#### Scenario: Backup is visible at once
+- **WHEN** a user starts a backup
+- **THEN** the first row appears immediately with an empty progress bar and later shows the checked files and bytes
+
+#### Scenario: One backup is being deleted
+- **WHEN** a user deletes one of three backups and reloads the page while the deletion runs
+- **THEN** the delete button of that backup shows "deleting" and the other two do not
 
 #### Scenario: Storage disappears during a backup
 - **WHEN** the storage becomes unreachable during a backup and stays so

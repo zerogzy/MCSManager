@@ -53,6 +53,43 @@ describe("retention and limit", () => {
     expect(status.backups).toHaveLength(1);
   });
 
+  it.each([1, 0])("frees leftovers before it refuses a backup (%i backups)", async (count) => {
+    writeFiles(t.ws, { a: "a" });
+    const storage = t.lab.storage!;
+    const realSize = storage.usedBytes;
+    if (count) await backup();
+    // A failed backup fills the storage up to the limit.
+    let wasted = 0;
+    storage.usedBytes = async (uuid) => (await realSize(uuid)) + wasted;
+    const deleteAll = storage.deleteAll.bind(storage);
+    storage.deleteAll = async (uuid) => {
+      wasted = 0;
+      return deleteAll(uuid);
+    };
+    await t.service.changeSettings(t.instance, { limitGb: 1 });
+    t.lab.intercept = async (options, run) => {
+      if (["prune", "forget"].includes(options.args[4])) wasted = 0;
+      if (options.args[4] !== "backup") return run();
+      return { code: 1, stderr: "broken", cancelled: false, stalled: false };
+    };
+    if (count) t.service = t.lab.createService();
+    await t.service.runScheduledBackup(t.uuid);
+    const failed = await t.service.status(t.instance);
+    expect(failed.lastFailure?.reason).toBe("unknown");
+
+    wasted = 1024 ** 3;
+    await t.service.status(t.instance, true);
+    await until(async () => (await t.service.status(t.instance)).usedBytes >= 1024 ** 3);
+    expect((await t.service.status(t.instance)).leftover).toBe(true);
+    const run = t.lab.intercept;
+    t.lab.intercept = (options, real) =>
+      options.args[4] === "backup" ? real() : run(options, real);
+    const status = await backup();
+    expect(status.lastFailure).toBeUndefined();
+    expect(status.leftover).toBe(false);
+    expect(status.backups).toHaveLength(count + 1);
+  });
+
   it.each([
     { keep: 0 },
     { keep: 101 },

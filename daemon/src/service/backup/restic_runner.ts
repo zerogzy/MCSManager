@@ -136,6 +136,9 @@ export class ResticRunner {
       const [file, ...args] = [
         ...prefix,
         ...this.options.command,
+        // Every repository has its own cache folder. This removes those that were
+        // not used for 30 days, for example of deleted instances.
+        "--cleanup-cache",
         "--insecure-no-password",
         ...options.args
       ];

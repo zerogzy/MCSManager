@@ -203,6 +203,18 @@ describe("deletion", () => {
     expect(system.exists(kept.instanceUuid)).toBe(true);
   });
 
+  it("removes a busy instance only when its backups were just deleted", async () => {
+    instance.status(Instance.STATUS_BUSY);
+    expect((await remove(instance)).status).toBe(500);
+    vi.spyOn(service, "isPurged").mockReturnValue(true);
+    vi.spyOn(service, "prepareInstanceDeletion").mockImplementation(async () => {
+      instance.status(Instance.STATUS_STOP);
+      return { action: "remove" };
+    });
+    expect((await remove(instance)).data.instances).toHaveLength(1);
+    expect(system.exists(instance.instanceUuid)).toBe(false);
+  });
+
   it("removes the backup state together with the instance", async () => {
     await service.changeSettings(instance as any, { keep: 3 });
     const file = path.join(dir, `data/InstanceBackup/${instance.instanceUuid}.json`);

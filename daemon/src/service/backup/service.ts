@@ -39,6 +39,7 @@ import {
   type BackupScope,
   type BackupTaskKind,
   type BackupTrigger,
+  type InstanceBackupState,
   type RestoreMode
 } from "./state_store";
 import type { BackupStorage } from "./storage";
@@ -56,6 +57,10 @@ const STOPPING_MAX_WAIT_MS = 10 * 60 * 1000;
 /** For commands that only read or write a few small objects. */
 const QUICK_COMMAND_MS = 60 * 1000;
 const SHUTDOWN_WAIT_MS = 11 * 1000;
+/** The panel waits 6 seconds for the summary, 3 of them can be the connection test. */
+const SUMMARY_WAIT_MS = 2000;
+/** The panel asks every 3 seconds and gives up after about 5 minutes without an answer. */
+const PURGED_HOLD_MS = 10 * 60 * 1000;
 /** Exit code of restic when the repository is locked. */
 const EXIT_LOCKED = 11;
 const MAX_PARALLEL_LISTINGS = 2;
@@ -84,6 +89,7 @@ export interface BackupServiceOptions {
   isContainerRunning(instanceUuid: string): Promise<boolean>;
   store?: InstanceBackupStore;
   scheduleMaxWaitMs?: number;
+  purgedHoldMs?: number;
 }
 
 interface ActiveTask {
@@ -135,6 +141,18 @@ function physicalRoot(instance: Instance) {
   return fs.realpath(instance.absoluteCwdPath());
 }
 
+/**
+ * Limits a selection to the scope. The backup also lists the parent folders of
+ * its items, but holds only a part of their content: "exact" would delete the rest.
+ */
+function withinScope(items: string[], scope: string[]) {
+  return items.flatMap((item) =>
+    scope.some((folder) => isWithin(folder, item))
+      ? [item]
+      : scope.filter((folder) => isWithin(item, folder))
+  );
+}
+
 /** The part of an instance a restore writes (design D5). */
 function restoreArea(entry: BackupEntry, items: string[]): RestoreArea {
   const holes = entry.scope.mode === "exclude" ? entry.scope.items : [];
@@ -142,7 +160,7 @@ function restoreArea(entry: BackupEntry, items: string[]): RestoreArea {
     return { include: entry.scope.mode === "include" ? entry.scope.items : [""], exclude: holes };
   }
   return {
-    include: items,
+    include: entry.scope.mode === "include" ? withinScope(items, entry.scope.items) : items,
     exclude: holes.filter((hole) => items.some((item) => isWithin(item, hole)))
   };
 }
@@ -155,6 +173,10 @@ function restoreFilters({ include, exclude }: RestoreArea) {
     ...include.flatMap((item) => ["--include", pattern(item)]),
     ...exclude.flatMap((item) => ["--include", `!${pattern(item)}`])
   ];
+}
+
+function withoutCurrent(locations: string[], { location, address }: BackupStorage) {
+  return locations.filter((v) => ![location, address, "*"].includes(v));
 }
 
 /** Occupies the task slot of an instance without letting kill or stop end the task. */
@@ -182,6 +204,8 @@ export class BackupService {
   /** Failures of everything but backups. Shown until the next task, not stored. */
   private readonly taskErrors = new Map<string, IBackupFailureInfo & { kind: BackupTaskKind }>();
   private readonly purges = new Map<string, IBackupPurgeStatus>();
+  /** Instances without their backups, held until the panel removes them. */
+  private readonly purged = new Map<string, () => void>();
   private readonly synced = new Set<string>();
   /** Counts the tasks of an instance, to drop a listing that a task overtook. */
   private readonly revisions = new Map<string, number>();
@@ -222,8 +246,13 @@ export class BackupService {
     return {
       restoring: kind === "restore",
       restoreUnfinished: this.isRestoreUnfinished(instanceUuid),
-      deleting: kind === "purge"
+      deleting: kind === "purge" || this.isPurged(instanceUuid)
     };
+  }
+
+  /** The backups are gone and the instance is held for its removal. */
+  isPurged(instanceUuid: string) {
+    return this.purged.has(instanceUuid);
   }
 
   private assertSupported(instance: Instance) {
@@ -293,13 +322,14 @@ export class BackupService {
       backups: visible ? state.backups : [],
       usedBytes: visible ? state.usedBytes : 0,
       settings: this.settings(uuid),
+      leftover: visible && state.leftover,
       task: task && {
         kind: task.kind,
         trigger: task.trigger,
         queued: !this.queue.isRunning(uuid),
         ahead,
         phase: task.phase,
-        cancellable: task.cancellable || !this.queue.isRunning(uuid),
+        cancellable: this.isCancellable(uuid, task),
         backupId: task.backupId,
         ...task.progress
       },
@@ -320,16 +350,17 @@ export class BackupService {
   private async syncInBackground(instance: Instance, storage: BackupStorage) {
     const uuid = instance.instanceUuid;
     if (this.options.component.state !== "ok" || this.queue.isActive(uuid)) return;
-    if (this.synced.has(uuid) && this.store.get(uuid).location === storage.location) return;
+    const { location, address } = this.store.get(uuid);
+    const isSame = location === storage.location && address === storage.address;
+    if (this.synced.has(uuid) && isSame) return;
     this.synced.add(uuid);
     try {
-      await this.listings.run(() =>
-        this.sync({
-          instance,
-          uuid,
-          storage,
-          task: this.newTask("backup", "manual")
-        })
+      await this.listings.run(async () =>
+        // While this waited for its turn, a task can have started, and it can end
+        // before the answer of the storage is written.
+        this.queue.isActive(uuid)
+          ? void this.synced.delete(uuid)
+          : this.sync({ instance, uuid, storage, task: this.newTask("backup", "manual") })
       );
     } catch (error: any) {
       this.synced.delete(uuid);
@@ -443,7 +474,8 @@ export class BackupService {
       });
   }
 
-  private isShutdown() {
+  /** The daemon is exiting: tasks end early, and nothing may be started any more. */
+  isShutdown() {
     return this.shutdownSignal.signal.aborted;
   }
 
@@ -509,7 +541,8 @@ export class BackupService {
           if (!quick) ctx.task.progress = progress;
         },
         onSpawn: (pid) => {
-          if (!this.store.get(ctx.uuid).operation.kind) return;
+          // Browsing is possible during a task and must not hide the process of the task.
+          if (args.includes("--no-lock") || !this.store.get(ctx.uuid).operation.kind) return;
           this.store.update(ctx.uuid, (state) => void (state.operation.pid = pid));
         }
       });
@@ -568,13 +601,14 @@ export class BackupService {
     if (exists && this.store.get(ctx.uuid).needsUnlock) {
       await this.unlock(ctx);
     }
-    if (this.store.get(ctx.uuid).location !== ctx.storage.location) await this.sync(ctx);
+    const { location, address } = this.store.get(ctx.uuid);
+    if (location !== ctx.storage.location || address !== ctx.storage.address) await this.sync(ctx);
     return exists;
   }
 
   private async readRepository(ctx: TaskContext) {
     const { uuid, storage } = ctx;
-    let snapshots: any[] = [];
+    let snapshots: any[] | undefined;
     if (await storage.hasRepository(uuid)) {
       await this.restic(ctx, ["snapshots", "--json", "--no-lock"], {
         quick: true,
@@ -582,8 +616,10 @@ export class BackupService {
           if (Array.isArray(message)) snapshots = message;
         }
       });
+      // "No backups" would let the caller remove the whole repository.
+      if (!snapshots) throw new BackupTaskError("unknown", "", "restic returned no list of backups");
     }
-    return readSnapshots(snapshots, this.store.get(uuid).failedOperations);
+    return readSnapshots(snapshots ?? [], this.store.get(uuid).failedOperations);
   }
 
   /**
@@ -599,16 +635,38 @@ export class BackupService {
     // The instance can be deleted while the storage answers.
     if (this.host && !this.host.getInstance(uuid)) return stale;
     this.store.update(uuid, (state) => {
-      if (state.location !== storage.location) state.leftover = usedBytes > 0;
-      state.location = storage.location;
+      const isOther = this.followStorage(state, storage, (known) =>
+        known.length ? entries.some((v) => known.includes(v.id)) : usedBytes > 0
+      );
+      if (isOther) state.leftover = usedBytes > 0;
       state.backups = entries;
       state.usedBytes = usedBytes;
       if (stale.length) state.leftover = true;
-      state.dataLocations = state.dataLocations.filter((v) => v !== storage.location && v !== "*");
+      state.dataLocations = withoutCurrent(state.dataLocations, storage);
       if (usedBytes > 0) state.dataLocations.push(storage.location);
     });
     this.synced.add(uuid);
     return stale;
+  }
+
+  /**
+   * Makes the state belong to the given storage. The same bucket and folder at
+   * another address can be another server; the known backups tell whether it is.
+   * What stayed on the old one is noted. Returns whether it is another storage.
+   */
+  private followStorage(
+    state: InstanceBackupState,
+    storage: BackupStorage,
+    isThere: (knownIds: string[]) => boolean
+  ) {
+    const { location, address, usedBytes } = state;
+    state.location = storage.location;
+    state.address = storage.address;
+    if (location !== storage.location) return true;
+    if (!address || address === storage.address || !usedBytes) return false;
+    if (isThere(state.backups.map((v) => v.id))) return false;
+    this.addDataLocation(state.dataLocations, address);
+    return true;
   }
 
   /** Removes backups and everything no remaining backup needs, in one step. */
@@ -637,7 +695,10 @@ export class BackupService {
     this.assertIdle(instance);
     const state = this.store.get(instance.instanceUuid);
     if (state.unfinished.length) throw new BackupRefusedError("restoreUnfinished");
-    if (this.limitReached(instance.instanceUuid)) throw new BackupRefusedError("limitReached");
+    // With leftovers the task first frees them and then decides.
+    if (this.limitReached(instance.instanceUuid) && !state.leftover) {
+      throw new BackupRefusedError("limitReached");
+    }
     void this.enqueue(instance, "backup", (ctx) => this.runBackup(ctx));
   }
 
@@ -711,9 +772,25 @@ export class BackupService {
     return { root, scope, args: [...excludes, "."], stdin: undefined };
   }
 
+  /** Frees what failed backups left behind. Returns whether the repository still exists. */
+  private async reclaimLeftovers(ctx: TaskContext) {
+    const { entries, stale } = await this.readRepository(ctx);
+    // Part of a backup: when the daemon dies here, that backup has failed.
+    this.begin(ctx, "backup", "reclaim");
+    ctx.task.phase = "preparing";
+    if (entries.length) await this.forget(ctx, stale);
+    else await this.deleteEverything(ctx);
+    await this.sync(ctx);
+    this.finish(ctx);
+    return entries.length > 0;
+  }
+
   private async runBackup(ctx: TaskContext) {
     const { uuid, instance, storage, task } = ctx;
-    const exists = await this.prepareRepository(ctx);
+    let exists = await this.prepareRepository(ctx);
+    if (this.limitReached(uuid) && this.store.get(uuid).leftover) {
+      exists = await this.reclaimLeftovers(ctx);
+    }
     if (this.limitReached(uuid)) throw new BackupTaskError("limitReached");
     const { scope, keep } = effectiveSettings(this.store.get(uuid));
     const source = await this.backupSource(instance, scope);
@@ -811,6 +888,8 @@ export class BackupService {
     if (instance.asynchronousTask) throw new BackupRefusedError("instanceBusy");
     const entry = this.entry(instance.instanceUuid, request.backupId);
     const area = restoreArea(entry, items);
+    // Nothing of the selection was backed up. Without a filter restic restores everything.
+    if (!area.include.length) throw new BackupRefusedError("noItems");
     if (Buffer.byteLength(restoreFilters(area).join("\0")) > MAX_RESTORE_ARGUMENT_BYTES) {
       throw new BackupRefusedError("tooManyItems");
     }
@@ -954,8 +1033,12 @@ export class BackupService {
     this.forgetListings(uuid);
   }
 
-  private async deleteEverything({ uuid, storage, signal }: TaskContext) {
+  private async deleteEverything(ctx: TaskContext) {
+    const { uuid, storage, signal } = ctx;
+    let isThere = true;
     try {
+      // Nothing to delete at a new address: the known backups are on the old server.
+      if (this.isMoved(uuid, storage)) isThere = (await storage.usedBytes(uuid)) > 0;
       await storage.deleteAll(uuid, signal);
     } catch (error) {
       if (signal?.aborted) throw new TaskCancelledError();
@@ -963,13 +1046,13 @@ export class BackupService {
       throw new BackupTaskError(reason, "", error);
     }
     this.store.update(uuid, (state) => {
-      state.location = storage.location;
+      this.followStorage(state, storage, () => isThere);
       state.backups = [];
       state.usedBytes = 0;
       state.leftover = false;
       state.needsUnlock = false;
       state.failedOperations = [];
-      state.dataLocations = state.dataLocations.filter((v) => v !== storage.location && v !== "*");
+      state.dataLocations = withoutCurrent(state.dataLocations, storage);
     });
   }
 
@@ -991,8 +1074,10 @@ export class BackupService {
   /** What the confirmation of an instance deletion has to say. */
   async summary(instances: Instance[]): Promise<IBackupSummary> {
     const storage = this.options.settings.current;
+    const result = storage ? await this.testStorage(storage, true) : "notConfigured";
+    if (storage && result === "ok") await this.followAddress(instances, storage);
     return {
-      storage: storage ? await this.testStorage(storage, true) : "notConfigured",
+      storage: result,
       instances: instances.map(({ instanceUuid }) => {
         const { location, backups, dataLocations } = this.store.get(instanceUuid);
         const inStorage = this.hasData(instanceUuid);
@@ -1000,10 +1085,26 @@ export class BackupService {
           instanceUuid,
           backups: inStorage && location === storage?.location ? backups.length : 0,
           inStorage,
-          elsewhere: dataLocations.some((v) => v !== "*" && v !== storage?.location)
+          elsewhere:
+            dataLocations.some((v) => v !== "*" && v !== storage?.location) ||
+            // Not known yet: say it rather than promise that nothing remains.
+            (!!storage && inStorage && this.isMoved(instanceUuid, storage))
         };
       })
     };
+  }
+
+  /** Finds out whether the data of the instances is still there after the address changed. */
+  private async followAddress(instances: Instance[], storage: BackupStorage) {
+    const moved = instances.filter((v) => this.isMoved(v.instanceUuid, storage));
+    const syncs = moved.map((instance) => this.syncInBackground(instance, storage));
+    await Promise.race([Promise.all(syncs), sleep(SUMMARY_WAIT_MS)]);
+  }
+
+  /** The storage has the same names at another address, and nobody looked there yet. */
+  private isMoved(uuid: string, storage: BackupStorage) {
+    const { location, address } = this.store.get(uuid);
+    return location === storage.location && !!address && address !== storage.address;
   }
 
   private hasData(uuid: string) {
@@ -1022,6 +1123,7 @@ export class BackupService {
   ): Promise<{ action: "remove" | "purge" } | { action: "refuse"; reason: BackupRefusal }> {
     const uuid = instance.instanceUuid;
     if (this.queue.isActive(uuid)) return { action: "refuse", reason: "taskActive" };
+    this.purged.get(uuid)?.();
     if (!this.hasData(uuid)) return { action: "remove" };
     try {
       await this.requireStorage(false);
@@ -1035,11 +1137,32 @@ export class BackupService {
     this.purges.set(uuid, { state: "running" });
     void this.enqueue(instance, "purge", (ctx) => this.runDeleteAll(ctx))
       .then((done) => {
+        if (done && !this.isShutdown()) return this.holdPurged(uuid, release);
         const reason = this.taskErrors.get(uuid)?.reason ?? "unknown";
-        this.purges.set(uuid, done ? { state: "done" } : { state: "failed", reason });
-      })
-      .finally(release);
+        this.purges.set(uuid, { state: "failed", reason });
+        release();
+      });
     return { action: "purge" };
+  }
+
+  /**
+   * Keeps an instance busy between the two steps of its deletion. Otherwise it
+   * could be started, and the second step would remove it at some later stop.
+   */
+  private holdPurged(uuid: string, release: () => void) {
+    this.purges.set(uuid, { state: "done" });
+    const end = () => {
+      clearTimeout(timer);
+      this.purged.delete(uuid);
+      this.purges.delete(uuid);
+      release();
+    };
+    const timer = setTimeout(() => {
+      this.log.warn(`Backup: instance ${uuid} was kept, the panel did not finish its deletion`);
+      end();
+    }, this.options.purgedHoldMs ?? PURGED_HOLD_MS);
+    timer.unref();
+    this.purged.set(uuid, end);
   }
 
   purgeStatus(instanceUuid: string): IBackupPurgeStatus {
@@ -1061,10 +1184,13 @@ export class BackupService {
     const uuid = instance.instanceUuid;
     const task = this.tasks.get(uuid);
     if (!task) return;
-    if (task.kind === "purge" || (this.queue.isRunning(uuid) && !task.cancellable)) {
-      throw new BackupRefusedError("cannotCancel");
-    }
+    if (!this.isCancellable(uuid, task)) throw new BackupRefusedError("cannotCancel");
     this.queue.cancel(uuid);
+  }
+
+  /** Every waiting task, except the first step of deleting an instance. */
+  private isCancellable(uuid: string, task: ActiveTask) {
+    return task.cancellable || (task.kind !== "purge" && !this.queue.isRunning(uuid));
   }
 
   // ----------------------------------------------------------------- browsing
@@ -1177,5 +1303,7 @@ export class BackupService {
     this.queue.close();
     const deadline = Date.now() + SHUTDOWN_WAIT_MS;
     while (this.tasks.size && Date.now() < deadline) await sleep(50);
+    // The shutdown of the instances waits for busy ones.
+    for (const release of [...this.purged.values()]) release();
   }
 }

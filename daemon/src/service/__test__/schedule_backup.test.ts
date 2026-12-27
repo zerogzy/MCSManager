@@ -7,7 +7,8 @@ import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   instances: new Map<string, any>(),
-  runScheduledBackup: vi.fn()
+  runScheduledBackup: vi.fn(),
+  isShutdown: vi.fn(() => false)
 }));
 vi.mock("../system_instance", () => ({
   default: { getInstance: (uuid: string) => mocks.instances.get(uuid) }
@@ -17,7 +18,7 @@ vi.mock("../../entity/instance/instance", () => ({
   GLOBAL_INSTANCE_UUID_KEY: "global0001"
 }));
 vi.mock("../backup", () => ({
-  backupService: { runScheduledBackup: mocks.runScheduledBackup }
+  backupService: { runScheduledBackup: mocks.runScheduledBackup, isShutdown: mocks.isShutdown }
 }));
 vi.mock("../log", () => ({ default: { info: vi.fn(), warn: vi.fn() } }));
 
@@ -108,6 +109,12 @@ it("does nothing while the previous firing still runs, and does not count it", a
   expect(events).toEqual(["stop", "backup", "start"]);
   await vi.advanceTimersByTimeAsync(600_000);
   expect(mocks.runScheduledBackup).toHaveBeenCalledTimes(2);
+});
+
+it("does not start the server when the daemon exits during the backup", async () => {
+  mocks.isShutdown.mockReturnValueOnce(true);
+  await tasks.action(task(["stop", "backup", "start"]));
+  expect(events).toEqual(["stop", "backup"]);
 });
 
 it("stops the chain when the instance was deleted or replaced meanwhile", async () => {

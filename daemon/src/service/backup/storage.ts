@@ -23,6 +23,8 @@ export interface ResticRepository {
 export interface BackupStorage {
   /** Identifies the bucket and folder; backups of another location are not visible. */
   readonly location: string;
+  /** The location with the server in front. A server can have several addresses. */
+  readonly address: string;
   /** Texts that must never reach a log. */
   readonly secrets: string[];
   test(): Promise<BackupStorageTestResult>;
@@ -35,10 +37,12 @@ export interface BackupStorage {
 export class S3BackupStorage implements BackupStorage {
   private readonly client: S3Client;
   readonly location: string;
+  readonly address: string;
 
   constructor(private readonly settings: BackupStorageSettings) {
     this.client = new S3Client(settings);
     this.location = [settings.bucket, settings.prefix].filter(Boolean).join("/");
+    this.address = `${settings.endpoint}/${this.location}`;
   }
 
   get secrets() {
