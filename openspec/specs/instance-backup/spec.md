@@ -29,7 +29,7 @@ The scope of an instance SHALL be one of: the whole workspace (default), the who
 - **THEN** the backup succeeds and contains `world`
 
 ### Requirement: Scope and Selection Path Safety
-Every path a user submits, as a scope item, a restore selection or a folder to browse, SHALL be relative to the workspace and MUST stay inside it. The daemon SHALL check scope items when they are saved and again before each backup, and SHALL refuse an illegal path with an error instead of dropping it. A scope item that lies below a symbolic link MUST be refused, so files outside the workspace are never read. A symbolic link inside the scope SHALL be stored as a link and never followed. File names SHALL be matched literally, whatever characters they contain.
+Every path a user submits, as a scope item, a restore selection or a folder to browse, SHALL be relative to the workspace and MUST stay inside it. The daemon SHALL check scope items when they are saved and again before each backup, and SHALL refuse an illegal path with an error instead of dropping it. A scope item that lies below a symbolic link MUST be refused, so files outside the workspace are never read. A symbolic link inside the scope SHALL be stored as a link and never followed, also when a program in the running instance replaces a folder with a link during the backup. On a system that cannot guarantee this, the daemon SHALL log a warning. File names SHALL be matched literally, whatever characters they contain.
 
 #### Scenario: Path outside the workspace is refused
 - **WHEN** a user saves the scope item `../other-instance/world`
@@ -107,7 +107,7 @@ Deleting backups, by hand or by retention, SHALL free all data that no remaining
 - **THEN** the storage holds only data that the remaining backups need
 
 ### Requirement: Restore Preconditions
-A restore SHALL write only into the instance the backup belongs to, and SHALL be accepted only while that instance is stopped and no other task runs on it. For a Docker instance the daemon SHALL also check that no container of that instance is running. The page SHALL disable the restore buttons with the reason as soon as the precondition fails, and SHALL keep browsing available. Before starting, the confirmation SHALL say that the current files are not backed up automatically, and SHALL warn when the restored size would exceed the instance's disk limit without preventing the restore.
+A restore SHALL write only into the instance the backup belongs to, and SHALL be accepted only while that instance is stopped and no other task runs on it. For a Docker instance the daemon SHALL also check that no container of that instance is running. The page SHALL disable the restore buttons with the reason as soon as the precondition fails, and SHALL keep browsing available. Before starting, the confirmation SHALL name what is restored, SHALL say that the current files are not backed up automatically, and SHALL warn when a whole backup is larger than the instance's disk limit, so that the instance could not start afterwards, without preventing the restore.
 
 #### Scenario: Running instance
 - **WHEN** a user opens the backup page of a running instance

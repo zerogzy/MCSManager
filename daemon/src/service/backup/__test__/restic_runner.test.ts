@@ -119,6 +119,49 @@ describe("process handling", () => {
     expect(result.stderr).not.toBe("");
   });
 
+  it.runIf(process.platform === "linux" && process.getuid?.() === 0)(
+    "reads nothing outside of the workspace when a folder becomes a link meanwhile",
+    async () => {
+      const work = path.join(dir, "links");
+      const root = path.join(work, "it's a \"root\"");
+      const outside = path.join(work, "outside");
+      fs.outputFileSync(path.join(outside, "file"), "SECRET");
+      fs.outputFileSync(path.join(root, "own"), "own");
+      // As if it had been a folder when the scope was checked.
+      fs.symlinkSync(outside, path.join(root, "folder"));
+      const unavoidable = vi.fn();
+      const runner = new ResticRunner({
+        command: [RESTIC_PATH],
+        cacheDir: path.join(work, "cache"),
+        onLinksUnavoidable: unavoidable
+      });
+      const local = { url: path.join(work, "repository"), env: {} };
+      const run = (args: string[], options = {}) =>
+        runner.run({ repository: local, args, ...options });
+      await run(["init"]);
+      const select = (items: string[], noLinks: boolean) =>
+        run(["backup", "--files-from-raw", "-"], {
+          cwd: root,
+          noLinks,
+          stdin: Buffer.from(items.map((item) => `${item}\0`).join(""))
+        });
+      // This is what happens without the protection.
+      expect((await select(["folder/file"], false)).code).toBe(0);
+      expect((await select(["folder/file"], true)).code).not.toBe(0);
+      expect((await select(["own", "folder"], true)).code).toBe(0);
+      expect(unavoidable).not.toHaveBeenCalled();
+
+      const nodes: any[] = [];
+      await run(["ls", "--json", "latest"], { onMessage: (v: any) => nodes.push(v) });
+      const types = nodes.filter((v) => v.path).map((v) => [v.path, v.type]);
+      expect(types.sort()).toEqual([
+        ["/folder", "symlink"],
+        ["/own", "file"]
+      ]);
+      expect(fs.readFileSync("/proc/self/mountinfo", "utf-8")).not.toContain(work);
+    }
+  );
+
   it.runIf(process.platform === "linux")("runs with a lower priority", async () => {
     let priority = 0;
     const abort = new AbortController();

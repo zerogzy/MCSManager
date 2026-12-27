@@ -26,7 +26,13 @@ export const backupService = new BackupService({
   settings: backupStorage,
   runner: new ResticRunner({
     command: [backupComponent.file],
-    cacheDir: path.join(process.cwd(), "data/BackupCache")
+    cacheDir: path.join(process.cwd(), "data/BackupCache"),
+    onLinksUnavoidable() {
+      if (process.platform !== "linux") return;
+      logger.warn(
+        "Backup: this system cannot keep backups from following symbolic links that a running instance creates meanwhile. Do not let untrusted users make backups, see docs/backup.md."
+      );
+    }
   }),
   log: logger,
   isContainerRunning

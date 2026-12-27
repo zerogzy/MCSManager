@@ -1,6 +1,7 @@
 import { spawn } from "child_process";
 import fs from "fs";
 import os from "os";
+import { canAvoidLinks, withoutLinks } from "./no_follow";
 import type { ResticRepository } from "./storage";
 
 const STALL_MS = 5 * 60 * 1000;
@@ -23,6 +24,8 @@ export interface ResticRunOptions {
   repository: ResticRepository;
   args: string[];
   cwd?: string;
+  /** Reads files below `cwd` that a running program can change: follow no links there. */
+  noLinks?: boolean;
   stdin?: Buffer;
   signal?: AbortSignal;
   onProgress?(progress: ResticProgress): void;
@@ -45,6 +48,8 @@ export interface ResticRunnerOptions {
   cacheDir: string;
   stallMs?: number;
   killGraceMs?: number;
+  /** Called once when this system cannot keep restic from following links. */
+  onLinksUnavoidable?(): void;
 }
 
 /** Splits a stream into lines without ever holding more than the limit. */
@@ -109,7 +114,19 @@ function lowPriorityPrefix() {
 
 /** The only place that starts restic. */
 export class ResticRunner {
+  private linksAvoidable?: Promise<boolean>;
+
   constructor(private readonly options: ResticRunnerOptions) {}
+
+  private canAvoidLinks() {
+    this.linksAvoidable ??= canAvoidLinks()
+      .catch(() => false)
+      .then((result) => {
+        if (!result) this.options.onLinksUnavoidable?.();
+        return result;
+      });
+    return this.linksAvoidable;
+  }
 
   private environment(repository: ResticRepository): NodeJS.ProcessEnv {
     const env: NodeJS.ProcessEnv = {};
@@ -125,16 +142,16 @@ export class ResticRunner {
     };
   }
 
-  run(options: ResticRunOptions): Promise<ResticResult> {
+  async run(options: ResticRunOptions): Promise<ResticResult> {
     const { stallMs = STALL_MS, killGraceMs = KILL_GRACE_MS } = this.options;
     const { signal } = options;
     const result: ResticResult = { code: null, stderr: "", cancelled: false, stalled: false };
-    if (signal?.aborted) return Promise.resolve({ ...result, cancelled: true });
+    const noLinksIn = options.noLinks && (await this.canAvoidLinks()) ? options.cwd : undefined;
+    if (signal?.aborted) return { ...result, cancelled: true };
 
     return new Promise((resolve) => {
       const prefix = lowPriorityPrefix();
-      const [file, ...args] = [
-        ...prefix,
+      const command = [
         ...this.options.command,
         // Every repository has its own cache folder. This removes those that were
         // not used for 30 days, for example of deleted instances.
@@ -142,6 +159,7 @@ export class ResticRunner {
         "--insecure-no-password",
         ...options.args
       ];
+      const [file, ...args] = [...prefix, ...(noLinksIn ? withoutLinks(noLinksIn, command) : command)];
       const child = spawn(file, args, {
         cwd: options.cwd,
         env: this.environment(options.repository),

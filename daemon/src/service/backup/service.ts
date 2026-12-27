@@ -522,7 +522,7 @@ export class BackupService {
   private async restic(
     ctx: TaskContext,
     args: string[],
-    options: Pick<ResticRunOptions, "cwd" | "stdin" | "onMessage"> & {
+    options: Pick<ResticRunOptions, "cwd" | "noLinks" | "stdin" | "onMessage"> & {
       quick?: boolean;
       accept?: number[];
     } = {}
@@ -815,6 +815,7 @@ export class BackupService {
         ),
         {
           cwd: source.root,
+          noLinks: true,
           stdin: source.stdin,
           accept: [0, 3],
           onMessage: (message) => {

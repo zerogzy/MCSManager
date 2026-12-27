@@ -18,6 +18,12 @@ services:
     # ports:
     #   - "24444:24444"
     #   - "24446:24446" # SFTP
+    # Lets backups mount the instance directory without following symbolic links.
+    # Needed when untrusted users may make backups, see docs/backup.md.
+    # cap_add:
+    #   - SYS_ADMIN
+    # security_opt:
+    #   - apparmor:unconfined
     environment:
       - MCSM_DOCKER_WORKSPACE_PATH=<CHANGE_ME_TO_INSTALL_PATH>/daemon/data/InstanceData
       # Rootless Docker (Linux): set DOCKER_HOST to your user socket path
