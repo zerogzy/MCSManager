@@ -515,6 +515,8 @@ export class BackupService {
     // After a shutdown the operation stays recorded, and the next start handles it.
     if (this.isShutdown()) return;
     const { uuid } = ctx;
+    // Until the list was really read again, below or by the next look at the page.
+    this.synced.delete(uuid);
     const operation = this.store.get(uuid).operation;
     if (!operation.kind) return;
     this.store.update(uuid, (state) => {
@@ -877,6 +879,8 @@ export class BackupService {
         )
       );
       this.store.update(uuid, (state) => void (state.leftover = true));
+      // The new backup may be missing from the list, or deleted ones still be in it.
+      this.synced.delete(uuid);
     }
     this.finish(ctx);
   }

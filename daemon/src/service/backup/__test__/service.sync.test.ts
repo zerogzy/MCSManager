@@ -119,6 +119,63 @@ describe("the list follows the storage", () => {
     expect(test).toHaveBeenCalledTimes(2);
   });
 
+  it("is read again after a deletion failed while the storage was away", async () => {
+    await backup();
+    const { backups } = await backup();
+    t.lab.intercept = async (options, run) => {
+      const result = await run();
+      if (options.args[4] !== "forget") return result;
+      // The backup is gone, but the answer does not arrive any more.
+      t.lab.storage!.result = "unreachable";
+      return { ...result, code: 1, stderr: "connection reset" };
+    };
+    await t.service.startDelete(t.instance, backups[1].id);
+    await idle();
+    expect((await t.service.status(t.instance)).backups).toHaveLength(2);
+
+    t.lab.intercept = undefined;
+    t.lab.storage!.result = "ok";
+    // Without a refresh, once the cached connection test is too old.
+    await synced(1);
+    expect((await t.service.status(t.instance)).backups).toEqual([backups[0]]);
+  });
+
+  it("is read again after a deletion whose list could not be read", async () => {
+    await backup();
+    const { backups } = await backup();
+    let deleted = false;
+    t.lab.intercept = async (options, run) => {
+      if (deleted && options.args[4] === "snapshots") {
+        return { code: 1, stderr: "broken", cancelled: false, stalled: false };
+      }
+      const result = await run();
+      if (options.args[4] === "forget") deleted = true;
+      return result;
+    };
+    await t.service.startDelete(t.instance, backups[1].id);
+    await until(() => !t.service.isActive(t.uuid));
+    t.lab.intercept = undefined;
+    await synced(1);
+  });
+
+  it("shows a new backup although the list could not be read right after it", async () => {
+    await backup();
+    let made = false;
+    t.lab.intercept = async (options, run) => {
+      if (made && options.args[4] === "snapshots") {
+        return { code: 1, stderr: "broken", cancelled: false, stalled: false };
+      }
+      const result = await run();
+      if (options.args[4] === "backup") made = true;
+      return result;
+    };
+    await t.service.startBackup(t.instance);
+    await until(() => !t.service.isActive(t.uuid));
+    t.lab.intercept = undefined;
+    await synced(2);
+    expect((await t.service.status(t.instance)).lastFailure).toBeUndefined();
+  });
+
   it("does not count a backup that a crash interrupted", async () => {
     await backup();
     const store = path.join(t.lab.dir, `data/InstanceBackup/${t.uuid}.json`);
