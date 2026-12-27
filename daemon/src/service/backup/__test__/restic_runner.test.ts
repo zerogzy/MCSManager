@@ -76,6 +76,27 @@ describe("process handling", () => {
     expect(progress).toEqual([1, 2, 3, 4, 5, 6]);
   });
 
+  it("ends a prune whose counters stand still while its elapsed time moves", async () => {
+    // Ends by itself when the limit does not work, so the test fails and does not hang.
+    const result = await fake({ stallMs: 1000 }).run({
+      repository,
+      args: ["prune-stall"],
+      signal: AbortSignal.timeout(20_000)
+    });
+    expect(result).toMatchObject({ stalled: true, cancelled: false });
+  });
+
+  it("does not end a slow prune that moves", async () => {
+    const progress: number[] = [];
+    const result = await fake({ stallMs: 5000 }).run({
+      repository,
+      args: ["prune-steady"],
+      onProgress: (p) => progress.push(p.percent!)
+    });
+    expect(result).toMatchObject({ code: 0, stalled: false });
+    expect(progress).toEqual([1, 2, 3, 4, 5, 6].map((v) => v / 6));
+  });
+
   it("reports files and bytes, and 0 for the counters restic leaves out", async () => {
     const progress: ResticProgress[] = [];
     await fake().run({ repository, args: ["counters"], onProgress: (p) => progress.push(p) });

@@ -37,6 +37,18 @@ if (mode === "env") {
     status(i, i);
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
+} else if (mode === "prune-steady") {
+  for (let i = 1; i <= 6; i++) {
+    console.log(`[0:0${i}] ${((i / 6) * 100).toFixed(2)}%  ${i} / 6 packs repacked`);
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+} else if (mode === "prune-stall") {
+  // The storage hangs: the elapsed time moves, the counters do not.
+  let seconds = 0;
+  setInterval(() => {
+    const time = `${Math.floor(seconds / 60)}:${String(seconds++ % 60).padStart(2, "0")}`;
+    console.log(`[${time}] 45.00%  9 / 20 packs repacked`);
+  }, 50);
 } else {
   // "stall": the elapsed time moves, the counters do not. "deaf" ignores SIGINT.
   if (mode === "deaf") process.on("SIGINT", () => {});

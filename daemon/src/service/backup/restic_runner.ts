@@ -10,6 +10,8 @@ const STDERR_LIMIT = 64 * 1024;
 // A `snapshots --json` answer is one line that holds every backup with its scope.
 const LINE_LIMIT = 32 * 1024 * 1024;
 const PRIORITY = 10;
+/** "[0:03] " or "[1:02:03] ", see the text output below. */
+const ELAPSED_TIME = /^\s*\[[\d:]+\]\s*/;
 
 export interface ResticProgress {
   /** 0 to 1, or undefined while restic does not know the total yet. */
@@ -219,7 +221,8 @@ export class ResticRunner {
             options.onProgress?.({ percent, bytesDone, totalBytes, filesDone, totalFiles });
             return;
           }
-          progressed(line.slice(0, 1024));
+          // The text lines of prune start with the elapsed time, which is no progress.
+          progressed(line.slice(0, 1024).replace(ELAPSED_TIME, ""));
           if (json !== undefined) return options.onMessage?.(json);
           // Text output of prune, e.g. "[0:03] 45.00%  9 / 20 packs repacked".
           const packs = /(\d+) \/ (\d+) \S+/.exec(line);
