@@ -4,7 +4,7 @@ import os from "os";
 import path from "path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { RESTIC_PATH } from "../../../const";
-import { maskSecrets, parseItemErrors, ResticRunner } from "../restic_runner";
+import { maskSecrets, parseItemErrors, ResticRunner, type ResticProgress } from "../restic_runner";
 
 // Starting processes is slow on a loaded machine.
 vi.setConfig({ testTimeout: 60_000 });
@@ -74,6 +74,18 @@ describe("process handling", () => {
     });
     expect(result).toMatchObject({ code: 0, stalled: false });
     expect(progress).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+
+  it("reports files and bytes, and 0 for the counters restic leaves out", async () => {
+    const progress: ResticProgress[] = [];
+    await fake().run({ repository, args: ["counters"], onProgress: (p) => progress.push(p) });
+    const total = { totalFiles: 4, totalBytes: 100 };
+    expect(progress).toEqual([
+      { percent: undefined, filesDone: 0, bytesDone: 0 },
+      { percent: 0, filesDone: 0, bytesDone: 0, ...total },
+      { percent: 0.5, filesDone: 2, bytesDone: 50, ...total },
+      { percent: 0.75, filesDone: 3, bytesDone: 75, ...total }
+    ]);
   });
 
   it.each(["stall", "deaf"])("cancels a running process (%s)", async (mode) => {

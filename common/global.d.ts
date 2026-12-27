@@ -381,6 +381,10 @@ declare global {
     percent?: number;
     bytesDone?: number;
     totalBytes?: number;
+    filesDone?: number;
+    totalFiles?: number;
+    /** The backup that is being deleted, when the task deletes only one. */
+    backupId?: string;
   }
 
   interface IBackupStatus {

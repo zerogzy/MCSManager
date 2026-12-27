@@ -15,6 +15,8 @@ export interface ResticProgress {
   percent?: number;
   bytesDone?: number;
   totalBytes?: number;
+  filesDone?: number;
+  totalFiles?: number;
 }
 
 export interface ResticRunOptions {
@@ -185,14 +187,15 @@ export class ResticRunner {
         lineReader((line) => {
           const json = parseJson(line);
           if (json?.message_type === "status") {
-            const files = json.files_done ?? json.files_restored;
-            const bytesDone = json.bytes_done ?? json.bytes_restored;
+            // restic leaves out every counter that is 0.
+            const filesDone = json.files_done ?? json.files_restored ?? 0;
+            const bytesDone = json.bytes_done ?? json.bytes_restored ?? 0;
+            const { total_files: totalFiles, total_bytes: totalBytes } = json;
             progressed(
-              [json.total_files, files, bytesDone, json.bytes_skipped, json.files_deleted].join()
+              [totalFiles, filesDone, bytesDone, json.bytes_skipped, json.files_deleted].join()
             );
-            const totalBytes = json.total_bytes;
             const percent = totalBytes ? json.percent_done : undefined;
-            options.onProgress?.({ percent, bytesDone, totalBytes });
+            options.onProgress?.({ percent, bytesDone, totalBytes, filesDone, totalFiles });
             return;
           }
           progressed(line.slice(0, 1024));

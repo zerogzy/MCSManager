@@ -120,6 +120,13 @@ const q = (testId: string) =>
   document.querySelector(`[data-testid="${testId}"]`) as HTMLElement | null;
 const reason = (testId: string) =>
   q(testId)?.closest("[data-reason]")?.getAttribute("data-reason") ?? "";
+const deferred = () => {
+  let resolve!: (value: unknown) => void;
+  const promise = new Promise<unknown>((done) => (resolve = done));
+  return { promise, resolve };
+};
+const barPercent = () =>
+  q("backup-task-bar")!.querySelector<HTMLElement>(".ant-progress-bg")!.style.width;
 const click = async (testId: string) => {
   q(testId)!.click();
   await flushPromises();
@@ -253,12 +260,121 @@ describe("list and unavailable states", () => {
   });
 });
 
+describe("the first row", () => {
+  const firstRow = () => wrapper.find("tr[data-row-key]");
+  const text = () => q("backup-task-text")!.textContent!;
+
+  it("appears with an empty bar as soon as a backup is requested", async () => {
+    await mountPage(status());
+    const sent = deferred();
+    mocks.create.mockReturnValue(sent.promise);
+    await click("backup-now");
+    expect(firstRow().text()).toContain("backupPage.backingUp");
+    expect(text()).toBe("TXT_CODE_backupPage.checking");
+    expect(barPercent()).toBe("0%");
+    expect(q("backup-cancel")).toBeNull();
+    expect(reason("backup-now")).toContain("backupActive");
+    sent.resolve({ value: refuse("shuttingDown") });
+    await flushPromises();
+    expect(q("backup-task")).toBeNull();
+  });
+
+  it.each([
+    [
+      "files and bytes of a backup",
+      { filesDone: 1780, totalFiles: 5934, bytesDone: 6.3 * GB, totalBytes: 21 * GB, percent: 0.3 },
+      'checkedFiles {"done":"6.3 GB","total":"21 GB","files":"1,780","totalFiles":"5,934"}',
+      "30%"
+    ],
+    [
+      "zero files, which restic does not report",
+      { filesDone: 0, totalFiles: 5, bytesDone: 0, totalBytes: 100, percent: 0 },
+      'checkedFiles {"done":"0 B","total":"100 B","files":"0","totalFiles":"5"}',
+      "0%"
+    ],
+    [
+      "bytes of a restore",
+      { kind: "restore" as const, bytesDone: 6.3 * GB, totalBytes: 21 * GB, percent: 0.3 },
+      'restoredBytes {"done":"6.3 GB","total":"21 GB"}',
+      "30%"
+    ],
+    ["an unknown total", { percent: 0.8 }, "checking", "0%"],
+    [
+      "the cleanup with a full bar",
+      { phase: "cleanup" as const, percent: 0.2, cancellable: false },
+      "cleaning",
+      "100%"
+    ]
+  ])("shows %s", async (_, overrides, expected, percent) => {
+    await mountPage(status({ task: task(overrides) }));
+    expect(text()).toBe(`TXT_CODE_backupPage.${expected}`);
+    expect(barPercent()).toBe(percent);
+    expect(firstRow().findAll("td")).toHaveLength(3);
+    expect(q("backup-cancel") === null).toBe("cancellable" in overrides);
+  });
+
+  it.each([
+    ["backup", "TXT_CODE_backupPage.backup"],
+    ["restore", "TXT_CODE_backupPage.restore"],
+    ["delete", "TXT_CODE_ecbd7449"]
+  ] as const)("shows a queued %s without a bar", async (kind, title) => {
+    await mountPage(status({ task: task({ kind, queued: true, ahead: 2 }) }));
+    expect(q("backup-task")?.textContent).toBe(title);
+    expect(text()).toContain('queuedBehind {"n":2}');
+    expect(q("backup-task-bar")).toBeNull();
+    expect(q("backup-cancel")).not.toBeNull();
+  });
+
+  it("is on every page, does not count, and shows without any backup", async () => {
+    const backups = Array.from({ length: 9 }, (_, i) => backup(`b${i}`));
+    await mountPage(status({ backups, task: task() }));
+    expect(wrapper.findAll("tr[data-row-key]")).toHaveLength(9);
+    expect(q("backup-pages")?.textContent).toContain('{"n":9}');
+    await wrapper.find(".ant-pagination-item-2").trigger("click");
+    expect(wrapper.findAll("tr[data-row-key]")).toHaveLength(2);
+    expect(q("backup-task")).not.toBeNull();
+    await refresh(status({ backups: [], task: task() }));
+    expect(q("backup-task")).not.toBeNull();
+    expect(wrapper.text()).not.toContain("backupPage.empty");
+  });
+});
+
+describe("running deletions", () => {
+  const labels = () => wrapper.findAll("[data-testid='backup-delete']").map((v) => v.text());
+  const deleting = "TXT_CODE_backupPage.deleting";
+  const idle = "TXT_CODE_ecbd7449";
+
+  it("are shown at the backup that is deleted, from the click on", async () => {
+    await mountPage(status());
+    const sent = deferred();
+    mocks.remove.mockReturnValue(sent.promise);
+    await click("backup-delete");
+    expect(labels()).toEqual([deleting, idle]);
+    expect(q("backup-task")).toBeNull();
+    answer(status({ task: task({ kind: "delete", backupId: "old", cancellable: false }) }));
+    sent.resolve({ value: { accepted: true } });
+    await flushPromises();
+    expect(labels()).toEqual([idle, deleting]);
+    expect(q("backup-task")).toBeNull();
+  });
+
+  it("are shown at every backup when all are deleted", async () => {
+    await mountPage(status({ task: task({ kind: "clear", cancellable: false }) }));
+    expect(labels()).toEqual([deleting, deleting]);
+  });
+
+  it("still show that the storage is unreachable", async () => {
+    await mountPage(status({ storage: "unreachable", task: task({ kind: "clear" }) }));
+    expect(q("backup-storage-problem")).not.toBeNull();
+  });
+});
+
 describe("tasks and failures", () => {
   it("reports the end of a backup that was started here", async () => {
     await mountPage(status());
     answer(status({ task: task({ percent: 0.42, bytesDone: 42, totalBytes: 100 }) }));
     await click("backup-now");
-    expect(q("backup-task")?.textContent).toContain("42%");
+    expect(barPercent()).toBe("42%");
     expect(reason("backup-now")).toContain("backupActive");
     expect(reason("backup-browse")).toBe("");
 

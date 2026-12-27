@@ -80,6 +80,8 @@ describe("deleting", () => {
     fs.removeSync(path.join(t.ws, "only-in-first"));
     const full = await backup();
     await t.service.startDelete(t.instance, full.backups[1].id);
+    const { task } = await t.service.status(t.instance);
+    expect(task).toMatchObject({ kind: "delete", backupId: full.backups[1].id });
     await idle();
     const status = await t.service.status(t.instance);
     expect(status.backups).toEqual([full.backups[0]]);

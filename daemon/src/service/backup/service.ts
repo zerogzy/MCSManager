@@ -92,6 +92,8 @@ interface ActiveTask {
   phase: "preparing" | "running" | "cleanup";
   progress: ResticProgress;
   cancellable: boolean;
+  /** The backup that is being deleted, when the task deletes only one. */
+  backupId?: string;
 }
 
 interface TaskContext {
@@ -298,6 +300,7 @@ export class BackupService {
         ahead,
         phase: task.phase,
         cancellable: task.cancellable || !this.queue.isRunning(uuid),
+        backupId: task.backupId,
         ...task.progress
       },
       lastFailure: state.lastFailure.time ? state.lastFailure : undefined,
@@ -401,10 +404,11 @@ export class BackupService {
     instance: Instance,
     kind: BackupTaskKind,
     run: (ctx: TaskContext) => Promise<void>,
-    options: { trigger?: BackupTrigger; maxWaitMs?: number } = {}
+    options: { trigger?: BackupTrigger; maxWaitMs?: number; backupId?: string } = {}
   ): Promise<boolean> {
     const uuid = instance.instanceUuid;
     const task = this.newTask(kind, options.trigger ?? "manual");
+    task.backupId = options.backupId;
     this.tasks.set(uuid, task);
     this.taskErrors.delete(uuid);
     this.revisions.set(uuid, (this.revisions.get(uuid) ?? 0) + 1);
@@ -926,7 +930,9 @@ export class BackupService {
     await this.requireStorage();
     this.assertIdle(instance);
     const entry = this.entry(instance.instanceUuid, backupId);
-    void this.enqueue(instance, "delete", (ctx) => this.runDelete(ctx, entry.id));
+    void this.enqueue(instance, "delete", (ctx) => this.runDelete(ctx, entry.id), {
+      backupId: entry.id
+    });
     return { backupTime: entry.time };
   }
 

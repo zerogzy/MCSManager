@@ -3,7 +3,7 @@ import { backupStatus, cancelBackup, isBackupRefusal } from "@/services/apis/bac
 import { failureText, refusalText } from "@/tools/backupReasons";
 import { getValidatorErrorMsg, reportErrorMsg } from "@/tools/validator";
 import { message } from "ant-design-vue";
-import { onMounted, onUnmounted, ref, shallowRef } from "vue";
+import { computed, onMounted, onUnmounted, ref, shallowRef } from "vue";
 
 const BACKUP_POLL_MS = 3000;
 
@@ -25,6 +25,11 @@ interface Watched {
 /** State of the backup page: polls the node and reports how tasks end. */
 export function useInstanceBackup(daemonId: string, uuid: string) {
   const status = shallowRef<IBackupStatus>();
+  /** The task the user just asked for, shown until the node reports it. */
+  const requested = shallowRef<IBackupTask>();
+  const shownStatus = computed(
+    () => status.value && { ...status.value, task: status.value.task ?? requested.value }
+  );
   /** Code of the panel or node when there is no status at all. */
   const refusal = ref("");
   const error = ref("");
@@ -107,9 +112,27 @@ export function useInstanceBackup(daemonId: string, uuid: string) {
     }
   };
 
-  /** Sends a request and refreshes. With a kind, the end of that task is reported. */
-  const run = async (send: () => Promise<{ value?: unknown }>, kind?: IBackupTask["kind"]) => {
+  /**
+   * Sends a request and refreshes. With a kind, that task is shown at once and
+   * its end is reported.
+   */
+  const run = async (
+    send: () => Promise<{ value?: unknown }>,
+    kind?: IBackupTask["kind"],
+    backupId?: string
+  ) => {
     const before = status.value;
+    if (kind) {
+      requested.value = {
+        kind,
+        backupId,
+        trigger: "manual",
+        queued: false,
+        ahead: 0,
+        phase: "preparing",
+        cancellable: false
+      };
+    }
     try {
       if (!reportBackupAnswer((await send()).value)) {
         void refresh();
@@ -124,6 +147,8 @@ export function useInstanceBackup(daemonId: string, uuid: string) {
     } catch (err: any) {
       reportErrorMsg(err);
       return false;
+    } finally {
+      if (kind) requested.value = undefined;
     }
   };
 
@@ -137,5 +162,5 @@ export function useInstanceBackup(daemonId: string, uuid: string) {
     clearTimeout(timer);
   });
 
-  return { status, refusal, error, refresh, run, cancel };
+  return { status: shownStatus, refusal, error, refresh, run, cancel };
 }

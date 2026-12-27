@@ -27,6 +27,7 @@ import { Modal } from "ant-design-vue";
 import { computed, ref, watch } from "vue";
 import BackupRestoreDialog from "./BackupRestoreDialog.vue";
 import BackupSettingsDialog from "./BackupSettingsDialog.vue";
+import BackupTaskProgress from "./BackupTaskProgress.vue";
 
 const props = defineProps<{
   card: LayoutCard;
@@ -65,42 +66,30 @@ const reasonOf = (action: BackupAction) =>
 const task = computed(() => status.value?.task);
 const notConfigured = computed(() => status.value?.storage === "notConfigured");
 
-const taskText = computed(() => {
+/** A running deletion is shown at the backup it deletes instead. */
+const taskRow = computed(() => {
   const current = task.value;
-  if (!current) return "";
-  if (current.queued) {
-    return current.ahead
-      ? t("TXT_CODE_backupPage.queuedBehind", { n: current.ahead })
-      : t("TXT_CODE_backupPage.queued");
-  }
-  const problem = storageProblem(status.value!.storage);
-  if (problem) return t("TXT_CODE_backupPage.retrying", { reason: problem });
-  if (current.kind === "backup" && current.phase === "cleanup") {
-    return t("TXT_CODE_backupPage.cleaning");
-  }
-  if (current.phase === "running" && current.totalBytes) {
-    return t("TXT_CODE_backupPage.progress", {
-      done: convertFileSize(String(current.bytesDone ?? 0)),
-      total: convertFileSize(String(current.totalBytes))
-    });
-  }
-  return current.kind === "backup" || current.kind === "restore"
-    ? t("TXT_CODE_backupPage.preparing")
-    : "";
+  if (!current) return undefined;
+  return current.queued || ["backup", "restore"].includes(current.kind) ? current : undefined;
 });
 
-const taskTitle = computed(() => {
-  switch (task.value?.kind) {
+const taskTitle = ({ kind, queued }: IBackupTask) => {
+  switch (kind) {
     case "backup":
-      return t("TXT_CODE_backupPage.taskBackup");
+      return queued ? t("TXT_CODE_backupPage.backup") : t("TXT_CODE_backupPage.backingUp");
     case "restore":
-      return t("TXT_CODE_backupPage.taskRestore");
+      return queued ? t("TXT_CODE_backupPage.restore") : t("TXT_CODE_backupPage.restoring");
     default:
-      return t("TXT_CODE_backupPage.taskDelete");
+      return t("TXT_CODE_ecbd7449");
   }
-});
+};
 
-const taskPercent = computed(() => Math.floor((task.value?.percent ?? 0) * 100));
+const isBeingDeleted = (backup: IBackupEntry) => {
+  const current = task.value;
+  if (!current || current.queued) return false;
+  if (current.kind === "delete") return current.backupId === backup.id;
+  return current.kind === "clear" || current.kind === "purge";
+};
 
 const taskErrorText = computed(() => {
   const failed = status.value?.taskError;
@@ -140,6 +129,13 @@ const shownBackups = computed(
   () => status.value?.backups.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE) ?? []
 );
 
+type Row = { id: string; task?: IBackupTask; backup?: IBackupEntry };
+/** The task is not a backup yet: it is on top of every page and does not count. */
+const rows = computed<Row[]>(() => [
+  ...(taskRow.value ? [{ id: "task", task: taskRow.value }] : []),
+  ...shownBackups.value.map((backup) => ({ id: backup.id, backup }))
+]);
+
 const allColumns: AntColumnsType[] = [
   {
     title: t("TXT_CODE_backupPage.colTime"),
@@ -153,9 +149,17 @@ const allColumns: AntColumnsType[] = [
     dataIndex: "trigger",
     key: "trigger",
     align: "center",
-    width: "20%"
+    width: "20%",
+    customCell: (row: Row) => ({ colSpan: row.task ? 2 : 1 })
   },
-  { title: t("TXT_CODE_94bb113a"), dataIndex: "size", key: "size", align: "center", width: "20%" },
+  {
+    title: t("TXT_CODE_94bb113a"),
+    dataIndex: "size",
+    key: "size",
+    align: "center",
+    width: "20%",
+    customCell: (row: Row) => ({ colSpan: row.task ? 0 : 1 })
+  },
   { title: t("TXT_CODE_fe731dfc"), key: "actions", align: "center" }
 ];
 /** On a phone the first column holds the details, so the buttons are in view. */
@@ -184,7 +188,8 @@ const confirmDelete = (backup: IBackupEntry) =>
             params: { ...params, backupId: backup.id },
             forceRequest: true
           }),
-        "delete"
+        "delete",
+        backup.id
       )
   });
 
@@ -326,7 +331,7 @@ const toSettings = () => toPage({ path: "/settings", query: { tab: "backup" } })
       </a-alert>
 
       <a-alert
-        v-if="status.storage !== 'ok' && !task"
+        v-if="status.storage !== 'ok' && !taskRow"
         class="mb-16"
         type="error"
         show-icon
@@ -361,7 +366,9 @@ const toSettings = () => toPage({ path: "/settings", query: { tab: "backup" } })
         <template #body>
           <div class="usage-line">
             <span>{{ t("TXT_CODE_backupPage.usage") }}</span>
-            <span data-testid="backup-usage">{{ usage.used }} / {{ usage.limit }}</span>
+            <span data-testid="backup-usage">
+              <b class="usage-used">{{ usage.used }}</b> / {{ usage.limit }}
+            </span>
           </div>
           <a-progress
             class="mb-0"
@@ -374,56 +381,52 @@ const toSettings = () => toPage({ path: "/settings", query: { tab: "backup" } })
 
       <CardPanel :full-height="false">
         <template #body>
-          <div v-if="task" class="task-line" data-testid="backup-task">
-            <span class="task-title">{{ taskTitle }}</span>
-            <div class="task-progress">
-              <a-progress
-                v-if="!task.queued && task.phase !== 'cleanup' && task.percent !== undefined"
-                :percent="taskPercent"
-                status="active"
-              />
-              <a-typography-text type="secondary" data-testid="backup-task-text">
-                {{ taskText }}
-              </a-typography-text>
-            </div>
-            <a-button v-if="task.cancellable" data-testid="backup-cancel" @click="cancel">
-              {{ t("TXT_CODE_a0451c97") }}
-            </a-button>
-          </div>
-
           <a-table
             class="backup-table"
             row-key="id"
-            :data-source="shownBackups"
+            :data-source="rows"
             :columns="columns"
             :pagination="false"
           >
             <template #emptyText>
               <a-empty :description="t('TXT_CODE_backupPage.empty')" />
             </template>
-            <template #bodyCell="{ column, record }">
-              <template v-if="column.key === 'time'">
-                {{ parseTimestamp(record.time) }}
+            <template #bodyCell="{ column, record: { task: rowTask, backup } }">
+              <template v-if="rowTask">
+                <template v-if="column.key === 'time'">
+                  <div data-testid="backup-task">{{ taskTitle(rowTask) }}</div>
+                  <BackupTaskProgress v-if="isPhone" :task="rowTask" :storage="status.storage" />
+                </template>
+                <BackupTaskProgress
+                  v-else-if="column.key === 'trigger'"
+                  :task="rowTask"
+                  :storage="status.storage"
+                />
+                <a-button
+                  v-else-if="column.key === 'actions' && rowTask.cancellable"
+                  data-testid="backup-cancel"
+                  @click="cancel"
+                >
+                  {{ t("TXT_CODE_a0451c97") }}
+                </a-button>
+              </template>
+              <template v-else-if="column.key === 'time'">
+                {{ parseTimestamp(backup.time) }}
                 <div v-if="isPhone">
                   <a-typography-text type="secondary">
-                    {{ triggerText(record as IBackupEntry) }} ·
-                    {{ sizeText(record as IBackupEntry) }}
+                    {{ triggerText(backup) }} · {{ sizeText(backup) }}
                   </a-typography-text>
                 </div>
               </template>
-              <template v-else-if="column.key === 'trigger'">
-                {{ triggerText(record as IBackupEntry) }}
-              </template>
-              <template v-else-if="column.key === 'size'">
-                {{ sizeText(record as IBackupEntry) }}
-              </template>
+              <template v-else-if="column.key === 'trigger'">{{ triggerText(backup) }}</template>
+              <template v-else-if="column.key === 'size'">{{ sizeText(backup) }}</template>
               <template v-else-if="column.key === 'actions'">
                 <ReasonButton
                   v-if="canPickFiles"
                   :class="isPhone ? 'mr-4' : 'mr-8'"
                   data-testid="backup-browse"
                   :reason="reasonOf('browse')"
-                  @click="restoreDialog?.openBrowser(record as IBackupEntry)"
+                  @click="restoreDialog?.openBrowser(backup)"
                 >
                   {{ t("TXT_CODE_backupPage.browse") }}
                 </ReasonButton>
@@ -432,7 +435,7 @@ const toSettings = () => toPage({ path: "/settings", query: { tab: "backup" } })
                   :class="isPhone ? 'mr-4' : 'mr-8'"
                   data-testid="backup-restore"
                   :reason="reasonOf('restore')"
-                  @click="restoreDialog?.openConfirm(record as IBackupEntry)"
+                  @click="restoreDialog?.openConfirm(backup)"
                 >
                   {{ t("TXT_CODE_backupPage.restore") }}
                 </ReasonButton>
@@ -440,9 +443,13 @@ const toSettings = () => toPage({ path: "/settings", query: { tab: "backup" } })
                   danger
                   data-testid="backup-delete"
                   :reason="reasonOf('delete')"
-                  @click="confirmDelete(record as IBackupEntry)"
+                  @click="confirmDelete(backup)"
                 >
-                  {{ t("TXT_CODE_ecbd7449") }}
+                  {{
+                    isBeingDeleted(backup)
+                      ? t("TXT_CODE_backupPage.deleting")
+                      : t("TXT_CODE_ecbd7449")
+                  }}
                 </ReasonButton>
               </template>
             </template>
@@ -526,6 +533,10 @@ const toSettings = () => toPage({ path: "/settings", query: { tab: "backup" } })
   min-height: 639px;
 }
 
+.backup-table :deep(.ant-table-thead > tr > th::before) {
+  display: none;
+}
+
 .backup-table :deep(.ant-table-placeholder > td) {
   height: 584px;
   border-bottom: none;
@@ -544,22 +555,10 @@ const toSettings = () => toPage({ path: "/settings", query: { tab: "backup" } })
 .usage-line {
   display: flex;
   justify-content: space-between;
+  align-items: baseline;
 }
 
-.task-line {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  margin-bottom: 16px;
-}
-
-.task-title {
-  white-space: nowrap;
-}
-
-.task-progress {
-  flex: 1;
-  min-width: 200px;
+.usage-used {
+  font-size: 18px;
 }
 </style>
