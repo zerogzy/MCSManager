@@ -85,7 +85,7 @@
   3. 节点被强制结束后，下次启动不会清理残留的 restic 进程。
 - **原因**：Windows 有强制文件锁；Node 在 Windows 上发送 `SIGINT` 等于直接结束进程；清理残留进程依赖 Linux 的 `/proc`（阅读）。
 - **影响**：第 1 条可以先停止实例再备份，或把该文件排除。第 2 条的锁由下一个任务清除，多余数据由下一次备份或删除回收（阅读）。第 3 条的残留进程会自己结束，期间可能和新任务冲突。
-- **发现日期和来源**：2026-12-26，[`instance-backup` 设计](../../openspec/changes/instance-backup/design.md)的 Risks。2026-12-27 在本机用真实的面板、节点和 Windows 版 restic 走通过备份、浏览、恢复、取消和删除（执行，存储是本机模拟的 S3）；以上三条没有在 Windows 上专门复现。
+- **发现日期和来源**：2026-12-26，[`instance-backup` 设计](../../openspec/changes/archive/2026-12-27-instance-backup/design.md)的 Risks。2026-12-27 在本机用真实的面板、节点和 Windows 版 restic 走通过备份、浏览、恢复、取消和删除（执行，存储是本机模拟的 S3）；以上三条没有在 Windows 上专门复现。
 - **状态**：只记录。
 
 ---

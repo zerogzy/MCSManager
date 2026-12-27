@@ -26,7 +26,7 @@ The daemon SHALL persist each instance as a configuration record identified by a
 - **THEN** the values are accepted and persisted but no tunnel task is ever registered or started (current behavior)
 
 ### Requirement: Configuration Mutation Rules
-The daemon SHALL accept configuration updates through a parameterized merge that type-checks every field and persists the result atomically. Changes to the game type, process backend type, PTY toggle, or RCON enablement SHALL be accepted only while the instance is stopped or busy, and after such a change the instance's preset command bindings SHALL be rebuilt. The stop timeout SHALL be clamped to integer values between 0 and 86400 seconds.
+The daemon SHALL accept configuration updates through a parameterized merge that type-checks every field and persists the result atomically. Changes to the game type, process backend type, PTY toggle, or RCON enablement SHALL be accepted only while the instance is stopped or busy, and after such a change the instance's preset command bindings SHALL be rebuilt. A change of the workspace directory SHALL be refused while a backup or restore of the instance is running or queued, or while its restore is unfinished. The stop timeout SHALL be clamped to integer values between 0 and 86400 seconds.
 
 #### Scenario: Runtime-only fields refuse mutation while running
 - **WHEN** a configuration update changes the process backend while the instance is running
@@ -44,8 +44,12 @@ The daemon SHALL accept configuration updates through a parameterized merge that
 - **WHEN** a start-command update no longer begins with the Java placeholder
 - **THEN** the configured Java runtime id is cleared (current behavior)
 
+#### Scenario: Workspace change during a backup is refused
+- **WHEN** a configuration update changes the workspace directory while a backup of the instance is running
+- **THEN** the update is rejected and the stored configuration is unchanged
+
 ### Requirement: Lifecycle State Machine
-The daemon SHALL track every instance in exactly one of the states BUSY (-1), STOP (0), STOPPING (1), STARTING (2), or RUNNING (3). Start SHALL be possible only from STOP; stop SHALL move RUNNING to STOPPING and then to STOP; kill SHALL force the process to exit and settle at STOP; restart SHALL sequence stop then start; install and update SHALL occupy BUSY and settle at STOP. Runtime state SHALL NOT be persisted, so every instance SHALL boot in STOP.
+The daemon SHALL track every instance in exactly one of the states BUSY (-1), STOP (0), STOPPING (1), STARTING (2), or RUNNING (3). Start SHALL be possible only from STOP and only while no restore of the instance is unfinished; stop SHALL move RUNNING to STOPPING and then to STOP; kill SHALL force the process to exit and settle at STOP; restart SHALL sequence stop then start; install, update and restore SHALL occupy BUSY and settle at STOP. Attaching to a container that is already running is not a start. Runtime state SHALL NOT be persisted, so every instance SHALL boot in STOP.
 
 #### Scenario: Start requires stopped state
 - **WHEN** a start command is issued for an instance that is not stopped
@@ -59,8 +63,12 @@ The daemon SHALL track every instance in exactly one of the states BUSY (-1), ST
 - **WHEN** the daemon restarts and no live container exists for an instance
 - **THEN** that instance boots in the STOP state regardless of its prior runtime state (Docker instances with a live labeled container are taken over and end up RUNNING)
 
+#### Scenario: Start with an unfinished restore is refused
+- **WHEN** a start command is issued for a stopped instance whose last restore did not finish
+- **THEN** the command fails with a reason that points to the backup page, and the state is unchanged
+
 ### Requirement: Instance Creation and Deletion
-The daemon SHALL create instances with a fresh dashless UUID v4 and persist their configuration. Deletion SHALL be accepted only when every targeted instance is stopped, and SHALL remove the instance's configuration, its scheduled tasks, its recorded resource history, and optionally its workspace files. The panel SHALL, on instance deletion, remove the instance from every user's assignment list.
+The daemon SHALL create instances with a fresh dashless UUID v4 and persist their configuration. Deletion SHALL be accepted only when every targeted instance is stopped, and SHALL remove the instance's configuration, its scheduled tasks, its recorded resource history, its backups, and optionally its workspace files. Backups SHALL be deleted first, with or without file removal; the instance SHALL be removed only after nothing of it remains in the backup storage. While the storage is configured but unreachable or refuses access, an instance that has data there SHALL NOT be deleted; the other instances of the same request SHALL still be deleted. When no storage is configured, deletion SHALL proceed and leave the bucket untouched. An instance without data in the storage SHALL be deletable regardless of the storage. The confirmation SHALL state how many backups will be deleted, and SHALL name the instances that cannot be deleted and why. The panel SHALL remove a deleted instance from every user's assignment list.
 
 #### Scenario: Deleting a running instance is refused
 - **WHEN** a delete request targets an instance that is running
@@ -73,6 +81,22 @@ The daemon SHALL create instances with a fresh dashless UUID v4 and persist thei
 #### Scenario: Delete removes resource history
 - **WHEN** a stopped instance with recorded resource history is deleted, with or without file removal
 - **THEN** its resource history is removed together with its configuration
+
+#### Scenario: Delete removes backups first
+- **WHEN** a stopped instance with backups is deleted and the storage is reachable
+- **THEN** the interface shows it as being deleted, its backups are removed from the storage, and then the instance is removed
+
+#### Scenario: Storage unreachable keeps the instance
+- **WHEN** a batch delete targets instance A with backups and instance B without backups while the storage is unreachable
+- **THEN** B is deleted, A is preserved, and the response names A with the reason
+
+#### Scenario: Deleting the backups fails halfway
+- **WHEN** the storage becomes unreachable while the backups of an instance are being deleted
+- **THEN** the instance is preserved, can be deleted again later, and the backup page shows the backups that still exist
+
+#### Scenario: Storage settings were cleared
+- **WHEN** an instance with backups is deleted after an administrator cleared the storage settings
+- **THEN** the instance is deleted, and the confirmation says that its backups stay in the bucket
 
 ### Requirement: Process Instance Start
 When the process backend is general, starting SHALL parse the configured start command into an argument vector without invoking a shell, resolve the workspace as working directory, substitute documented text placeholders, and spawn the process. Unbalanced quotes in the command SHALL abort the start with an error instead of spawning. Start SHALL refuse expired instances and instances whose disk quota is exhausted.
@@ -105,7 +129,7 @@ Stopping SHALL send the configured stop command to the instance's standard input
 - **THEN** the instance returns to the RUNNING state and an error is reported
 
 ### Requirement: Force Kill
-Force kill SHALL stop any running asynchronous task, delay the kill until the process has been alive for six seconds, and terminate the process tree (task-tree kill on Windows, recursive kill on Linux; other platforms fall back to killing the direct process) with an unconditional kill. Kill SHALL suppress crash auto-restart.
+Force kill SHALL stop any running asynchronous task except a restore, delay the kill until the process has been alive for six seconds, and terminate the process tree (task-tree kill on Windows, recursive kill on Linux; other platforms fall back to killing the direct process) with an unconditional kill. Kill SHALL suppress crash auto-restart.
 
 #### Scenario: Very young process is delayed
 - **WHEN** kill is issued within six seconds of process start
@@ -115,8 +139,12 @@ Force kill SHALL stop any running asynchronous task, delay the kill until the pr
 - **WHEN** a running instance with child processes is killed on Windows or Linux
 - **THEN** the entire process tree is terminated and the instance settles at STOP
 
+#### Scenario: Restore survives a kill
+- **WHEN** kill is issued for an instance that is being restored
+- **THEN** the restore continues and the instance stays busy
+
 ### Requirement: Restart
-Restart SHALL suppress crash auto-restart, sequence stop then start, and guard against racing with concurrent lifecycle operations by verifying the start counter has not changed; a mismatched counter or unexpected state SHALL abort the restart.
+Restart SHALL suppress crash auto-restart, sequence stop then start, and guard against racing with concurrent lifecycle operations by verifying the start counter has not changed; a mismatched counter or unexpected state SHALL abort the restart. Restart SHALL be refused before anything is stopped while a restore of the instance is unfinished.
 
 #### Scenario: Restart produces a new process
 - **WHEN** restart completes on a running instance
@@ -125,6 +153,10 @@ Restart SHALL suppress crash auto-restart, sequence stop then start, and guard a
 #### Scenario: Restart races are aborted
 - **WHEN** a restart poller observes that the start counter changed or the state is unexpected
 - **THEN** the restart is aborted instead of starting a second process
+
+#### Scenario: Restart with an unfinished restore is refused
+- **WHEN** a restart is requested for a stopped instance whose last restore did not finish
+- **THEN** the request fails with the same reason as a start
 
 ### Requirement: Command Input
 The command preset SHALL write the supplied text to the instance's standard input encoded with the configured stdin encoding and terminated with the configured line ending. The literal caret-C token SHALL be treated as an interrupt signal rather than text. When RCON is enabled, commands SHALL instead be delivered to the configured RCON endpoint with a bounded response timeout.
@@ -243,7 +275,7 @@ When a Docker-style disk quota greater than zero is configured, the daemon SHALL
 - **THEN** the instance is stopped and, if still alive after the grace period, force-killed
 
 ### Requirement: Asynchronous Install and Update Tasks
-The daemon SHALL run per-instance asynchronous tasks (quick install, preset reinstall, update) that occupy the BUSY state, report progress, and settle at STOP. Quick install and preset reinstall SHALL require an administrator role at the daemon, and preset reinstall SHALL wipe the workspace before unpacking. Update SHALL be available to any role allowed to reach the instance. Task errors SHALL be reported without leaking credentials.
+The daemon SHALL run per-instance asynchronous tasks (quick install, preset reinstall, update) that occupy the BUSY state, report progress, and settle at STOP. Quick install and preset reinstall SHALL require an administrator role at the daemon, and preset reinstall SHALL wipe the workspace before unpacking. Update SHALL be available to any role allowed to reach the instance. All of them SHALL be refused while a backup or restore of the instance is running or queued, or while its restore is unfinished. Task errors SHALL be reported without leaking credentials.
 
 #### Scenario: Preset reinstall wipes the workspace first
 - **WHEN** a preset reinstall task starts for an instance
@@ -269,8 +301,16 @@ The daemon SHALL run per-instance asynchronous tasks (quick install, preset rein
 - **WHEN** quick install is requested without an existing instance
 - **THEN** a new instance is created first, the package is downloaded into its workspace, and the package config (or setup info) is applied to the instance configuration
 
+#### Scenario: Reinstall during a backup is refused
+- **WHEN** a preset reinstall or an update is requested while a backup of the instance is running
+- **THEN** the request is rejected with the reason and the workspace is unchanged
+
+#### Scenario: Update with an unfinished restore is refused
+- **WHEN** an update is requested for an instance whose last restore did not finish
+- **THEN** the request is rejected with a reason that points to the backup page
+
 ### Requirement: Asynchronous Task Identification and Stop Semantics
-Asynchronous tasks SHALL be addressable by an opaque task id or by the instance's own singleton task. Stopping by task id SHALL stop that task wherever it runs without verifying that the task belongs to the requesting instance (the id's unguessability is the only guard — current behavior); stopping without a task id SHALL stop the instance's own asynchronous task. Task detail queries by id SHALL likewise not check ownership.
+Asynchronous tasks SHALL be addressable by an opaque task id or by the instance's own singleton task. Stopping by task id SHALL stop that task wherever it runs without verifying that the task belongs to the requesting instance (the id's unguessability is the only guard — current behavior); stopping without a task id SHALL stop the instance's own asynchronous task, unless that task is a restore, which only the backup operations can cancel. Task detail queries by id SHALL likewise not check ownership.
 
 #### Scenario: Stopping by task id does not verify task-instance binding
 - **WHEN** a stop request carries a task id belonging to another instance
@@ -283,6 +323,10 @@ Asynchronous tasks SHALL be addressable by an opaque task id or by the instance'
 #### Scenario: Task detail is readable by id without an ownership check
 - **WHEN** a query request presents a valid task id
 - **THEN** the task detail (including its instance configuration) is returned (current behavior)
+
+#### Scenario: Generic stop leaves a restore running
+- **WHEN** a stop request without a task id reaches an instance that is being restored
+- **THEN** the restore continues
 
 ### Requirement: Asynchronous Task Role Delegation
 Asynchronous task dispatch SHALL carry the caller's role in the request, and the daemon SHALL trust that claim to gate administrator-only tasks (quick install, preset reinstall) without independent caller verification (current behavior). The panel SHALL forward the real user role except for preset reinstalls, which it forwards as administrator.
@@ -426,7 +470,7 @@ The daemon SHALL return paginated instance listings excluding the global node in
 - **THEN** the returned tag cloud is truncated to sixty (current behavior)
 
 ### Requirement: Instance Overview and Detail Reporting
-Instance listing and detail responses SHALL report the instance identifier, start count, auto-restart count, status, full configuration, and runtime info. Detail responses SHALL additionally include per-process statistics (cpu, memory, pid, parent pid, cpu time, elapsed, timestamp) when a process exists and zeros otherwise (current behavior).
+Instance listing and detail responses SHALL report the instance identifier, start count, auto-restart count, status, full configuration, runtime info, and whether a restore of the instance is running or unfinished. Detail responses SHALL additionally include per-process statistics (cpu, memory, pid, parent pid, cpu time, elapsed, timestamp) when a process exists and zeros otherwise (current behavior).
 
 #### Scenario: Detail carries process statistics when running
 - **WHEN** detail is requested for a running instance
@@ -435,6 +479,14 @@ Instance listing and detail responses SHALL report the instance identifier, star
 #### Scenario: Detail without a process reports zeroed statistics
 - **WHEN** detail is requested for a stopped instance
 - **THEN** the process statistics are all zeros (current behavior)
+
+#### Scenario: Unfinished restore is visible everywhere
+- **WHEN** an instance whose restore did not finish appears in the instance list, the user's instance list, the node overview or the terminal page
+- **THEN** each of them receives the mark and shows the start button disabled with the reason
+
+#### Scenario: Batch start skips marked instances
+- **WHEN** an administrator batch-starts ten instances and one of them has an unfinished restore
+- **THEN** nine are started, and the interface says that one was skipped and why
 
 ### Requirement: Cross-Node Batch Instance Operations
 The panel SHALL let administrators open, stop, kill, or restart many instances at once, grouping targets per node and forwarding one batched request per node. Batch operations SHALL return immediately while node responses are consumed asynchronously for audit purposes (current behavior).
