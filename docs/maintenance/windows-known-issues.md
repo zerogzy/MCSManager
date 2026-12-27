@@ -88,6 +88,14 @@
 - **发现日期和来源**：2026-12-26，[`instance-backup` 设计](../../openspec/changes/archive/2026-12-27-instance-backup/design.md)的 Risks。2026-12-27 在本机用真实的面板、节点和 Windows 版 restic 走通过备份、浏览、恢复、取消和删除（执行，存储是本机模拟的 S3）；以上三条没有在 Windows 上专门复现。
 - **状态**：只记录。
 
+## W9 CPU 忙时，备份用例因为低优先级的子进程成批超时
+
+- **现象**：别的程序占用 CPU 时，daemon 的 `service.*.test.ts`、`restic_runner.test.ts` 大量报 `until(): timed out` 或 `Test timed out`。
+- **原因**：`restic_runner.ts` 用 `os.setPriority` 把 restic 设为低优先级，Windows 上低优先级的进程这时几乎分不到时间。同一个脚本普通优先级约 1 秒结束，低优先级 15 秒仍没有结束（执行）。
+- **影响**：本机的这类失败不代表代码有问题。在仓库外写一个只有 `require("os").setPriority = () => {};` 的文件，用 `NODE_OPTIONS=--require=<该文件>` 运行测试可以避开。实际使用中，CPU 占满的 Windows 节点上备份可能很慢，甚至因为 5 分钟没有进度而失败（阅读，没有复现）。
+- **发现日期和来源**：2026-12-28，[第五批小修](2026-12-small-fixes.md)（执行）。
+- **状态**：只记录。
+
 ---
 
 ## 相关记录（不算待处理的问题）
