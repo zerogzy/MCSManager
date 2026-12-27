@@ -550,7 +550,7 @@ describe("restoring", () => {
   });
 
   it("restores the selected items in the default mode", async () => {
-    await mountPage(status());
+    await mountPage(status({ diskLimitBytes: GB }));
     await click("backup-browse");
     expect(reason("restore-picked")).toContain("noItems");
     const box = document.querySelector<HTMLInputElement>('tr[data-row-key="world"] input')!;
@@ -558,6 +558,9 @@ describe("restoring", () => {
     await flushPromises();
     await click("restore-picked");
     expect(q("restore-confirm")?.textContent).toContain("backupRestore.notSaved");
+    expect(q("restore-what")?.textContent).toContain("backupRestore.some");
+    expect(q("restore-what")?.textContent).toContain("world/");
+    // The size of a selection is not known.
     expect(q("restore-disk-limit")).toBeNull();
     await click("restore-start");
     expect(mocks.restore).toHaveBeenCalledWith(
@@ -600,6 +603,9 @@ describe("settings", () => {
     await click("backup-settings");
     await click("backup-clear");
     expect(mocks.clear).toHaveBeenCalled();
+    const { content } = vi.mocked(Modal.confirm).mock.lastCall![0] as { content: string };
+    expect(content).toContain("Survival");
+    expect(content).toContain("2");
   });
 
   it("regular users send no limit and cannot clear", async () => {

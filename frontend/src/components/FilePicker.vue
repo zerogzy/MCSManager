@@ -121,6 +121,8 @@ const formatTime = (time: number | string) =>
   typeof time === "number" ? parseTimestamp(time) : time;
 
 onMounted(() => open(""));
+
+defineExpose({ isFolder: (path: string) => folders.value.has(path) });
 </script>
 
 <template>

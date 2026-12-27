@@ -11,6 +11,7 @@ import { computed, reactive, ref } from "vue";
 const props = defineProps<{
   daemonId: string;
   instanceId: string;
+  instanceName: string;
   status: IBackupStatus;
   isAdmin: boolean;
   canPickFiles: boolean;
@@ -98,7 +99,10 @@ const save = async () => {
 const confirmClear = () =>
   Modal.confirm({
     title: t("TXT_CODE_backupSettings.clearTitle"),
-    content: t("TXT_CODE_backupSettings.clearContent"),
+    content: t("TXT_CODE_backupSettings.clearContent", {
+      name: props.instanceName,
+      n: props.status.backups.length
+    }),
     okText: t("TXT_CODE_7333c7f7"),
     okType: "danger",
     cancelText: t("TXT_CODE_a0451c97"),

@@ -509,6 +509,7 @@ const toSettings = () => toPage({ path: "/settings", query: { tab: "backup" } })
         ref="settingsDialog"
         :daemon-id="daemonId"
         :instance-id="instanceId"
+        :instance-name="instanceInfo?.config.nickname ?? ''"
         :status="status"
         :is-admin="isAdmin"
         :can-pick-files="canPickFiles"

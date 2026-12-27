@@ -28,6 +28,7 @@ const picked = ref<string[]>([]);
 const items = ref<string[]>([]);
 const mode = ref<Mode>("exact");
 const canGoBack = ref(false);
+const picker = ref<InstanceType<typeof FilePicker>>();
 const submitting = ref(false);
 
 const params = { daemonId: props.daemonId, uuid: props.instanceId };
@@ -51,8 +52,25 @@ const load = async (folder: string, page: number): Promise<PickerPage> => {
   };
 };
 
+const MAX_NAMES = 5;
+const whatText = computed(() => {
+  const count = items.value.length;
+  if (!count) return t("TXT_CODE_backupRestore.whole");
+  const names = items.value
+    .slice(0, MAX_NAMES)
+    .map((item) => (picker.value?.isFolder(item) ? `${item}/` : item))
+    .join("、");
+  return count > MAX_NAMES
+    ? t("TXT_CODE_backupRestore.more", { names, n: count })
+    : t("TXT_CODE_backupRestore.some", { names });
+});
+
+/** Only for the whole backup, because the size of a selection is not known. */
 const overDiskLimit = computed(
-  () => props.diskLimitBytes > 0 && (backup.value?.size ?? 0) > props.diskLimitBytes
+  () =>
+    !items.value.length &&
+    props.diskLimitBytes > 0 &&
+    (backup.value?.size ?? 0) > props.diskLimitBytes
 );
 
 const openBrowser = (entry: IBackupEntry) => {
@@ -114,6 +132,7 @@ defineExpose({ openBrowser, openConfirm });
     <FilePicker
       v-show="step === 'browse'"
       v-if="canGoBack"
+      ref="picker"
       v-model:selection="picked"
       :load="load"
     />
@@ -122,13 +141,7 @@ defineExpose({ openBrowser, openConfirm });
       <p class="mb-8">
         {{ t("TXT_CODE_backupRestore.from", { time: parseTimestamp(backup?.time ?? 0) }) }}
       </p>
-      <p class="mb-16" data-testid="restore-what">
-        {{
-          items.length
-            ? t("TXT_CODE_backupRestore.some", { n: items.length })
-            : t("TXT_CODE_backupRestore.whole")
-        }}
-      </p>
+      <p class="mb-16 restore-what" data-testid="restore-what">{{ whatText }}</p>
       <a-radio-group v-model:value="mode" class="mb-16">
         <a-radio value="exact" class="mode-option">
           {{ t("TXT_CODE_backup.modeExact") }}
@@ -201,6 +214,10 @@ defineExpose({ openBrowser, openConfirm });
 </template>
 
 <style lang="scss" scoped>
+.restore-what {
+  overflow-wrap: anywhere;
+}
+
 .mode-option {
   display: flex;
   margin-bottom: 8px;

@@ -28,7 +28,7 @@ it("a restore names the backup, the mode, and whether it was partial", () => {
     "只恢复选中的文件  只放回备份里的文件"
   );
   expect(generateTextByItem({ ...item, mode: "exact", partial: false }, "managementText")).toBe(
-    "恢复全部文件  回到备份时的样子"
+    "恢复全部文件  还原成备份时的样子"
   );
 });
 
