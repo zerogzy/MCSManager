@@ -7,12 +7,10 @@ import {
   clearBackupStorage,
   saveBackupStorage,
   testBackupStorage,
-  type BackupNodeResult,
   type BackupStorageForm
 } from "@/services/apis/backup";
-import { refusalText, storageProblem } from "@/tools/backupReasons";
+import { storageMessage, type StorageMessage } from "@/tools/storageResult";
 import { reportErrorMsg } from "@/tools/validator";
-import type { AntColumnsType } from "@/types/ant";
 import { message, Modal } from "ant-design-vue";
 import { computed, onMounted, ref } from "vue";
 
@@ -32,8 +30,11 @@ const form = ref({ ...EMPTY });
 const stored = ref({ configured: false, bucket: "", prefix: "" });
 const loading = ref(true);
 const busy = ref<"" | "test" | "save" | "clear" | "switch">("");
-const results = ref<BackupNodeResult[]>();
-const resultIsSaved = ref(false);
+
+// One key, so a new message replaces the one before instead of piling up.
+const MESSAGE_KEY = "backup-storage";
+const show = ({ type, content }: StorageMessage) =>
+  message[type]({ content, key: MESSAGE_KEY, duration: type === "success" ? 3 : 8 });
 
 const load = async () => {
   loading.value = true;
@@ -60,10 +61,10 @@ const incomplete = computed(() =>
 
 const run = async (action: "test" | "save" | "clear", send: () => Promise<void>) => {
   busy.value = action;
-  results.value = undefined;
   try {
     await send();
   } catch (err: any) {
+    message.destroy(MESSAGE_KEY);
     reportErrorMsg(err);
   } finally {
     busy.value = "";
@@ -72,18 +73,20 @@ const run = async (action: "test" | "save" | "clear", send: () => Promise<void>)
 
 const test = () =>
   run("test", async () => {
+    message.loading({
+      content: t("TXT_CODE_backupStorage.testing"),
+      key: MESSAGE_KEY,
+      duration: 0
+    });
     const { value } = await testBackupStorage().execute({ data: { ...form.value }, forceRequest: true });
-    resultIsSaved.value = false;
-    results.value = value;
+    show(storageMessage(value ?? [], false));
   });
 
 const save = () =>
   run("save", async () => {
     const { value } = await saveBackupStorage().execute({ data: { ...form.value }, forceRequest: true });
-    message.success(t("TXT_CODE_a7907771"));
+    show(storageMessage(value ?? [], true));
     await load();
-    resultIsSaved.value = true;
-    results.value = value;
   });
 
 const confirmSave = () => {
@@ -126,35 +129,6 @@ const saveSwitch = async (allowed: boolean) => {
     busy.value = "";
   }
 };
-
-const resultText = (result: BackupNodeResult["result"]) => {
-  switch (result) {
-    case "ok":
-      return t("TXT_CODE_backupStorage.connected");
-    case "offline":
-      return refusalText("nodeOffline");
-    case "outdated":
-      return refusalText("nodeOutdated");
-    case "failed":
-      return t("TXT_CODE_backupStorage.failed");
-    default:
-      return storageProblem(result);
-  }
-};
-
-const resultStatus = (result: BackupNodeResult["result"]) =>
-  result === "ok" ? "success" : result === "offline" ? "default" : "error";
-
-const resultColumns = computed<AntColumnsType[]>(() => [
-  { title: t("TXT_CODE_e076d90b"), key: "name", width: "50%", align: "left" },
-  {
-    title: resultIsSaved.value
-      ? t("TXT_CODE_backupStorage.savedResult")
-      : t("TXT_CODE_backupStorage.testResult"),
-    key: "result",
-    align: "left"
-  }
-]);
 
 onMounted(load);
 </script>
@@ -244,28 +218,6 @@ onMounted(load);
         {{ t("TXT_CODE_backupStorage.clear") }}
       </a-button>
     </div>
-
-    <a-table
-      v-if="results"
-      class="mt-16"
-      size="small"
-      bordered
-      row-key="daemonId"
-      data-testid="storage-results"
-      :data-source="results"
-      :columns="resultColumns"
-      :pagination="false"
-      :locale="{ emptyText: t('TXT_CODE_backupStorage.noNodes') }"
-    >
-      <template #bodyCell="{ column, record }">
-        <span v-if="column.key === 'name'" class="node-name">{{ record.name }}</span>
-        <a-badge
-          v-else
-          :status="resultStatus((record as BackupNodeResult).result)"
-          :text="resultText((record as BackupNodeResult).result)"
-        />
-      </template>
-    </a-table>
   </a-form>
 </template>
 
@@ -282,9 +234,5 @@ onMounted(load);
 
 .storage-clear {
   margin-left: auto;
-}
-
-.node-name {
-  word-break: break-all;
 }
 </style>

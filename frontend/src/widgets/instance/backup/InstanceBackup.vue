@@ -129,7 +129,7 @@ const triggerText = (backup: IBackupEntry) =>
   backup.trigger === "schedule" ? t("TXT_CODE_b7d026f8") : t("TXT_CODE_backupPage.manual");
 const sizeText = (backup: IBackupEntry) => convertFileSize(String(backup.size));
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 8;
 const selectedPage = ref(1);
 const total = computed(() => status.value?.backups.length ?? 0);
 /** The last page can disappear when backups are deleted. */
@@ -394,7 +394,6 @@ const toSettings = () => toPage({ path: "/settings", query: { tab: "backup" } })
           <a-table
             class="backup-table"
             row-key="id"
-            size="small"
             :data-source="shownBackups"
             :columns="columns"
             :pagination="false"
@@ -421,7 +420,6 @@ const toSettings = () => toPage({ path: "/settings", query: { tab: "backup" } })
               <template v-else-if="column.key === 'actions'">
                 <ReasonButton
                   v-if="canPickFiles"
-                  size="middle"
                   :class="isPhone ? 'mr-4' : 'mr-8'"
                   data-testid="backup-browse"
                   :reason="reasonOf('browse')"
@@ -431,7 +429,6 @@ const toSettings = () => toPage({ path: "/settings", query: { tab: "backup" } })
                 </ReasonButton>
                 <ReasonButton
                   v-else
-                  size="middle"
                   :class="isPhone ? 'mr-4' : 'mr-8'"
                   data-testid="backup-restore"
                   :reason="reasonOf('restore')"
@@ -441,7 +438,6 @@ const toSettings = () => toPage({ path: "/settings", query: { tab: "backup" } })
                 </ReasonButton>
                 <ReasonButton
                   danger
-                  size="middle"
                   data-testid="backup-delete"
                   :reason="reasonOf('delete')"
                   @click="confirmDelete(record as IBackupEntry)"
@@ -525,13 +521,13 @@ const toSettings = () => toPage({ path: "/settings", query: { tab: "backup" } })
   gap: 8px;
 }
 
-/* Always as high as a full page of ten rows, so the card keeps its size. */
+/* Always as high as a full page, so the card keeps its size. */
 .backup-table {
-  min-height: 530px;
+  min-height: 639px;
 }
 
 .backup-table :deep(.ant-table-placeholder > td) {
-  height: 490px;
+  height: 584px;
   border-bottom: none;
 }
 

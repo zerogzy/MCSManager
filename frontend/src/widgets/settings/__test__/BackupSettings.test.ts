@@ -10,7 +10,13 @@ const mocks = vi.hoisted(() => ({
   setting: vi.fn()
 }));
 
-vi.mock("@/lang/i18n", () => ({ t: (key: string) => key }));
+vi.mock("@/lang/i18n", async () => {
+  const { default: texts } = await import("../../../../../languages/zh_CN.json");
+  return {
+    t: (key: string, params: Record<string, unknown> = {}) =>
+      (texts as Record<string, string>)[key].replace(/\{(\w+)\}/g, (_, name) => String(params[name]))
+  };
+});
 vi.mock("@/services/apis", () => ({ setSettingInfo: () => ({ execute: mocks.setting }) }));
 vi.mock("@/services/apis/backup", () => ({
   backupStorage: () => ({ execute: mocks.read }),
@@ -29,11 +35,22 @@ const STORED = {
   accessKey: "key",
   secretSet: true
 };
-const RESULTS = [
-  { daemonId: "a", name: "Node A", result: "ok" },
-  { daemonId: "b", name: "Node B", result: "denied" },
-  { daemonId: "c", name: "Node C", result: "offline" }
-];
+const node = (name: string, result: string) => ({ daemonId: name, name, result });
+const OK = node("主节点", "ok");
+const FAILED = node("香港节点", "unreachable");
+const OFFLINE = node("备用节点", "offline");
+const FIVE = ["A", "B", "C", "D", "E"];
+
+const TYPES = ["success", "warning", "error", "loading"] as const;
+/** All messages so far, in order. */
+const shown = () =>
+  TYPES.flatMap((type) =>
+    vi.mocked(message[type]).mock.calls.map((call, i) => ({
+      type,
+      order: vi.mocked(message[type]).mock.invocationCallOrder[i],
+      ...(call[0] as unknown as { content: string; key: string; duration: number })
+    }))
+  ).sort((a, b) => a.order - b.order);
 
 let wrapper: VueWrapper<any>;
 const byId = (id: string) => wrapper.get(`[data-testid="${id}"]`);
@@ -55,12 +72,12 @@ beforeAll(() => {
 });
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.save.mockResolvedValue({ value: RESULTS });
-  mocks.test.mockResolvedValue({ value: RESULTS });
+  mocks.save.mockResolvedValue({ value: [OK] });
+  mocks.test.mockResolvedValue({ value: [OK] });
   mocks.clear.mockResolvedValue({ value: true });
   mocks.setting.mockResolvedValue({ value: "OK" });
-  vi.spyOn(message, "success").mockReturnValue(undefined as any);
-  vi.spyOn(message, "error").mockReturnValue(undefined as any);
+  for (const type of TYPES) vi.spyOn(message, type).mockReturnValue(undefined as any);
+  vi.spyOn(message, "destroy").mockReturnValue(undefined as any);
   vi.spyOn(Modal, "confirm").mockReturnValue(undefined as any);
 });
 afterEach(() => {
@@ -72,7 +89,7 @@ it("never shows the stored key and says that empty keeps it", async () => {
   await mountSettings();
   const secret = byId("storage-secret-key").element as HTMLInputElement;
   expect(secret.value).toBe("");
-  expect(secret.placeholder).toContain("secretKept");
+  expect(secret.placeholder).toContain("留空表示不修改");
   await press("storage-save");
   expect(Modal.confirm).not.toHaveBeenCalled();
   expect(mocks.save.mock.calls[0][0].data).toEqual({
@@ -84,12 +101,65 @@ it("never shows the stored key and says that empty keeps it", async () => {
   });
 });
 
-it("shows the result of every node", async () => {
+it.each([
+  ["success", "连接成功", [OK, node("B", "ok")]],
+  ["error", "连接失败：香港节点（无法连接备份存储）", [OK, FAILED]],
+  [
+    "error",
+    "连接失败：香港节点（无法连接备份存储）、备用节点（节点离线）",
+    [OK, OFFLINE, FAILED]
+  ],
+  [
+    "error",
+    "连接失败：A（备份存储拒绝访问）、B（备份存储拒绝访问）、C（备份存储拒绝访问）等 5 个节点",
+    FIVE.map((name) => node(name, "denied"))
+  ],
+  ["warning", "连接成功，备用节点离线，没有测试", [OK, OFFLINE]],
+  [
+    "warning",
+    "连接成功，A、B、C等 5 个节点离线，没有测试",
+    [OK, ...FIVE.map((name) => node(name, "offline"))]
+  ],
+  ["warning", "节点全部离线，没有可以测试的节点", [OFFLINE]],
+  ["warning", "没有可以测试的节点", []]
+])("a test ends with one message: %s %s", async (type, content, results) => {
+  mocks.test.mockResolvedValue({ value: results });
+  await mountSettings();
+  const before = wrapper.text();
+  await press("storage-test");
+  const [loading, result, ...others] = shown();
+  expect(loading).toMatchObject({ type: "loading", content: "正在测试连接…", duration: 0 });
+  // The same key replaces the first message.
+  expect(result).toMatchObject({ type, content, key: loading.key });
+  expect(result.duration).toBeGreaterThan(type === "success" ? 0 : 5);
+  expect(others).toEqual([]);
+  expect(mocks.save).not.toHaveBeenCalled();
+  expect(wrapper.text()).toBe(before);
+});
+
+it.each([
+  ["success", "保存成功", [OK]],
+  ["warning", "已保存，但香港节点连不上（无法连接备份存储）", [OK, FAILED]],
+  [
+    "warning",
+    "已保存，但A（存储桶不存在）、B（检查失败）连不上",
+    [node("A", "noBucket"), node("B", "failed")]
+  ],
+  ["warning", "已保存，但备用节点离线，没有测试", [OK, OFFLINE]],
+  ["warning", "已保存，但没有可以测试的节点", []]
+])("saving ends with one message: %s %s", async (type, content, results) => {
+  mocks.save.mockResolvedValue({ value: results });
+  await mountSettings();
+  await press("storage-save");
+  expect(shown()).toHaveLength(1);
+  expect(shown()[0]).toMatchObject({ type, content });
+});
+
+it("removes the waiting message when the request itself fails", async () => {
+  mocks.test.mockRejectedValue(new Error("no"));
   await mountSettings();
   await press("storage-test");
-  expect(mocks.save).not.toHaveBeenCalled();
-  const text = byId("storage-results").text();
-  expect(text).toMatch(/Node A.*connected.*Node B.*storageDenied.*Node C.*nodeOffline/);
+  expect(message.destroy).toHaveBeenCalledWith(shown()[0].key);
 });
 
 it("asks before the bucket or folder changes, not for the address or keys", async () => {

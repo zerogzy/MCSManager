@@ -48,11 +48,23 @@ The panel SHALL send the complete settings to a node each time the node connects
 - **THEN** the backup runs with the stored settings
 
 ### Requirement: Connection Test
-Saving SHALL succeed even if a node cannot reach the storage. After saving, and on request before saving, the panel SHALL show for each node whether it can connect, with a short reason when it cannot. Offline nodes SHALL be listed as offline. The test SHALL check that the bucket is reachable with the given keys and MUST NOT create the bucket. A test SHALL end within 6 seconds per node.
+Saving SHALL succeed even if a node cannot reach the storage. After saving, and on request before saving, the panel SHALL test the connection from every node and show the outcome as one message that disappears by itself; it MUST NOT leave results on the page. The message SHALL name the nodes that cannot connect with a short reason, and the offline nodes, which are not tested; beyond three such nodes it SHALL name three and give the total number. When no node could be tested, it SHALL say so. The test SHALL check that the bucket is reachable with the given keys and MUST NOT create the bucket. A test SHALL end within 6 seconds per node.
 
 #### Scenario: One node cannot connect
 - **WHEN** settings are saved, node A reaches the storage and node B does not
-- **THEN** the settings are saved and the result lists A as connected and B as failed with a reason
+- **THEN** the settings are saved and one message says so and names B with the reason
+
+#### Scenario: All nodes connect
+- **WHEN** an administrator tests the connection and every node reaches the storage
+- **THEN** one success message appears and disappears after a few seconds, and the page is unchanged
+
+#### Scenario: A node is offline
+- **WHEN** an administrator tests the connection, node A reaches the storage and node B is offline
+- **THEN** a warning says that the connection works and that B is offline and was not tested
+
+#### Scenario: Many nodes cannot connect
+- **WHEN** five nodes cannot reach the storage
+- **THEN** the message names three of them with their reasons and says that there are five
 
 #### Scenario: Wrong key
 - **WHEN** the test uses a wrong Secret Key

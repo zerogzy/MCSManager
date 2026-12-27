@@ -190,15 +190,15 @@ describe("list and unavailable states", () => {
     expect(reason("backup-now")).toBe("");
   });
 
-  it("shows ten backups per page and stays on an existing page", async () => {
+  it("shows eight backups per page and stays on an existing page", async () => {
     const backups = Array.from({ length: 12 }, (_, i) => backup(`b${i}`));
     await mountPage(status({ backups }));
     const rows = () => wrapper.findAll("[data-testid='backup-delete']").length;
-    expect(rows()).toBe(10);
+    expect(rows()).toBe(8);
     await wrapper.find(".ant-pagination-item-2").trigger("click");
-    expect(rows()).toBe(2);
-    await refresh(status({ backups: backups.slice(0, 10) }));
-    expect(rows()).toBe(10);
+    expect(rows()).toBe(4);
+    await refresh(status({ backups: backups.slice(0, 8) }));
+    expect(rows()).toBe(8);
   });
 
   it("without a storage administrators get a link, users are sent to them", async () => {
