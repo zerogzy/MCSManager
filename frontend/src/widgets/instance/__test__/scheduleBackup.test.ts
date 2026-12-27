@@ -161,6 +161,16 @@ describe("schedule editor", () => {
     expect(mocks.create).not.toHaveBeenCalled();
   });
 
+  it("disables the action when the permission was withdrawn after the login", async () => {
+    mocks.isAdmin = false;
+    mocks.settings = { allowUserBackup: true };
+    mocks.status.mockRejectedValue(new RequestError("forbidden", 403));
+    await edit(task());
+    const option = await backupOption();
+    expect(option.className).toContain("ant-select-item-option-disabled");
+    expect(option.textContent).toContain("backupSchedule.noPermission");
+  });
+
   it("stays open with the input when saving fails, also after a success", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     await edit(task());
