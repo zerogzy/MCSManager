@@ -33,6 +33,7 @@ vi.mock("../../service/operation_logger", () => ({
   getOperationLoggerOperator: () => ({})
 }));
 vi.mock("../../service/instance_name_service", () => ({ getInstanceNameSafely: async () => "inst" }));
+vi.mock("../../service/log", () => ({ logger: { warn: vi.fn(), info: vi.fn() } }));
 vi.mock("../../service/visual_data", () => ({ default: { addRequestCount: vi.fn() } }));
 vi.mock("../../setting", () => ({ systemConfig: state.config }));
 vi.mock("../../version", () => ({ getVersion: () => "test" }));
@@ -44,7 +45,7 @@ beforeAll(async () => {
   const { middleware: protocol } = await import("../../middleware/protocol");
   const router = (await import("../schedule_router")).default;
   const app = new Koa();
-  app.use(koaBody({ jsonLimit: "10mb" }));
+  app.use(koaBody({ jsonLimit: "10mb", parsedMethods: ["POST", "PUT"] as any }));
   app.use(protocol);
   app.use(router.routes());
   server = app.listen(0);
@@ -62,9 +63,9 @@ beforeEach(() => {
   Object.assign(state.node, { available: true, supportsBackup: true, featuresUnknown: false });
 });
 
-const register = (body: Record<string, unknown>) =>
+const register = (body: Record<string, unknown>, method = "POST") =>
   fetch(`${baseUrl}/protected_schedule?daemonId=d1&uuid=i1`, {
-    method: "POST",
+    method,
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ name: "task", count: -1, actions: [], ...body })
   });
@@ -172,5 +173,64 @@ describe("POST /protected_schedule actions", () => {
     expect(res.status).toBe(500);
     expect(((await res.json()) as any).data).not.toContain("TXT_CODE_");
     expect(remote.request).not.toHaveBeenCalled();
+  });
+});
+
+describe("PUT /protected_schedule", () => {
+  const nightly = { type: 2, time: "0 0 4 * * 1", actions: [{ type: "backup", payload: "" }] };
+  const previous = { ...nightly, instanceUuid: "i1", name: "task", count: -1 };
+  /** The tasks of the node, which refuses what the daemon refuses. */
+  let tasks: any[];
+  let refuse: (task: any) => boolean;
+
+  beforeEach(() => {
+    tasks = [previous];
+    refuse = () => false;
+    remote.request.mockImplementation(async (event: string, data: any) => {
+      if (event === "schedule/list") return tasks;
+      if (event === "schedule/delete") {
+        tasks = tasks.filter((v) => v.name !== data.name);
+        return true;
+      }
+      if (refuse(data) || tasks.some((v) => v.name === data.name)) throw new Error("refused");
+      tasks.push(data);
+      return true;
+    });
+  });
+  const edit = (body: Record<string, unknown>) => register(body, "PUT");
+
+  it("replaces the task of the same name", async () => {
+    expect((await edit({ ...nightly, time: "0 0 5 * * 1" })).status).toBe(200);
+    expect(tasks.map((v) => v.time)).toEqual(["0 0 5 * * 1"]);
+  });
+
+  it("keeps the task when the user may not use backups any more", async () => {
+    state.config.allowUserBackup = false;
+    expect((await edit(nightly)).status).toBe(403);
+    expect(remote.request).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["invalid", { ...nightly, type: 1, time: "60" }],
+    ["impossible on this node", nightly]
+  ])("keeps the task when the new one is %s", async (reason, body) => {
+    if (reason !== "invalid") state.node.supportsBackup = false;
+    expect((await edit(body)).status).toBe(500);
+    expect(remote.request).not.toHaveBeenCalled();
+  });
+
+  it("puts the task back when the node refuses the new one, whatever the user may do", async () => {
+    state.config.allowUserBackup = false;
+    refuse = (task) => task.actions[0].type === "command";
+    const res = await edit({ ...nightly, actions: [{ type: "command", payload: "say" }] });
+    expect(res.status).toBe(500);
+    expect(((await res.json()) as any).data).toContain("refused");
+    expect(tasks).toEqual([previous]);
+  });
+
+  it("creates a task that ended meanwhile", async () => {
+    tasks = [];
+    expect((await edit(nightly)).status).toBe(200);
+    expect(tasks).toHaveLength(1);
   });
 });
