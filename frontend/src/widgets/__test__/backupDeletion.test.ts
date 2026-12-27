@@ -9,7 +9,10 @@ const mocks = vi.hoisted(() => ({
   start: vi.fn(),
   info: vi.fn(),
   getInstances: vi.fn(async () => {}),
-  instances: [] as any[]
+  instances: [] as any[],
+  nodes: [{ uuid: "node-1", ip: "localhost", available: true }],
+  /** The state of the list, a ref. */
+  listed: undefined as any
 }));
 
 vi.mock("@/lang/i18n", () => ({
@@ -19,14 +22,13 @@ vi.mock("@/lang/i18n", () => ({
 vi.mock("@/services/apis", async () => {
   const { ref } = await import("vue");
   return {
-    remoteNodeList: () => ({
-      execute: async () => {},
-      state: ref([{ uuid: "node-1", ip: "localhost", available: true }]),
-      isLoading: ref(false)
-    }),
+    remoteNodeList: () => {
+      const state = ref(mocks.nodes);
+      return { execute: async () => state, state, isLoading: ref(false) };
+    },
     remoteInstances: () => ({
       execute: mocks.getInstances,
-      state: ref({ data: mocks.instances, maxPage: 1, allTags: [] }),
+      state: (mocks.listed = ref({ data: mocks.instances, maxPage: 1, allTags: [] })),
       isLoading: ref(false)
     })
   };
@@ -57,6 +59,7 @@ vi.mock("@/widgets/instance/InstanceLine.vue", () => ({ default: { render: () =>
 vi.mock("@/widgets/instance/Shortcut.vue", () => ({ default: { render: () => null } }));
 
 import { message, notification } from "ant-design-vue";
+import { reportErrorMsg } from "@/tools/validator";
 import InstanceList from "@/widgets/InstanceList.vue";
 import DeleteInstanceDialog from "@/widgets/instance/dialogs/DeleteInstanceDialog.vue";
 
@@ -96,6 +99,8 @@ beforeAll(() => {
 });
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.nodes[0].available = true;
+  mocks.getInstances.mockImplementation(async () => {});
   mocks.remove.mockResolvedValue({ instances: [], purging: [], refused: [] });
   mocks.start.mockResolvedValue({ value: true });
   for (const type of ["success", "info", "error"] as const) {
@@ -229,6 +234,55 @@ describe("batch operations", () => {
     await vi.advanceTimersByTimeAsync(5000);
     expect(mocks.getInstances).toHaveBeenCalledTimes(loads + 1);
     expect(notification.error).not.toHaveBeenCalled();
+  });
+
+  it("waits quietly while the node is offline", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    mocks.info.mockRejectedValue(new Error("offline"));
+    await mountList([instance("a", { deleting: true })]);
+    const loads = mocks.getInstances.mock.calls.length;
+    mocks.nodes[0].available = false;
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(mocks.info).toHaveBeenCalledTimes(3);
+    expect(mocks.getInstances).toHaveBeenCalledTimes(loads);
+
+    // Back again, but the connection breaks once more before the list arrives.
+    mocks.nodes[0].available = true;
+    mocks.getInstances.mockRejectedValue(new Error("offline"));
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(mocks.getInstances).toHaveBeenCalledTimes(loads + 2);
+    expect(reportErrorMsg).not.toHaveBeenCalled();
+    expect(notification.error).not.toHaveBeenCalled();
+  });
+
+  it("reports a kept instance once while the list cannot be read", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    mocks.info.mockResolvedValue({ value: { deleting: false } });
+    await mountList([instance("a", { deleting: true })]);
+    mocks.getInstances.mockRejectedValue(new Error("timeout"));
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(notification.error).toHaveBeenCalledTimes(1);
+    expect(reportErrorMsg).not.toHaveBeenCalled();
+  });
+
+  it("keeps the selection when it refreshes by itself, without instances that are gone", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await mountList([instance("a", { deleting: true }), instance("b"), instance("c")]);
+    await press("TXT_CODE_5cb656b9");
+    await press("TXT_CODE_f466d7a");
+    const selected = () => wrapper.vm.selectedInstance.map((v: any) => v.instanceUuid);
+    expect(selected()).toEqual(["a", "b", "c"]);
+    mocks.info.mockRejectedValue(new Error("not found"));
+    mocks.getInstances.mockImplementation(async () => {
+      mocks.listed.value.data = [instance("b"), instance("c")];
+    });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(selected()).toEqual(["b", "c"]);
+    // The entries are the new ones, so a click takes the right one out again.
+    wrapper.vm.selectInstance(wrapper.vm.instancesMoreInfo[0]);
+    expect(selected()).toEqual(["c"]);
   });
 
   it("says when an instance was kept after all", async () => {

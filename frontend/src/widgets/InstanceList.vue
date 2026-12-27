@@ -121,9 +121,29 @@ const initNodes = async () => {
 const tableTreeData = ref<any[]>([]);
 
 const initInstancesData = async (resetPage?: boolean, daemonId?: string, instanceId?: string) => {
+  selectedInstance.value = [];
+  if (resetPage) operationForm.value.currentPage = 1;
   try {
-    selectedInstance.value = [];
-    if (resetPage) operationForm.value.currentPage = 1;
+    await loadInstances(daemonId, instanceId);
+  } catch {
+    return reportErrorMsg(t("TXT_CODE_e109c091"));
+  }
+};
+
+/** A refresh the user did not ask for: it keeps the selection and reports no failure. */
+const refreshInBackground = async () => {
+  try {
+    await loadInstances();
+  } catch (err) {
+    console.error(err);
+    return false;
+  }
+  selectedInstance.value = instancesMoreInfo.value.filter(findInstance);
+  return true;
+};
+
+const loadInstances = async (daemonId?: string, instanceId?: string) => {
+  try {
     if (!currentRemoteNode.value) await initNodes();
 
     if (!isGlobalDaemonMode.value) {
@@ -220,8 +240,6 @@ const initInstancesData = async (resetPage?: boolean, daemonId?: string, instanc
 
       tableTreeData.value = newTreeData;
     }
-  } catch {
-    return reportErrorMsg(t("TXT_CODE_e109c091"));
   } finally {
     isGlobalLoading.value = false;
   }
@@ -574,7 +592,7 @@ useDeletingInstances(
             instanceUuid: item.instanceUuid,
             name: item.config.nickname
           })),
-  () => initInstancesData()
+  refreshInBackground
 );
 
 onMounted(async () => {
