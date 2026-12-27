@@ -41,7 +41,7 @@ node node_modules/vitest/vitest.mjs run --config test/integration/vitest.config.
 ### 2.2 环境限制
 
 - 端口固定：panel `127.0.0.1:23333`，daemon `127.0.0.1:24444`，`sftp` 套件还会让 daemon 监听 SFTP 端口 `24446`。同一台机器上已部署的面板必须先停掉，两个集成测试也不能同时跑（远程测试服务器上用 `flock /tmp/mcsm-integration.lock` 互斥）。
-- `docker` 和 `backup` 套件只在 Linux + 可用的 `docker info` 时运行；否则 `run.mjs` 直接跳过这两个套件，套件内部也用 `dockerIt = dockerOk ? it : it.skip` 显式标记跳过。
+- `docker` 和 `backup` 套件只在 Linux + 可用的 `docker info` 时运行；否则 `run.mjs` 直接跳过这两个套件，套件内部也用 `dockerIt = dockerOk ? it : it.skip` 显式标记跳过。环境变量 `CI` 为真时（GitHub Actions 总是设置）不允许跳过：Docker 不可用，`run.mjs` 在运行任何套件之前就以退出码 1 结束。
 - `run.mjs` 遇到第一个失败的套件就停止，后面的套件不再运行。
 
 ## 3. 架构

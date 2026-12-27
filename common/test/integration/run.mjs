@@ -96,6 +96,17 @@ function runSuite(name) {
   return r.status;
 }
 
+const hasDocker = dockerOk();
+// In CI a missing Docker would silently take away most of these tests, also those
+// of java_container that need it. Elsewhere they are skipped, and the summary says so.
+if (!hasDocker && process.env.CI && !["false", "0"].includes(process.env.CI)) {
+  console.error(
+    `[run.mjs] CI is set, but Docker is not available (platform: ${process.platform}, see "docker info").\n` +
+      `These suites need it: java_container, ${DOCKER_SUITES.join(", ")}.`
+  );
+  process.exit(1);
+}
+
 prereq();
 // Fresh findings artifact for a full run (suites merge into it via addFinding).
 try {
@@ -109,7 +120,7 @@ try {
 let failed = false;
 const summary = [];
 for (const name of SUITES) {
-  if (DOCKER_SUITES.includes(name) && !dockerOk()) {
+  if (DOCKER_SUITES.includes(name) && !hasDocker) {
     summary.push(`${name}: SKIP (non-Linux / no Docker socket)`);
     continue;
   }
