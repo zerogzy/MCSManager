@@ -28,7 +28,7 @@ const saving = ref(false);
 const scopeMode = ref<IBackupScope["mode"]>("all");
 /** Separate, because the two selections mean the opposite of each other. */
 const items = reactive<Record<"exclude" | "include", string[]>>({ exclude: [], include: [] });
-const keep = ref(7);
+const keep = ref(8);
 const limitGb = ref(50);
 
 const params = { daemonId: props.daemonId, uuid: props.instanceId };

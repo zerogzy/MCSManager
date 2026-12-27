@@ -70,15 +70,15 @@ The backup page SHALL show when and why the most recent backup failed until a la
 - **THEN** no entry is added to the list and no failure message is shown
 
 ### Requirement: Retention
-Each instance SHALL keep the newest N backups, where N is a setting from 1 to 100 with a default of 7. Manual and scheduled backups SHALL count together. After a successful backup the daemon SHALL delete the oldest backups beyond N; a failed backup SHALL NOT delete any. Lowering N SHALL take effect after the next successful backup, and the settings SHALL say how many backups will be deleted then.
+Each instance SHALL keep the newest N backups, where N is a setting from 1 to 100 with a default of 8. Manual and scheduled backups SHALL count together. After a successful backup the daemon SHALL delete the oldest backups beyond N; a failed backup SHALL NOT delete any. Lowering N SHALL take effect after the next successful backup, and the settings SHALL say how many backups will be deleted then.
 
 #### Scenario: The eighth backup removes the oldest
-- **WHEN** seven backups exist, N is 7, and another backup succeeds
-- **THEN** the list holds the seven newest backups
+- **WHEN** eight backups exist, N is 8, and another backup succeeds
+- **THEN** the list holds the eight newest backups
 
 #### Scenario: A failed backup deletes nothing
-- **WHEN** seven backups exist, N is 7, and the next backup fails
-- **THEN** all seven backups remain
+- **WHEN** eight backups exist, N is 8, and the next backup fails
+- **THEN** all eight backups remain
 
 ### Requirement: Storage Limit
 Each instance SHALL have a storage limit counted in the space its backups really occupy in the storage, including leftovers of failed backups. The default SHALL be 50 GB and SHALL be fixed in code; it MUST NOT appear in the panel settings. Only administrators SHALL be able to change it per instance, to at least 1 GB. When the occupied space has reached the limit, a new backup SHALL be refused before it starts; when leftovers are part of that space, the backup SHALL be accepted, SHALL free them first, and SHALL fail with the reason "storage limit reached" if the limit is still reached. No estimate SHALL be made beforehand, so one backup may exceed the limit. Lowering the limit MUST NOT delete backups.

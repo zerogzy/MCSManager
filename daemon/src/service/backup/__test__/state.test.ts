@@ -35,7 +35,7 @@ describe("instance state", () => {
     const store = new state.InstanceBackupStore();
     expect(state.effectiveSettings(store.get("abc"))).toEqual({
       scope: { mode: "all", items: [] },
-      keep: 7,
+      keep: 8,
       limitGb: 50,
       limitBytes: 50 * 1024 ** 3
     });
@@ -72,7 +72,7 @@ describe("instance state", () => {
     (content) => {
       fs.outputFileSync(file(), content);
       const damaged = new state.InstanceBackupStore().get("abc");
-      expect(damaged.keep).toBe(7);
+      expect(damaged.keep).toBe(8);
       expect(damaged.backups).toEqual([]);
       // The storage may still hold backups, so a deletion has to look.
       expect(damaged.dataLocations).toEqual(["*"]);
@@ -84,7 +84,7 @@ describe("instance state", () => {
     store.update("abc", (v) => void (v.keep = 3));
     store.remove("abc");
     expect(fs.existsSync(file())).toBe(false);
-    expect(store.get("abc").keep).toBe(7);
+    expect(store.get("abc").keep).toBe(8);
     store.remove("never-stored");
   });
 });

@@ -3,7 +3,7 @@ import type { RestoreArea } from "./paths";
 
 const CATEGORY = "InstanceBackup";
 
-export const DEFAULT_KEEP = 7;
+export const DEFAULT_KEEP = 8;
 export const MAX_KEEP = 100;
 /** Default storage limit per instance. Deliberately not a panel setting. */
 export const DEFAULT_LIMIT_GB = 50;
