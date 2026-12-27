@@ -163,17 +163,21 @@ defineExpose({ openBrowser, openConfirm });
 
     <template #footer>
       <template v-if="step === 'browse'">
-        <a-button @click="isOpen = false">{{ t("TXT_CODE_a0451c97") }}</a-button>
-        <ReasonButton data-testid="restore-all" :reason="reason" @click="confirm([])">
-          {{ t("TXT_CODE_backupRestore.all") }}
-        </ReasonButton>
+        <a-button @click="isOpen = false">{{ t("TXT_CODE_backupRestore.close") }}</a-button>
         <ReasonButton
-          type="primary"
           data-testid="restore-picked"
           :reason="reason || (picked.length ? '' : t('TXT_CODE_backupReason.noItems'))"
           @click="confirm(picked)"
         >
           {{ t("TXT_CODE_backupRestore.picked", { n: picked.length }) }}
+        </ReasonButton>
+        <ReasonButton
+          type="primary"
+          data-testid="restore-all"
+          :reason="reason"
+          @click="confirm([])"
+        >
+          {{ t("TXT_CODE_backupRestore.all") }}
         </ReasonButton>
       </template>
       <template v-else>

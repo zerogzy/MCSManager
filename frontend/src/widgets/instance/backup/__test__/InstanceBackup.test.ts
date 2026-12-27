@@ -177,6 +177,7 @@ beforeEach(() => {
   });
   vi.spyOn(message, "success").mockReturnValue(undefined as any);
   vi.spyOn(message, "error").mockReturnValue(undefined as any);
+  vi.spyOn(message, "info").mockReturnValue(undefined as any);
   vi.spyOn(Modal, "confirm").mockImplementation((options: any) => {
     void options.onOk();
     return undefined as any;
@@ -395,12 +396,14 @@ describe("tasks and failures", () => {
   });
 
   it.each(["backup", "restore", "delete"] as const)(
-    "reports nothing for a cancelled %s that was waiting",
+    "cancels a waiting %s without a question and says so",
     async (kind) => {
       await mountPage(status({ task: task({ kind, queued: true, ahead: 2 }) }));
       answer(status());
       await click("backup-cancel");
+      expect(Modal.confirm).not.toHaveBeenCalled();
       expect(mocks.cancel).toHaveBeenCalled();
+      expect(message.info).toHaveBeenCalledWith("TXT_CODE_backupPage.cancelled");
       expect(message.success).not.toHaveBeenCalled();
       expect(message.error).not.toHaveBeenCalled();
 
@@ -411,6 +414,61 @@ describe("tasks and failures", () => {
       expect(message.success).toHaveBeenCalledWith("TXT_CODE_backupPage.backupDone");
     }
   );
+
+  it("asks before it cancels a running restore", async () => {
+    let confirmed: () => void = () => {};
+    vi.mocked(Modal.confirm).mockImplementation((options: any) => {
+      confirmed = options.onOk;
+      return undefined as any;
+    });
+    await mountPage(status({ task: task({ kind: "restore" }) }));
+    await click("backup-cancel");
+    expect(mocks.cancel).not.toHaveBeenCalled();
+    // The restore needs a moment to end.
+    confirmed();
+    await flushPromises();
+    expect(mocks.cancel).toHaveBeenCalledTimes(1);
+    expect(message.info).not.toHaveBeenCalled();
+    const unfinished = { time: 1, backupId: "new", backupTime: 1, mode: "exact", items: [] } as const;
+    await refresh(status({ unfinished: { ...unfinished, items: [] } }));
+    expect(message.info).toHaveBeenCalledWith("TXT_CODE_backupPage.cancelled");
+  });
+
+  it("does not cancel anything when the restore ended behind the question", async () => {
+    let confirmed: () => void = () => {};
+    vi.mocked(Modal.confirm).mockImplementation((options: any) => {
+      confirmed = options.onOk;
+      return undefined as any;
+    });
+    await mountPage(status({ task: task({ kind: "restore" }) }));
+    await click("backup-cancel");
+    await refresh(status());
+    confirmed();
+    await flushPromises();
+    expect(mocks.cancel).not.toHaveBeenCalled();
+    expect(message.success).toHaveBeenCalledWith("TXT_CODE_backupPage.restoreDone");
+  });
+
+  it("reports success when the backup was done before it could be cancelled", async () => {
+    await mountPage(status({ task: task() }));
+    answer(status({ backups: [backup("newest"), backup("new")] }));
+    await click("backup-cancel");
+    expect(message.info).not.toHaveBeenCalled();
+    expect(message.success).toHaveBeenCalledWith("TXT_CODE_backupPage.backupDone");
+  });
+
+  it("answers the refresh button", async () => {
+    await mountPage(status());
+    await click("backup-refresh");
+    expect(message.success).toHaveBeenCalledWith("TXT_CODE_fbde647e");
+    answer(status({ storage: "unreachable" }));
+    await click("backup-refresh");
+    expect(message.error).toHaveBeenCalledWith("TXT_CODE_backupReason.storageUnreachable");
+    mocks.status.mockRejectedValue(new Error("offline"));
+    await click("backup-refresh");
+    expect(message.error).toHaveBeenLastCalledWith(expect.stringContaining("offline"));
+    expect(message.success).toHaveBeenCalledTimes(1);
+  });
 
   it("still reports the end when the cancel request is refused", async () => {
     await mountPage(status({ task: task({ kind: "restore" }) }));

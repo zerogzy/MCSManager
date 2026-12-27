@@ -73,17 +73,25 @@ export function useInstanceBackup(daemonId: string, uuid: string) {
     }
   };
 
+  /** The task was done just before the request to cancel it arrived. */
+  const hasFinished = (before: IBackupStatus | undefined, now: IBackupStatus) => {
+    const task = before?.task;
+    if (task?.kind === "backup") return now.backups[0]?.id !== before?.backups[0]?.id;
+    return task?.kind === "restore" && !task.queued && !now.unfinished;
+  };
+
   const accept = (next: IBackupStatus) => {
     const previous = status.value;
     status.value = next;
     if (next.task) {
       if (!watched && next.task.trigger === "manual") watch(next.task.kind, previous ?? next);
-    } else if (watched) {
-      const ended = watched;
-      watched = undefined;
-      if (!cancelled) reportEnd(ended, next);
+      return;
     }
-    if (!next.task) cancelled = false;
+    const ended = watched;
+    watched = undefined;
+    if (cancelled && !hasFinished(previous, next)) message.info(t("TXT_CODE_backupPage.cancelled"));
+    else if (ended) reportEnd(ended, next);
+    cancelled = false;
   };
 
   const refresh = async (full = false) => {
@@ -153,6 +161,7 @@ export function useInstanceBackup(daemonId: string, uuid: string) {
   };
 
   const cancel = async () => {
+    if (!status.value?.task) return;
     // Before the request: its refresh can already find that the task is gone.
     cancelled = true;
     const accepted = await run(() => cancelBackup().execute({ params, forceRequest: true }));

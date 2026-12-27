@@ -23,7 +23,7 @@ import { parseTimestamp } from "@/tools/time";
 import type { LayoutCard } from "@/types";
 import type { AntColumnsType } from "@/types/ant";
 import { CloudUploadOutlined } from "@ant-design/icons-vue";
-import { Modal } from "ant-design-vue";
+import { message, Modal } from "ant-design-vue";
 import { computed, ref, watch } from "vue";
 import BackupRestoreDialog from "./BackupRestoreDialog.vue";
 import BackupSettingsDialog from "./BackupSettingsDialog.vue";
@@ -203,6 +203,28 @@ const confirmDismiss = () =>
     onOk: () => void run(() => dismissRestore().execute({ params, forceRequest: true }))
   });
 
+/** Only a running restore has already changed files. */
+const cancelTask = ({ kind, queued }: IBackupTask) => {
+  if (kind !== "restore" || queued) return void cancel();
+  Modal.confirm({
+    title: t("TXT_CODE_backupPage.cancelRestoreTitle"),
+    content: t("TXT_CODE_backupPage.cancelRestoreContent"),
+    okText: t("TXT_CODE_d507abff"),
+    okType: "danger",
+    cancelText: t("TXT_CODE_a0451c97"),
+    onOk: () => {
+      if (task.value?.kind === "restore") void cancel();
+    }
+  });
+};
+
+const refreshNow = async () => {
+  await refresh(true);
+  const problem = error.value || (status.value && storageProblem(status.value.storage));
+  if (problem) message.error(problem);
+  else if (status.value) message.success(t("TXT_CODE_fbde647e"));
+};
+
 const retryRestore = () => {
   const { mode, items } = status.value!.unfinished!;
   restoreDialog.value?.openConfirm(retryBackup.value!, { mode, items });
@@ -238,7 +260,7 @@ const toSettings = () => toPage({ path: "/settings", query: { tab: "backup" } })
         </template>
         <template #right>
           <a-button @click="toConsole">{{ t("TXT_CODE_c14b2ea3") }}</a-button>
-          <a-button @click="refresh(true)">{{ t("TXT_CODE_b76d94e0") }}</a-button>
+          <a-button data-testid="backup-refresh" @click="refreshNow">{{ t("TXT_CODE_b76d94e0") }}</a-button>
           <template v-if="status && !notConfigured">
             <a-button data-testid="backup-settings" @click="settingsDialog?.open()">
               {{ t("TXT_CODE_backupPage.settings") }}
@@ -410,7 +432,7 @@ const toSettings = () => toPage({ path: "/settings", query: { tab: "backup" } })
                 <a-button
                   v-else-if="column.key === 'actions' && rowTask.cancellable"
                   data-testid="backup-cancel"
-                  @click="cancel"
+                  @click="cancelTask(rowTask)"
                 >
                   {{ t("TXT_CODE_a0451c97") }}
                 </a-button>
