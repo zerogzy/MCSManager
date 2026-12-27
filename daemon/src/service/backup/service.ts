@@ -52,6 +52,8 @@ const STATUS_STOPPING = 1;
 const STATUS_STARTING = 2;
 
 const PROBE_CACHE_MS = 5000;
+/** Refreshes that follow each other faster share one connection test and one listing. */
+const REFRESH_INTERVAL_MS = 3000;
 const SCHEDULE_MAX_WAIT_MS = 60 * 60 * 1000;
 const STOPPING_MAX_WAIT_MS = 10 * 60 * 1000;
 /** For commands that only read or write a few small objects. */
@@ -207,6 +209,11 @@ export class BackupService {
   /** Instances without their backups, held until the panel removes them. */
   private readonly purged = new Map<string, () => void>();
   private readonly synced = new Set<string>();
+  /** Listings that wait or run in the background, at most one per instance. */
+  private readonly syncing = new Map<string, Promise<void>>();
+  /** When a refresh last made this node ask the storage, for the test and per instance. */
+  private testRefreshed = 0;
+  private readonly listRefreshed = new Map<string, number>();
   /** Counts the tasks of an instance, to drop a listing that a task overtook. */
   private readonly revisions = new Map<string, number>();
   private readonly shutdownSignal = new AbortController();
@@ -308,8 +315,15 @@ export class BackupService {
     this.assertSupported(instance);
     const uuid = instance.instanceUuid;
     const storage = this.options.settings.current;
-    const storageState = storage ? await this.testStorage(storage, refresh) : "notConfigured";
-    if (refresh) this.synced.delete(uuid);
+    const now = Date.now();
+    const isDue = (last = 0) => refresh && now - last >= REFRESH_INTERVAL_MS;
+    const retest = isDue(this.testRefreshed);
+    if (retest) this.testRefreshed = now;
+    if (isDue(this.listRefreshed.get(uuid))) {
+      this.listRefreshed.set(uuid, now);
+      this.synced.delete(uuid);
+    }
+    const storageState = storage ? await this.testStorage(storage, retest) : "notConfigured";
     if (storage && storageState === "ok") void this.syncInBackground(instance, storage);
 
     const state = this.store.get(uuid);
@@ -347,25 +361,24 @@ export class BackupService {
   }
 
   /** Compares the list with the storage once per start, location and refresh. */
-  private async syncInBackground(instance: Instance, storage: BackupStorage) {
+  private syncInBackground(instance: Instance, storage: BackupStorage) {
     const uuid = instance.instanceUuid;
+    let work = this.syncing.get(uuid);
+    if (work) return work;
     if (this.options.component.state !== "ok" || this.queue.isActive(uuid)) return;
     const { location, address } = this.store.get(uuid);
     const isSame = location === storage.location && address === storage.address;
     if (this.synced.has(uuid) && isSame) return;
-    this.synced.add(uuid);
-    try {
-      await this.listings.run(async () =>
-        // While this waited for its turn, a task can have started, and it can end
-        // before the answer of the storage is written.
-        this.queue.isActive(uuid)
-          ? void this.synced.delete(uuid)
-          : this.sync({ instance, uuid, storage, task: this.newTask("backup", "manual") })
-      );
-    } catch (error: any) {
-      this.synced.delete(uuid);
-      this.logFailure(uuid, "list", error, storage);
-    }
+    work = this.listings
+      .run(async () => {
+        // A task can have started while this waited for its turn. It reads the list itself.
+        if (this.queue.isActive(uuid)) return;
+        await this.sync({ instance, uuid, storage, task: this.newTask("backup", "manual") });
+      })
+      .catch((error) => this.logFailure(uuid, "list", error, storage))
+      .finally(() => this.syncing.delete(uuid));
+    this.syncing.set(uuid, work);
+    return work;
   }
 
   // ----------------------------------------------------------------- settings
@@ -1176,6 +1189,7 @@ export class BackupService {
     this.purges.delete(instanceUuid);
     this.taskErrors.delete(instanceUuid);
     this.synced.delete(instanceUuid);
+    this.listRefreshed.delete(instanceUuid);
     this.revisions.delete(instanceUuid);
     this.forgetListings(instanceUuid);
   }

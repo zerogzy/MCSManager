@@ -1,6 +1,6 @@
 import fs from "fs-extra";
 import path from "path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { until, useBackupLab, writeFiles } from "../../../../test/harness/backup";
 
 const t = useBackupLab();
@@ -70,6 +70,53 @@ describe("the list follows the storage", () => {
     end.resolve();
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect((await t.service.status(t.instance)).backups).toHaveLength(2);
+  });
+
+  it("is read by one query at a time, however often it is refreshed", async () => {
+    await backup();
+    t.service = t.lab.createService();
+    const storage = t.lab.storage!;
+    const test = vi.spyOn(storage, "test");
+    const answer = Promise.withResolvers<void>();
+    t.lab.intercept = async (options, run) => {
+      if (options.args[4] === "snapshots") await answer.promise;
+      return run();
+    };
+    const before = ran("snapshots");
+    for (let i = 0; i < 20; i++) await t.service.status(t.instance, true);
+    await until(() => ran("snapshots") > before);
+    // The others neither wait for a turn nor get one when the first has ended.
+    answer.resolve();
+    await synced(1);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    for (let i = 0; i < 20; i++) await t.service.status(t.instance, true);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(ran("snapshots")).toBe(before + 1);
+    expect(test).toHaveBeenCalledTimes(1);
+  });
+
+  it("is read again by a later refresh, together with the connection", async () => {
+    await backup();
+    const storage = t.lab.storage!;
+    const test = vi.spyOn(storage, "test");
+    const before = ran("snapshots");
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now");
+    try {
+      for (const [seconds, size] of [
+        [0, 1000],
+        [4, 2000]
+      ]) {
+        clock.mockReturnValue(now + seconds * 1000);
+        storage.usedBytes = async () => size;
+        await t.service.status(t.instance, true);
+        await until(async () => (await t.service.status(t.instance)).usedBytes === size);
+      }
+    } finally {
+      clock.mockRestore();
+    }
+    expect(ran("snapshots")).toBe(before + 2);
+    expect(test).toHaveBeenCalledTimes(2);
   });
 
   it("does not count a backup that a crash interrupted", async () => {
