@@ -94,6 +94,21 @@ jobs:
         run: npm test
         working-directory: daemon
 
+      # Only root can keep restic from following links, so the step above skips the
+      # test of it. Here it has to run: vitest does not fail for a skipped test, so
+      # the output is checked. Root must not leave files behind that later steps
+      # cannot write, so everything in daemon/ is given back, also after a failure.
+      - name: Unit test as root - a backup follows no links
+        shell: bash
+        run: |
+          name="reads nothing outside of the workspace when a folder becomes a link meanwhile"
+          trap 'sudo chown -hR "$(id -u):$(id -g)" .' EXIT
+          sudo env NO_COLOR=1 "$(command -v node)" node_modules/vitest/vitest.mjs run \
+            --reporter=verbose --testNamePattern "$name" \
+            src/service/backup/__test__/restic_runner.test.ts | tee "$RUNNER_TEMP/root-test.log"
+          grep -F "$name" "$RUNNER_TEMP/root-test.log" | grep -F "✓"
+        working-directory: daemon
+
       - name: Unit tests - panel
         run: npm test
         working-directory: panel
