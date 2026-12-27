@@ -4,6 +4,12 @@ on:
   release:
     types: [published]
 
+# The images are pushed to ghcr.io with the token of the workflow. The repository
+# gives workflows read access only, so the write access to packages is asked for here.
+permissions:
+  contents: read
+  packages: write
+
 jobs:
   build-web:
     runs-on: ubuntu-latest

@@ -4,6 +4,11 @@ on:
   release:
     types: [published]
 
+# The last step uploads the packages to the release. The repository gives
+# workflows read access only, so the write access is asked for here.
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
