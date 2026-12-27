@@ -398,7 +398,6 @@ const instanceOperations = computed(() =>
               size="small"
               :danger="item.danger"
               :reason="item.reason"
-              @click.stop
             >
               <component :is="item.icon" style="font-size: 13px"></component>
             </ReasonButton>

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { nextTick } from "vue";
+import { h, nextTick } from "vue";
 
 const mocks = vi.hoisted(() => ({ summary: vi.fn() }));
 
@@ -72,6 +72,29 @@ describe("ReasonButton", () => {
     pointerUp("touch");
     expect(info).toHaveBeenCalledWith("because");
     info.mockRestore();
+  });
+});
+
+describe("ReasonButton in a clickable card", () => {
+  const onCard = vi.fn();
+  const mountCard = (reason: string) => {
+    wrapper = mount(
+      { render: () => h("div", { onClick: onCard }, h(ReasonButton, { reason }, () => "go")) },
+      { attachTo: document.body }
+    );
+  };
+
+  it("keeps a click on the disabled button away from the card", () => {
+    mountCard("because");
+    // The browser sends the click to the area, the button takes no pointer events.
+    wrapper.get<HTMLElement>("[data-reason]").element.click();
+    expect(onCard).not.toHaveBeenCalled();
+  });
+
+  it("changes nothing for an enabled button", () => {
+    mountCard("");
+    wrapper.get("button").element.click();
+    expect(onCard).toHaveBeenCalledTimes(1);
   });
 });
 

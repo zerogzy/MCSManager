@@ -2,7 +2,8 @@
 import { message } from "ant-design-vue";
 
 // A button that says why it is disabled: on hover, and on a tap where there is
-// no hover. All attributes go to the button.
+// no hover. All attributes go to the button. A click on the disabled button ends
+// here: something clickable around it, like an instance card, must not react.
 
 defineOptions({ inheritAttrs: false });
 
@@ -21,7 +22,7 @@ const onPointerUp = (event: PointerEvent) => {
     <slot></slot>
   </a-button>
   <a-tooltip v-else :title="reason">
-    <span class="reason-button" :data-reason="reason" @pointerup="onPointerUp">
+    <span class="reason-button" :data-reason="reason" @click.stop @pointerup="onPointerUp">
       <a-button v-bind="$attrs" disabled>
         <slot></slot>
       </a-button>
