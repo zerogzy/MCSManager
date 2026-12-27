@@ -90,6 +90,7 @@ const status = (overrides: Partial<IBackupStatus> = {}): IBackupStatus => ({
   backups: [backup("new"), backup("old", { trigger: "schedule" })],
   usedBytes: 5 * GB,
   settings: { scope: { mode: "all", items: [] }, keep: 7, limitGb: 50 },
+  leftover: false,
   diskLimitBytes: 0,
   ...overrides
 });
@@ -393,14 +394,37 @@ describe("tasks and failures", () => {
     expect(q("backup-last-failure")?.textContent).toContain("world/level.dat");
   });
 
-  it("shows the queue position and reports nothing for a cancelled backup", async () => {
-    await mountPage(status({ task: task({ queued: true, ahead: 2 }) }));
-    expect(q("backup-task-text")?.textContent).toContain('{"n":2}');
-    answer(status());
+  it.each(["backup", "restore", "delete"] as const)(
+    "reports nothing for a cancelled %s that was waiting",
+    async (kind) => {
+      await mountPage(status({ task: task({ kind, queued: true, ahead: 2 }) }));
+      answer(status());
+      await click("backup-cancel");
+      expect(mocks.cancel).toHaveBeenCalled();
+      expect(message.success).not.toHaveBeenCalled();
+      expect(message.error).not.toHaveBeenCalled();
+
+      // The next task is reported again.
+      answer(status({ task: task() }));
+      await click("backup-now");
+      await refresh(status({ backups: [backup("newest")] }));
+      expect(message.success).toHaveBeenCalledWith("TXT_CODE_backupPage.backupDone");
+    }
+  );
+
+  it("still reports the end when the cancel request is refused", async () => {
+    await mountPage(status({ task: task({ kind: "restore" }) }));
+    mocks.cancel.mockResolvedValue({ value: refuse("cannotCancel") });
     await click("backup-cancel");
-    expect(mocks.cancel).toHaveBeenCalled();
-    expect(message.success).not.toHaveBeenCalled();
-    expect(message.error).not.toHaveBeenCalled();
+    await refresh(status());
+    expect(message.success).toHaveBeenCalledWith("TXT_CODE_backupPage.restoreDone");
+  });
+
+  it("allows a backup at the limit only while leftovers can be freed", async () => {
+    await mountPage(status({ usedBytes: 50 * GB }));
+    expect(reason("backup-now")).toContain("limitReached");
+    await refresh(status({ usedBytes: 50 * GB, leftover: true }));
+    expect(reason("backup-now")).toBe("");
   });
 
   it("says that a task waits for the storage", async () => {

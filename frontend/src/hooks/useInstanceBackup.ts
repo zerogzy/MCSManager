@@ -82,8 +82,8 @@ export function useInstanceBackup(daemonId: string, uuid: string) {
       const ended = watched;
       watched = undefined;
       if (!cancelled) reportEnd(ended, next);
-      cancelled = false;
     }
+    if (!next.task) cancelled = false;
   };
 
   const refresh = async (full = false) => {
@@ -153,7 +153,10 @@ export function useInstanceBackup(daemonId: string, uuid: string) {
   };
 
   const cancel = async () => {
-    cancelled = await run(() => cancelBackup().execute({ params, forceRequest: true }));
+    // Before the request: its refresh can already find that the task is gone.
+    cancelled = true;
+    const accepted = await run(() => cancelBackup().execute({ params, forceRequest: true }));
+    if (!accepted) cancelled = false;
   };
 
   onMounted(() => refresh());

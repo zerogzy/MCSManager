@@ -395,7 +395,12 @@ const toSettings = () => toPage({ path: "/settings", query: { tab: "backup" } })
               <template v-if="rowTask">
                 <template v-if="column.key === 'time'">
                   <div data-testid="backup-task">{{ taskTitle(rowTask) }}</div>
-                  <BackupTaskProgress v-if="isPhone" :task="rowTask" :storage="status.storage" />
+                  <BackupTaskProgress
+                    v-if="isPhone"
+                    class="mt-8"
+                    :task="rowTask"
+                    :storage="status.storage"
+                  />
                 </template>
                 <BackupTaskProgress
                   v-else-if="column.key === 'trigger'"
