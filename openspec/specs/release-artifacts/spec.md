@@ -70,11 +70,14 @@ A GitHub Release MUST NOT publish `mcsmanager_windows_web_only_release.zip` or `
 - **THEN** the linux/windows full and daemon-only install packages are still present
 
 ### Requirement: Install packages contain the backup component
-Every install package and daemon image SHALL contain the restic binary, in the version the daemon requires, for the platforms it serves: Linux x64 and arm64 in Linux packages and images, Windows x64 in Windows packages. A package SHALL NOT contain the restic binary of another operating system. The restic license text SHALL be included next to the binary. The build SHALL verify the upstream file and the extracted binary against hashes recorded in the repository and MUST fail on a mismatch; release, CI, and image builds SHALL use the same verification.
+Every install package and daemon image SHALL contain the restic binary, in the version the daemon requires, for the platforms it serves: Linux x64 and arm64 in Linux packages and images, Windows x64 in Windows packages. A package SHALL NOT contain the restic binary of another operating system. The restic license text SHALL be included next to the binary.
 
 #### Scenario: Linux package
 - **WHEN** `mcsmanager_linux_release.tar.gz` is extracted
 - **THEN** `daemon/lib/` contains executable restic binaries for Linux x64 and arm64 and the restic license, and none for Windows
+
+### Requirement: The backup component is verified during the build
+The build SHALL verify the upstream file and the extracted binary against hashes recorded in the repository and MUST fail on a mismatch; release, CI, and image builds SHALL use the same verification.
 
 #### Scenario: Upstream file changed
 - **WHEN** the downloaded restic archive does not match the recorded hash during a release build

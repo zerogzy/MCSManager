@@ -26,7 +26,7 @@ The daemon SHALL persist each instance as a configuration record identified by a
 - **THEN** the values are accepted and persisted but no tunnel task is ever registered or started (current behavior)
 
 ### Requirement: Configuration Mutation Rules
-The daemon SHALL accept configuration updates through a parameterized merge that type-checks every field and persists the result atomically. Changes to the game type, process backend type, PTY toggle, or RCON enablement SHALL be accepted only while the instance is stopped or busy, and after such a change the instance's preset command bindings SHALL be rebuilt. A change of the workspace directory SHALL be refused while a backup or restore of the instance is running or queued, or while its restore is unfinished. The stop timeout SHALL be clamped to integer values between 0 and 86400 seconds.
+The daemon SHALL accept configuration updates through a parameterized merge that type-checks every field and persists the result atomically. Changes to the game type, process backend type, PTY toggle, or RCON enablement SHALL be accepted only while the instance is stopped or busy, and after such a change the instance's preset command bindings SHALL be rebuilt. The stop timeout SHALL be clamped to integer values between 0 and 86400 seconds.
 
 #### Scenario: Runtime-only fields refuse mutation while running
 - **WHEN** a configuration update changes the process backend while the instance is running
@@ -44,16 +44,15 @@ The daemon SHALL accept configuration updates through a parameterized merge that
 - **WHEN** a start-command update no longer begins with the Java placeholder
 - **THEN** the configured Java runtime id is cleared (current behavior)
 
+### Requirement: Workspace Change During a Backup or Restore
+A change of the workspace directory SHALL be refused while a backup or restore of the instance is running or queued, or while its restore is unfinished.
+
 #### Scenario: Workspace change during a backup is refused
 - **WHEN** a configuration update changes the workspace directory while a backup of the instance is running
 - **THEN** the update is rejected and the stored configuration is unchanged
 
 ### Requirement: Lifecycle State Machine
-The daemon SHALL track every instance in exactly one of the states BUSY (-1), STOP (0), STOPPING (1), STARTING (2), or RUNNING (3). Start SHALL be possible only from STOP and only while no restore of the instance is unfinished; stop SHALL move RUNNING to STOPPING and then to STOP; kill SHALL force the process to exit and settle at STOP; restart SHALL sequence stop then start; install, update and restore SHALL occupy BUSY and settle at STOP. Attaching to a container that is already running is not a start. Runtime state SHALL NOT be persisted, so every instance SHALL boot in STOP.
-
-#### Scenario: Start requires stopped state
-- **WHEN** a start command is issued for an instance that is not stopped
-- **THEN** the command fails and the state is unchanged
+The daemon SHALL track every instance in exactly one of the states BUSY (-1), STOP (0), STOPPING (1), STARTING (2), or RUNNING (3). Runtime state SHALL NOT be persisted, so every instance SHALL boot in STOP.
 
 #### Scenario: Process exit settles at stopped
 - **WHEN** the instance process exits on its own
@@ -63,12 +62,19 @@ The daemon SHALL track every instance in exactly one of the states BUSY (-1), ST
 - **WHEN** the daemon restarts and no live container exists for an instance
 - **THEN** that instance boots in the STOP state regardless of its prior runtime state (Docker instances with a live labeled container are taken over and end up RUNNING)
 
+### Requirement: Lifecycle Transitions
+Start SHALL be possible only from STOP and only while no restore of the instance is unfinished; stop SHALL move RUNNING to STOPPING and then to STOP; kill SHALL force the process to exit and settle at STOP; restart SHALL sequence stop then start; install, update and restore SHALL occupy BUSY and settle at STOP. Attaching to a container that is already running is not a start.
+
+#### Scenario: Start requires stopped state
+- **WHEN** a start command is issued for an instance that is not stopped
+- **THEN** the command fails and the state is unchanged
+
 #### Scenario: Start with an unfinished restore is refused
 - **WHEN** a start command is issued for a stopped instance whose last restore did not finish
 - **THEN** the command fails with a reason that points to the backup page, and the state is unchanged
 
 ### Requirement: Instance Creation and Deletion
-The daemon SHALL create instances with a fresh dashless UUID v4 and persist their configuration. Deletion SHALL be accepted only when every targeted instance is stopped, and SHALL remove the instance's configuration, its scheduled tasks, its recorded resource history, its backups, and optionally its workspace files. Backups SHALL be deleted first, with or without file removal; the instance SHALL be removed only after nothing of it remains in the backup storage. From the start of the deletion of the backups until the instance is removed, the instance SHALL NOT be startable; if it is not removed within 10 minutes after its backups are gone, it SHALL become usable again. The deletion of the backups of an instance that is being deleted SHALL NOT be cancellable, also while it is queued. While the storage is configured but unreachable or refuses access, an instance that has data there SHALL NOT be deleted; the other instances of the same request SHALL still be deleted. When no storage is configured, deletion SHALL proceed and leave the bucket untouched. An instance without data in the storage SHALL be deletable regardless of the storage. The confirmation SHALL state how many backups will be deleted, and SHALL name the instances that cannot be deleted and why. The panel SHALL remove a deleted instance from every user's assignment list.
+The daemon SHALL create instances with a fresh dashless UUID v4 and persist their configuration. Deletion SHALL be accepted only when every targeted instance is stopped, and SHALL remove the instance's configuration, its scheduled tasks, its recorded resource history, its backups, and optionally its workspace files. The panel SHALL remove a deleted instance from every user's assignment list.
 
 #### Scenario: Deleting a running instance is refused
 - **WHEN** a delete request targets an instance that is running
@@ -82,25 +88,45 @@ The daemon SHALL create instances with a fresh dashless UUID v4 and persist thei
 - **WHEN** a stopped instance with recorded resource history is deleted, with or without file removal
 - **THEN** its resource history is removed together with its configuration
 
+### Requirement: Backups Are Deleted Before the Instance
+When an instance is deleted, its backups SHALL be deleted first, with or without file removal; the instance SHALL be removed only after nothing of it remains in the backup storage. The deletion of the backups of an instance that is being deleted SHALL NOT be cancellable, also while it is queued.
+
 #### Scenario: Delete removes backups first
 - **WHEN** a stopped instance with backups is deleted and the storage is reachable
 - **THEN** the interface shows it as being deleted, its backups are removed from the storage, and then the instance is removed
-
-#### Scenario: Storage unreachable keeps the instance
-- **WHEN** a batch delete targets instance A with backups and instance B without backups while the storage is unreachable
-- **THEN** B is deleted, A is preserved, and the response names A with the reason
 
 #### Scenario: Deleting the backups fails halfway
 - **WHEN** the storage becomes unreachable while the backups of an instance are being deleted
 - **THEN** the instance is preserved, can be deleted again later, and the backup page shows the backups that still exist
 
+### Requirement: Instance Is Held During Its Deletion
+From the start of the deletion of the backups until the instance is removed, the instance SHALL NOT be startable; if it is not removed within 10 minutes after its backups are gone, it SHALL become usable again.
+
 #### Scenario: Instance is not started between the two steps
 - **WHEN** the backups of an instance that is being deleted are gone and a schedule tries to start the instance before it is removed
 - **THEN** the instance does not start and is then removed
 
+### Requirement: Instance Deletion and the State of the Backup Storage
+While the storage is configured but unreachable or refuses access, an instance that has data there SHALL NOT be deleted; the other instances of the same request SHALL still be deleted. When no storage is configured, deletion SHALL proceed and leave the bucket untouched. An instance without data in the storage SHALL be deletable regardless of the storage.
+
+#### Scenario: Storage unreachable keeps the instance
+- **WHEN** a batch delete targets instance A with backups and instance B without backups while the storage is unreachable
+- **THEN** B is deleted, A is preserved, and the response names A with the reason
+
 #### Scenario: Storage settings were cleared
 - **WHEN** an instance with backups is deleted after an administrator cleared the storage settings
 - **THEN** the instance is deleted, and the confirmation says that its backups stay in the bucket
+
+### Requirement: Confirmation of an Instance Deletion
+The confirmation of an instance deletion SHALL state how many backups will be deleted, and SHALL name the instances that cannot be deleted and why.
+
+#### Scenario: Confirmation names what cannot be deleted
+- **WHEN** an administrator is about to delete one instance with three backups and one without, while the storage is unreachable
+- **THEN** the confirmation names the first instance and the reason why it cannot be deleted
+
+#### Scenario: Confirmation counts the backups
+- **WHEN** an administrator is about to delete an instance with three backups while the storage is reachable
+- **THEN** the confirmation says that three backups will be deleted
 
 ### Requirement: Process Instance Start
 When the process backend is general, starting SHALL parse the configured start command into an argument vector without invoking a shell, resolve the workspace as working directory, substitute documented text placeholders, and spawn the process. Unbalanced quotes in the command SHALL abort the start with an error instead of spawning. Start SHALL refuse expired instances and instances whose disk quota is exhausted.
@@ -279,7 +305,7 @@ When a Docker-style disk quota greater than zero is configured, the daemon SHALL
 - **THEN** the instance is stopped and, if still alive after the grace period, force-killed
 
 ### Requirement: Asynchronous Install and Update Tasks
-The daemon SHALL run per-instance asynchronous tasks (quick install, preset reinstall, update) that occupy the BUSY state, report progress, and settle at STOP. Quick install and preset reinstall SHALL require an administrator role at the daemon, and preset reinstall SHALL wipe the workspace before unpacking. Update SHALL be available to any role allowed to reach the instance. All of them SHALL be refused while a backup or restore of the instance is running or queued, or while its restore is unfinished. Task errors SHALL be reported without leaking credentials.
+The daemon SHALL run per-instance asynchronous tasks (quick install, preset reinstall, update) that occupy the BUSY state, report progress, and settle at STOP. Quick install and preset reinstall SHALL require an administrator role at the daemon, and preset reinstall SHALL wipe the workspace before unpacking. Update SHALL be available to any role allowed to reach the instance. Task errors SHALL be reported without leaking credentials.
 
 #### Scenario: Preset reinstall wipes the workspace first
 - **WHEN** a preset reinstall task starts for an instance
@@ -305,6 +331,9 @@ The daemon SHALL run per-instance asynchronous tasks (quick install, preset rein
 - **WHEN** quick install is requested without an existing instance
 - **THEN** a new instance is created first, the package is downloaded into its workspace, and the package config (or setup info) is applied to the instance configuration
 
+### Requirement: Install and Update During a Backup or Restore
+Quick install, preset reinstall and update SHALL be refused while a backup or restore of the instance is running or queued, or while its restore is unfinished.
+
 #### Scenario: Reinstall during a backup is refused
 - **WHEN** a preset reinstall or an update is requested while a backup of the instance is running
 - **THEN** the request is rejected with the reason and the workspace is unchanged
@@ -313,8 +342,15 @@ The daemon SHALL run per-instance asynchronous tasks (quick install, preset rein
 - **WHEN** an update is requested for an instance whose last restore did not finish
 - **THEN** the request is rejected with a reason that points to the backup page
 
-### Requirement: Asynchronous Task Identification and Stop Semantics
-Asynchronous tasks SHALL be addressable by an opaque task id or by the instance's own singleton task. Stopping by task id SHALL stop that task wherever it runs without verifying that the task belongs to the requesting instance (the id's unguessability is the only guard — current behavior); stopping without a task id SHALL stop the instance's own asynchronous task, unless that task is a restore, which only the backup operations can cancel. Task detail queries by id SHALL likewise not check ownership.
+### Requirement: Asynchronous Task Identification
+Asynchronous tasks SHALL be addressable by an opaque task id or by the instance's own singleton task. Task detail queries by id SHALL NOT check ownership.
+
+#### Scenario: Task detail is readable by id without an ownership check
+- **WHEN** a query request presents a valid task id
+- **THEN** the task detail (including its instance configuration) is returned (current behavior)
+
+### Requirement: Asynchronous Task Stop Semantics
+Stopping by task id SHALL stop that task wherever it runs without verifying that the task belongs to the requesting instance (the id's unguessability is the only guard — current behavior); stopping without a task id SHALL stop the instance's own asynchronous task, unless that task is a restore, which only the backup operations can cancel.
 
 #### Scenario: Stopping by task id does not verify task-instance binding
 - **WHEN** a stop request carries a task id belonging to another instance
@@ -323,10 +359,6 @@ Asynchronous tasks SHALL be addressable by an opaque task id or by the instance'
 #### Scenario: Singleton stop targets the instance's own task
 - **WHEN** a stop request carries no task id
 - **THEN** only the instance's own asynchronous task is stopped
-
-#### Scenario: Task detail is readable by id without an ownership check
-- **WHEN** a query request presents a valid task id
-- **THEN** the task detail (including its instance configuration) is returned (current behavior)
 
 #### Scenario: Generic stop leaves a restore running
 - **WHEN** a stop request without a task id reaches an instance that is being restored
