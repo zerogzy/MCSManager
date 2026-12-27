@@ -12,6 +12,7 @@ import {
 } from "@/services/apis/backup";
 import { refusalText, storageProblem } from "@/tools/backupReasons";
 import { reportErrorMsg } from "@/tools/validator";
+import type { AntColumnsType } from "@/types/ant";
 import { message, Modal } from "ant-design-vue";
 import { computed, onMounted, ref } from "vue";
 
@@ -141,8 +142,19 @@ const resultText = (result: BackupNodeResult["result"]) => {
   }
 };
 
-const resultColor = (result: BackupNodeResult["result"]) =>
-  result === "ok" ? "green" : result === "offline" ? undefined : "red";
+const resultStatus = (result: BackupNodeResult["result"]) =>
+  result === "ok" ? "success" : result === "offline" ? "default" : "error";
+
+const resultColumns = computed<AntColumnsType[]>(() => [
+  { title: t("TXT_CODE_e076d90b"), key: "name", width: "50%", align: "left" },
+  {
+    title: resultIsSaved.value
+      ? t("TXT_CODE_backupStorage.savedResult")
+      : t("TXT_CODE_backupStorage.testResult"),
+    key: "result",
+    align: "left"
+  }
+]);
 
 onMounted(load);
 </script>
@@ -223,6 +235,7 @@ onMounted(load);
       </ReasonButton>
       <a-button
         v-if="stored.configured"
+        class="storage-clear"
         danger
         data-testid="storage-clear"
         :loading="busy === 'clear'"
@@ -232,22 +245,27 @@ onMounted(load);
       </a-button>
     </div>
 
-    <div v-if="results" class="mt-24" data-testid="storage-results">
-      <a-typography-title :level="5">
-        {{
-          resultIsSaved
-            ? t("TXT_CODE_backupStorage.savedResult")
-            : t("TXT_CODE_backupStorage.testResult")
-        }}
-      </a-typography-title>
-      <a-typography-text v-if="!results.length" type="secondary">
-        {{ t("TXT_CODE_backupStorage.noNodes") }}
-      </a-typography-text>
-      <div v-for="node in results" :key="node.daemonId" class="node-result">
-        <span class="node-name">{{ node.name }}</span>
-        <a-tag class="m-0" :color="resultColor(node.result)">{{ resultText(node.result) }}</a-tag>
-      </div>
-    </div>
+    <a-table
+      v-if="results"
+      class="mt-16"
+      size="small"
+      bordered
+      row-key="daemonId"
+      data-testid="storage-results"
+      :data-source="results"
+      :columns="resultColumns"
+      :pagination="false"
+      :locale="{ emptyText: t('TXT_CODE_backupStorage.noNodes') }"
+    >
+      <template #bodyCell="{ column, record }">
+        <span v-if="column.key === 'name'" class="node-name">{{ record.name }}</span>
+        <a-badge
+          v-else
+          :status="resultStatus((record as BackupNodeResult).result)"
+          :text="resultText((record as BackupNodeResult).result)"
+        />
+      </template>
+    </a-table>
   </a-form>
 </template>
 
@@ -262,18 +280,11 @@ onMounted(load);
   gap: 8px;
 }
 
-.node-result {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 8px;
+.storage-clear {
+  margin-left: auto;
 }
 
 .node-name {
   word-break: break-all;
-}
-
-.node-result .ant-tag {
-  white-space: normal;
 }
 </style>

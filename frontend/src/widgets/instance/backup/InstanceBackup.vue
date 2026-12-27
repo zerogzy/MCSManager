@@ -129,20 +129,42 @@ const triggerText = (backup: IBackupEntry) =>
   backup.trigger === "schedule" ? t("TXT_CODE_b7d026f8") : t("TXT_CODE_backupPage.manual");
 const sizeText = (backup: IBackupEntry) => convertFileSize(String(backup.size));
 
+const PAGE_SIZE = 10;
+const selectedPage = ref(1);
+const total = computed(() => status.value?.backups.length ?? 0);
+/** The last page can disappear when backups are deleted. */
+const page = computed(() =>
+  Math.min(selectedPage.value, Math.max(1, Math.ceil(total.value / PAGE_SIZE)))
+);
+const shownBackups = computed(
+  () => status.value?.backups.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE) ?? []
+);
+
 const allColumns: AntColumnsType[] = [
-  { title: t("TXT_CODE_backupPage.colTime"), dataIndex: "time", key: "time", align: "center" },
+  {
+    title: t("TXT_CODE_backupPage.colTime"),
+    dataIndex: "time",
+    key: "time",
+    align: "center",
+    width: "30%"
+  },
   {
     title: t("TXT_CODE_backupPage.colTrigger"),
     dataIndex: "trigger",
     key: "trigger",
-    align: "center"
+    align: "center",
+    width: "20%"
   },
-  { title: t("TXT_CODE_94bb113a"), dataIndex: "size", key: "size", align: "center" },
+  { title: t("TXT_CODE_94bb113a"), dataIndex: "size", key: "size", align: "center", width: "20%" },
   { title: t("TXT_CODE_fe731dfc"), key: "actions", align: "center" }
 ];
 /** On a phone the first column holds the details, so the buttons are in view. */
 const columns = computed(() =>
-  isPhone.value ? allColumns.filter((v) => v.key === "time" || v.key === "actions") : allColumns
+  isPhone.value
+    ? allColumns
+      .filter((v) => v.key === "time" || v.key === "actions")
+      .map((v) => ({ ...v, width: "50%" }))
+    : allColumns
 );
 
 const startBackup = () =>
@@ -370,13 +392,16 @@ const toSettings = () => toPage({ path: "/settings", query: { tab: "backup" } })
           </div>
 
           <a-table
+            class="backup-table"
             row-key="id"
-            :data-source="status.backups"
+            size="small"
+            :data-source="shownBackups"
             :columns="columns"
-            :pagination="{ pageSize: 15, hideOnSinglePage: true }"
-            :scroll="isPhone ? undefined : { x: 'max-content' }"
-            :locale="{ emptyText: t('TXT_CODE_backupPage.empty') }"
+            :pagination="false"
           >
+            <template #emptyText>
+              <a-empty :description="t('TXT_CODE_backupPage.empty')" />
+            </template>
             <template #bodyCell="{ column, record }">
               <template v-if="column.key === 'time'">
                 {{ parseTimestamp(record.time) }}
@@ -396,6 +421,7 @@ const toSettings = () => toPage({ path: "/settings", query: { tab: "backup" } })
               <template v-else-if="column.key === 'actions'">
                 <ReasonButton
                   v-if="canPickFiles"
+                  size="middle"
                   :class="isPhone ? 'mr-4' : 'mr-8'"
                   data-testid="backup-browse"
                   :reason="reasonOf('browse')"
@@ -405,6 +431,7 @@ const toSettings = () => toPage({ path: "/settings", query: { tab: "backup" } })
                 </ReasonButton>
                 <ReasonButton
                   v-else
+                  size="middle"
                   :class="isPhone ? 'mr-4' : 'mr-8'"
                   data-testid="backup-restore"
                   :reason="reasonOf('restore')"
@@ -414,6 +441,7 @@ const toSettings = () => toPage({ path: "/settings", query: { tab: "backup" } })
                 </ReasonButton>
                 <ReasonButton
                   danger
+                  size="middle"
                   data-testid="backup-delete"
                   :reason="reasonOf('delete')"
                   @click="confirmDelete(record as IBackupEntry)"
@@ -423,6 +451,17 @@ const toSettings = () => toPage({ path: "/settings", query: { tab: "backup" } })
               </template>
             </template>
           </a-table>
+          <div class="backup-pages">
+            <a-pagination
+              data-testid="backup-pages"
+              :current="page"
+              :page-size="PAGE_SIZE"
+              :total="total"
+              :show-size-changer="false"
+              :show-total="(n: number) => t('TXT_CODE_backupPage.total', { n })"
+              @change="(n: number) => (selectedPage = n)"
+            />
+          </div>
         </template>
       </CardPanel>
     </template>
@@ -484,6 +523,26 @@ const toSettings = () => toPage({ path: "/settings", query: { tab: "backup" } })
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+/* Always as high as a full page of ten rows, so the card keeps its size. */
+.backup-table {
+  min-height: 530px;
+}
+
+.backup-table :deep(.ant-table-placeholder > td) {
+  height: 490px;
+  border-bottom: none;
+}
+
+.backup-table :deep(.ant-table-placeholder:hover > td) {
+  background: transparent;
+}
+
+.backup-pages {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
 }
 
 .usage-line {

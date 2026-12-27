@@ -31,6 +31,8 @@ const props = defineProps<{
 const selection = defineModel<string[]>("selection", { required: true });
 
 const { isPhone } = useScreen();
+/** Fewer rows fit without scrolling; a scroll area would leave a gap at the right. */
+const ROWS_WITHOUT_SCROLL = 6;
 const folder = ref("");
 const page = ref(1);
 const data = ref<PickerPage>({ items: [], total: 0, pageSize: 100 });
@@ -148,7 +150,7 @@ onMounted(() => open(""));
       :data-source="rows"
       :loading="loading"
       :row-selection="rowSelection"
-      :scroll="{ y: 'min(320px, 40vh)' }"
+      :scroll="rows.length > ROWS_WITHOUT_SCROLL ? { y: 'min(320px, 40vh)' } : undefined"
       :pagination="
         !onlySelected && data.total > data.pageSize
           ? {

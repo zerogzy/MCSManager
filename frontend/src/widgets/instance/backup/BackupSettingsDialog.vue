@@ -143,52 +143,64 @@ defineExpose({ open });
         />
       </a-form-item>
 
-      <a-form-item :label="t('TXT_CODE_backupSettings.keep')">
-        <a-input-number
-          v-model:value="keep"
-          data-testid="backup-keep"
-          :min="1"
-          :max="100"
-          :precision="0"
-        />
-        <div v-if="surplus" data-testid="backup-surplus">
-          <a-typography-text type="warning">
-            {{ t("TXT_CODE_backupSettings.surplus", { n: surplus }) }}
-          </a-typography-text>
-        </div>
-      </a-form-item>
-
-      <a-form-item :label="t('TXT_CODE_backupSettings.limit')">
-        <a-tooltip :title="isAdmin ? undefined : t('TXT_CODE_backupSettings.limitLocked')">
+      <div class="number-row">
+        <a-form-item class="mb-0" :label="t('TXT_CODE_backupSettings.keep')">
           <a-input-number
-            v-model:value="limitGb"
-            data-testid="backup-limit"
-            addon-after="GB"
-            :disabled="!isAdmin"
+            v-model:value="keep"
+            class="w-100"
+            data-testid="backup-keep"
+            :addon-after="t('TXT_CODE_backupSettings.keepUnit')"
             :min="1"
+            :max="100"
             :precision="0"
           />
-        </a-tooltip>
-      </a-form-item>
+          <div v-if="surplus" data-testid="backup-surplus">
+            <a-typography-text type="warning">
+              {{ t("TXT_CODE_backupSettings.surplus", { n: surplus }) }}
+            </a-typography-text>
+          </div>
+        </a-form-item>
 
-      <a-form-item v-if="isAdmin" class="mb-0" :label="t('TXT_CODE_backupSettings.clear')">
-        <ReasonButton danger data-testid="backup-clear" :reason="clearReason" @click="confirmClear">
-          {{ t("TXT_CODE_backupSettings.clearTitle") }}
-        </ReasonButton>
-      </a-form-item>
+        <a-form-item class="mb-0" :label="t('TXT_CODE_backupSettings.limit')">
+          <a-tooltip :title="isAdmin ? undefined : t('TXT_CODE_backupSettings.limitLocked')">
+            <a-input-number
+              v-model:value="limitGb"
+              class="w-100"
+              data-testid="backup-limit"
+              addon-after="GB"
+              :disabled="!isAdmin"
+              :min="1"
+              :precision="0"
+            />
+          </a-tooltip>
+        </a-form-item>
+      </div>
     </a-form>
 
     <template #footer>
-      <a-button @click="isOpen = false">{{ t("TXT_CODE_a0451c97") }}</a-button>
-      <a-button
-        type="primary"
-        data-testid="backup-settings-save"
-        :loading="saving"
-        :disabled="!keep || !limitGb"
-        @click="save"
-      >
-        {{ t("TXT_CODE_abfe9512") }}
-      </a-button>
+      <div class="dialog-footer">
+        <ReasonButton
+          v-if="isAdmin"
+          danger
+          data-testid="backup-clear"
+          :reason="clearReason"
+          @click="confirmClear"
+        >
+          {{ t("TXT_CODE_backupSettings.clearTitle") }}
+        </ReasonButton>
+        <div class="footer-main">
+          <a-button @click="isOpen = false">{{ t("TXT_CODE_a0451c97") }}</a-button>
+          <a-button
+            type="primary"
+            data-testid="backup-settings-save"
+            :loading="saving"
+            :disabled="!keep || !limitGb"
+            @click="save"
+          >
+            {{ t("TXT_CODE_abfe9512") }}
+          </a-button>
+        </div>
+      </div>
     </template>
   </a-modal>
 </template>
@@ -198,5 +210,21 @@ defineExpose({ open });
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.number-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.dialog-footer {
+  display: flex;
+  margin-top: 24px;
+  align-items: center;
+}
+
+.footer-main {
+  margin-left: auto;
 }
 </style>

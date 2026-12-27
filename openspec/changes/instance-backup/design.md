@@ -185,6 +185,7 @@ Shutdown stops the queue, sends `SIGINT` to restic, waits up to 10 seconds and t
 - The delete dialogs ask for the number of backups and the storage state when they open.
 - The instance list follows instances that are being deleted (every 5 seconds) and refreshes when one is gone or was kept.
 - Editing a schedule deletes the old one first, so the editor checks the permission, the node and the 10-minute minimum before that. Without a storage the backup action cannot be newly chosen, but an existing schedule that has it can still be saved.
+- The backup table has ten rows per page and always takes the height of a full page, so the card keeps its size with few or no backups.
 - On a phone the backup table shows trigger and size below the time, so the buttons need no sideways scrolling.
 
 ### D18. Tests
