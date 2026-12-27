@@ -105,6 +105,38 @@ it.each([
   expect(warn).toHaveBeenCalledTimes(1);
 });
 
+it("gives up when the node keeps refusing the second step", async () => {
+  answers["instance/delete"] = [{ ...removed(), purging: [A] }];
+  answers["backup/purge_status"] = [];
+  request.mockImplementation(async (event: string) => {
+    if (event === "backup/purge_status") return { state: "done" };
+    const next = answers["instance/delete"].shift();
+    if (!next) throw new Error("The instance is not stopped");
+    return next;
+  });
+  await deleteInstances(call, ["a"]);
+  await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS * 150);
+  expect(sent("instance/delete")).toHaveLength(101);
+  expect(vi.getTimerCount()).toBe(0);
+  expect(warn).toHaveBeenCalledTimes(1);
+  expect(deleteUserInstances).not.toHaveBeenCalled();
+});
+
+it("reports a refused second step, and waits again for a changed storage", async () => {
+  const refused = [{ ...A, reason: "storageUnreachable" }];
+  answers["instance/delete"] = [
+    { ...removed(), purging: [A] },
+    { ...removed(), purging: [A] },
+    { ...removed(), refused }
+  ];
+  answers["backup/purge_status"] = [{ state: "done" }, { state: "running" }, { state: "done" }];
+  await deleteInstances(call, ["a"]);
+  await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS * 4);
+  expect(sent("instance/delete")).toHaveLength(3);
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining("storageUnreachable"));
+  expect(log).not.toHaveBeenCalled();
+});
+
 it("waits once for an instance that is deleted twice", async () => {
   answers["instance/delete"] = [
     { ...removed(), purging: [A] },

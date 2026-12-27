@@ -10,7 +10,7 @@ import userSystem from "../user_service";
 // and repeats the request. Assignments and the log follow the real removal.
 
 export const POLL_INTERVAL_MS = 3000;
-/** The node was unreachable for about 5 minutes: give up, nothing is lost. */
+/** No usable answer for about 5 minutes: give up, the instance is kept. */
 const MAX_FAILED_POLLS = 100;
 
 interface Target {
@@ -73,6 +73,10 @@ function finishRemoved({ daemonId, operator }: Request, instances: Target[]) {
   }
 }
 
+function logKept({ instanceUuid }: Target, reason: string) {
+  logger.warn(`The deletion of instance ${instanceUuid} was not completed: ${reason}`);
+}
+
 async function waitForPurge(request: Request, target: Target) {
   const { daemonId } = request;
   const { instanceUuid } = target;
@@ -85,21 +89,27 @@ async function waitForPurge(request: Request, target: Target) {
       const status = await new RemoteRequest(service).request("backup/purge_status", {
         instanceUuid
       });
-      failedPolls = 0;
-      if (status.state === "running") continue;
-      if (status.state === "done") {
-        finishRemoved(request, (await sendDeletion(request, [instanceUuid])).instances);
-      } else {
-        // "none": the node restarted. The instance still exists in both cases.
-        logger.warn(
-          `Instance ${instanceUuid} was not deleted, its backups remain: ${status.reason ?? status.state}`
-        );
+      if (status.state === "running") {
+        failedPolls = 0;
+        continue;
       }
+      if (status.state !== "done") {
+        // "none": the node restarted or waited too long. The instance still exists.
+        return logKept(target, status.reason ?? status.state);
+      }
+      const result = await sendDeletion(request, [instanceUuid]);
+      finishRemoved(request, result.instances);
+      // The storage was changed meanwhile, and there are backups in the new one too.
+      if (result.purging.length) continue;
+      if (!result.instances.length) logKept(target, result.refused[0]?.reason ?? "unknown");
       return;
     } catch {
+      // Also when the second step fails. It must end some time: a deletion that is
+      // repeated forever would remove the instance long after the request.
       failedPolls++;
     }
   }
+  logKept(target, "the node did not answer");
 }
 
 function startWaiting(request: Request, target: Target) {
