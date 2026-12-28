@@ -177,7 +177,8 @@ watch(viewport.zoomed, (z) => {
   if (!z) wantBeside();
   emit("zoom-change", z);
 });
-watch(viewport.dragging, (d) => emit("drag-change", d));
+// At once: a chart that is removed in the middle of a drag must still report its end.
+watch(viewport.dragging, (d) => emit("drag-change", d), { flush: "sync" });
 
 /** Plot area of the chart in client pixels, from the axis scale. */
 const plotArea = () => {

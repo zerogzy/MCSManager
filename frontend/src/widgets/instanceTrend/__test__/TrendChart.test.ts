@@ -59,6 +59,7 @@ vi.mock("@/lang/i18n", () => ({
 
 import { useTrendPreload } from "@/hooks/useTrendPreload";
 import { fakeTrendNode } from "@/tools/__test__/fakeTrendNode";
+import { pointer, stubPointerCapture } from "@/tools/__test__/pointer";
 import TrendChart from "@/widgets/instanceTrend/TrendChart.vue";
 
 const lastOption = () => mocks.setOption.mock.calls[mocks.setOption.mock.calls.length - 1]?.[0];
@@ -80,6 +81,7 @@ const rangeData = {
 };
 
 beforeAll(() => {
+  stubPointerCapture();
   (window as any).ResizeObserver = class {
     constructor(callback: () => void) {
       mocks.resized.push(callback);
@@ -166,15 +168,24 @@ describe("TrendChart zoom and pan", () => {
 
   it("dragging an unzoomed chart moves the selected range", async () => {
     const speed = mountChart("speed");
-    canvas(speed).dispatchEvent(new MouseEvent("mousedown", { button: 0, clientX: 300 }));
+    pointer(canvas(speed), "pointerdown", 300);
     await flushPromises();
-    window.dispatchEvent(new MouseEvent("mousemove", { clientX: 400 }));
+    pointer(canvas(speed), "pointermove", 400);
     await flushPromises();
-    window.dispatchEvent(new MouseEvent("mouseup"));
+    pointer(canvas(speed), "pointerup", 400);
     await flushPromises();
     const moved = speed.emitted("range-move")![0][0] as { from: number; to: number };
     expect(moved).toEqual({ from: NOW - 7 * HOUR, to: NOW - HOUR });
     expect(speed.emitted("drag-change")!.map((e) => e[0])).toEqual([true, false]);
+  });
+
+  it("a chart removed in the middle of a drag reports the end of the drag", async () => {
+    const onDragChange = vi.fn();
+    const speed = mountChart("speed", { onDragChange });
+    pointer(canvas(speed), "pointerdown", 300);
+    await flushPromises();
+    speed.unmount();
+    expect(onDragChange.mock.calls).toEqual([[true], [false]]);
   });
 
   it("double-click resets the zoom", async () => {
@@ -209,11 +220,11 @@ describe("TrendChart while its window moves", () => {
     expect(line()[line().length - 1][0]).toBe(max);
   };
   const drag = async (w: VueWrapper<any>, dx: number) => {
-    canvas(w).dispatchEvent(new MouseEvent("mousedown", { button: 0, clientX: 300 }));
-    window.dispatchEvent(new MouseEvent("mousemove", { clientX: 300 + dx }));
+    pointer(canvas(w), "pointerdown", 300);
+    pointer(canvas(w), "pointermove", 300 + dx);
     await flushPromises();
   };
-  const release = () => window.dispatchEvent(new MouseEvent("mouseup"));
+  const release = (w: VueWrapper<any>) => pointer(canvas(w), "pointerup", 0);
 
   it("the first frame of a drag already has the line in the part it uncovers", async () => {
     const w = await mountLoaded("traffic");
@@ -230,7 +241,7 @@ describe("TrendChart while its window moves", () => {
     const total = node({ ...shown, bucket: 1 }).buckets.reduce((n, b) => n + b.rx!, 0);
     expect(line()[line().length - 1][1]).toBe(total);
     expect(line().length).toBeLessThan(365);
-    release();
+    release(w);
   });
 
   it("the start of a drag does not move the line", async () => {
@@ -274,7 +285,7 @@ describe("TrendChart while its window moves", () => {
     await drag(w, 550);
     covers();
     expect(line()[0][1]).toBe(0);
-    release();
+    release(w);
     wheel(w, 100);
     await flushPromises();
     covers();

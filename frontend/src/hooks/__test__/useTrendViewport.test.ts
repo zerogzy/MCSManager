@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { pointer, stubPointerCapture } from "@/tools/__test__/pointer";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectScope, ref } from "vue";
 import {
   HISTORY_SPAN_MS,
@@ -17,6 +18,8 @@ const HOUR = 60 * MIN;
 const NOW = Date.UTC(2026, 11, 11, 12, 0, 0);
 const SIX_HOURS: TimeWindow = { from: NOW - 6 * HOUR, to: NOW };
 const bounds = { earliest: NOW - HISTORY_SPAN_MS, latest: NOW };
+beforeAll(stubPointerCapture);
+
 const spanOf = (w: TimeWindow) => w.to - w.from;
 
 describe("zoomWindow", () => {
@@ -186,13 +189,119 @@ describe("useTrendViewport", () => {
     el.dispatchEvent(new WheelEvent("wheel", { deltaY: 100, clientX: 300, cancelable: true }));
     expect(vp.notice.value).toBe("zoomOut");
 
-    el.dispatchEvent(new MouseEvent("mousedown", { button: 0, clientX: 300 }));
+    pointer(el, "pointerdown", 300);
     expect(vp.dragging.value).toBe(true);
     // 100 px of 600 px over 6 hours = 1 hour; dragging right shows earlier time.
-    window.dispatchEvent(new MouseEvent("mousemove", { clientX: 400 }));
-    window.dispatchEvent(new MouseEvent("mouseup"));
+    pointer(el, "pointermove", 400);
+    pointer(el, "pointerup", 400);
     expect(vp.dragging.value).toBe(false);
     expect(moves[moves.length - 1]).toEqual({ from: NOW - 7 * HOUR, to: NOW - HOUR });
     unbind();
+  });
+
+  describe("a drag ends with the button", () => {
+    /** A chart with a canvas inside, pressed at x = 300 and moved by 100 px. */
+    function pressed() {
+      const { vp, moves, scope } = setup();
+      const el = document.createElement("div");
+      const canvas = el.appendChild(document.createElement("canvas"));
+      const unbind = vp.bind(el, () => ({ left: 0, width: 600 }));
+      pointer(canvas, "pointerdown", 300);
+      pointer(canvas, "pointermove", 400);
+      expect(moves).toHaveLength(1);
+      return { vp, moves, scope, el, canvas, unbind };
+    }
+
+    it("a move without the button ends the drag and moves nothing, however the release got lost", () => {
+      const { vp, moves, canvas } = pressed();
+      pointer(canvas, "pointermove", 500, { buttons: 0 });
+      expect(vp.dragging.value).toBe(false);
+      pointer(canvas, "pointermove", 550, { buttons: 0 });
+      pointer(canvas, "pointermove", 550, { buttons: 1 });
+      expect(moves).toHaveLength(1);
+    });
+
+    it("another button alone does not keep it going", () => {
+      const { vp, moves, canvas } = pressed();
+      pointer(canvas, "pointermove", 450, { buttons: 3 });
+      expect(moves).toHaveLength(2);
+      pointer(canvas, "pointermove", 500, { buttons: 2 });
+      expect(vp.dragging.value).toBe(false);
+      expect(moves).toHaveLength(2);
+    });
+
+    it.each(["pointerup", "pointercancel", "lostpointercapture"])("%s ends it", (type) => {
+      const { vp, moves, canvas } = pressed();
+      pointer(canvas, type, 400);
+      expect(vp.dragging.value).toBe(false);
+      expect(canvas.hasPointerCapture(1)).toBe(false);
+      pointer(canvas, "pointermove", 500);
+      expect(moves).toHaveLength(1);
+    });
+
+    it("the window losing the focus ends it", () => {
+      const { vp, moves, canvas } = pressed();
+      window.dispatchEvent(new Event("blur"));
+      expect(vp.dragging.value).toBe(false);
+      pointer(canvas, "pointermove", 500);
+      expect(moves).toHaveLength(1);
+    });
+
+    it("goes on outside the chart: the pointer is captured, past the plot's edge too", () => {
+      const { vp, moves, canvas } = pressed();
+      expect(canvas.hasPointerCapture(1)).toBe(true);
+      pointer(canvas, "pointermove", 900);
+      expect(vp.dragging.value).toBe(true);
+      expect(moves[1].from).toBe(NOW - 12 * HOUR);
+    });
+
+    it("ignores other pointers and other buttons", () => {
+      const { vp, moves, canvas } = pressed();
+      pointer(canvas, "pointermove", 500, { pointerId: 2 });
+      pointer(canvas, "pointerup", 500, { pointerId: 2 });
+      expect(vp.dragging.value).toBe(true);
+      expect(moves).toHaveLength(1);
+      pointer(canvas, "pointerup", 400);
+      pointer(canvas, "pointerdown", 300, { button: 2, buttons: 2 });
+      expect(vp.dragging.value).toBe(false);
+    });
+
+    it("a chart under the pointer that was not pressed does not move", () => {
+      const other = setup();
+      const el = document.createElement("div");
+      other.vp.bind(el, () => ({ left: 0, width: 600 }));
+      pressed();
+      pointer(el, "pointermove", 500);
+      expect(other.moves).toHaveLength(0);
+    });
+
+    it("unbinding ends the drag and leaves no listener", () => {
+      const { vp, moves, el, canvas, unbind } = pressed();
+      const removed = vi.spyOn(window, "removeEventListener");
+      unbind();
+      expect(vp.dragging.value).toBe(false);
+      expect(removed.mock.calls.map((c) => c[0])).toContain("blur");
+      expect(canvas.hasPointerCapture(1)).toBe(false);
+      pointer(canvas, "pointerdown", 300);
+      pointer(canvas, "pointermove", 500);
+      expect(vp.dragging.value).toBe(false);
+      expect(moves).toHaveLength(1);
+      const drag = new Event("dragstart", { cancelable: true });
+      el.dispatchEvent(drag);
+      expect(drag.defaultPrevented).toBe(false);
+    });
+
+    it("keeps selected text from being dragged, but not the card around the chart", () => {
+      const { el, canvas } = pressed();
+      const card = document.createElement("div");
+      card.appendChild(el);
+      const start = (target: Element) => {
+        const e = new Event("dragstart", { cancelable: true, bubbles: true });
+        target.dispatchEvent(e);
+        return e.defaultPrevented;
+      };
+      expect(start(canvas)).toBe(true);
+      expect(start(card)).toBe(false);
+    });
   });
 });
