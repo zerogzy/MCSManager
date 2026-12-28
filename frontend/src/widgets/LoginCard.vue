@@ -268,8 +268,9 @@ onMounted(async () => {
           </div>
         </div>
         <div v-show="loginStep === 1" class="login-panel-body flex-center">
-          <div style="text-align: center">
-            <LoadingOutlined class="logging-icon" :style="{ fontSize: '62px', fontWeight: 800 }" />
+          <!-- The fade-in is on the wrapper: on the icon it would replace the rotation. -->
+          <div class="logging-icon" style="text-align: center">
+            <LoadingOutlined :style="{ fontSize: '62px', fontWeight: 800 }" />
           </div>
         </div>
         <div v-show="loginStep >= 2" class="login-panel-body flex-center">
