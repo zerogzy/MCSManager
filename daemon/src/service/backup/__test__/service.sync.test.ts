@@ -1,6 +1,7 @@
 import fs from "fs-extra";
 import path from "path";
 import { describe, expect, it, vi } from "vitest";
+import type { ResticResult } from "../restic_runner";
 import { until, useBackupLab, writeFiles } from "../../../../test/harness/backup";
 
 const t = useBackupLab();
@@ -174,6 +175,28 @@ describe("the list follows the storage", () => {
     t.lab.intercept = undefined;
     await synced(2);
     expect((await t.service.status(t.instance)).lastFailure).toBeUndefined();
+  });
+
+  const BROKEN: ResticResult = { code: 1, stderr: "broken", cancelled: false, stalled: false };
+  const settled = () => until(async () => !(await t.service.status(t.instance)).reading);
+
+  it("is marked as being read until that succeeded or failed", async () => {
+    await backup();
+    expect((await t.service.status(t.instance)).reading).toBe(false);
+    t.service = t.lab.createService();
+    t.lab.intercept = async () => BROKEN;
+    const before = ran("snapshots");
+    expect((await t.service.status(t.instance)).reading).toBe(true);
+    await settled();
+    // The next polls do not start all over again at once.
+    expect((await t.service.status(t.instance)).reading).toBe(false);
+    expect(ran("snapshots")).toBe(before + 1);
+
+    t.lab.intercept = undefined;
+    expect((await t.service.status(t.instance, true)).reading).toBe(true);
+    await settled();
+    expect(ran("snapshots")).toBe(before + 2);
+    expect((await t.service.status(t.instance)).backups).toHaveLength(1);
   });
 
   it("does not count a backup that a crash interrupted", async () => {

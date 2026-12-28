@@ -54,6 +54,8 @@ const STATUS_STARTING = 2;
 const PROBE_CACHE_MS = 5000;
 /** Refreshes that follow each other faster share one connection test and one listing. */
 const REFRESH_INTERVAL_MS = 3000;
+/** The page asks every 3 seconds; a list that cannot be read is not read that often. */
+const FAILED_READ_PAUSE_MS = 30 * 1000;
 const SCHEDULE_MAX_WAIT_MS = 60 * 60 * 1000;
 const STOPPING_MAX_WAIT_MS = 10 * 60 * 1000;
 /** For commands that only read or write a few small objects. */
@@ -211,6 +213,8 @@ export class BackupService {
   private readonly synced = new Set<string>();
   /** Listings that wait or run in the background, at most one per instance. */
   private readonly syncing = new Map<string, Promise<void>>();
+  /** When the last background listing failed, and on which storage. */
+  private readonly failedReads = new Map<string, { storage: BackupStorage; time: number }>();
   /** When a refresh last made this node ask the storage, for the test and per instance. */
   private testRefreshed = 0;
   private readonly listRefreshed = new Map<string, number>();
@@ -322,9 +326,12 @@ export class BackupService {
     if (isDue(this.listRefreshed.get(uuid))) {
       this.listRefreshed.set(uuid, now);
       this.synced.delete(uuid);
+      this.failedReads.delete(uuid);
     }
     const storageState = storage ? await this.testStorage(storage, retest) : "notConfigured";
-    if (storage && storageState === "ok") void this.syncInBackground(instance, storage);
+    if (storage && storageState === "ok" && !this.hasJustFailed(uuid, storage)) {
+      void this.syncInBackground(instance, storage);
+    }
 
     const state = this.store.get(uuid);
     const visible = !!storage && state.location === storage.location;
@@ -337,6 +344,8 @@ export class BackupService {
       usedBytes: visible ? state.usedBytes : 0,
       settings: this.settings(uuid),
       leftover: visible && state.leftover,
+      // A task reads the list itself and drops what is read in the background.
+      reading: storageState === "ok" && !task && this.syncing.has(uuid),
       task: task && {
         kind: task.kind,
         trigger: task.trigger,
@@ -360,6 +369,11 @@ export class BackupService {
     };
   }
 
+  private hasJustFailed(uuid: string, storage: BackupStorage) {
+    const failed = this.failedReads.get(uuid);
+    return failed?.storage === storage && Date.now() - failed.time < FAILED_READ_PAUSE_MS;
+  }
+
   /** Compares the list with the storage once per start, location and refresh. */
   private syncInBackground(instance: Instance, storage: BackupStorage) {
     const uuid = instance.instanceUuid;
@@ -375,7 +389,10 @@ export class BackupService {
         if (this.queue.isActive(uuid)) return;
         await this.sync({ instance, uuid, storage, task: this.newTask("backup", "manual") });
       })
-      .catch((error) => this.logFailure(uuid, "list", error, storage))
+      .catch((error) => {
+        this.logFailure(uuid, "list", error, storage);
+        if (!this.isRemoved(uuid)) this.failedReads.set(uuid, { storage, time: Date.now() });
+      })
       .finally(() => this.syncing.delete(uuid));
     this.syncing.set(uuid, work);
     return work;
@@ -455,6 +472,7 @@ export class BackupService {
     task.backupId = options.backupId;
     this.tasks.set(uuid, task);
     this.taskErrors.delete(uuid);
+    this.failedReads.delete(uuid);
     this.revisions.set(uuid, (this.revisions.get(uuid) ?? 0) + 1);
     const work = async (signal: AbortSignal) => {
       const storage = this.options.settings.current;
@@ -647,8 +665,7 @@ export class BackupService {
     const { entries, stale } = await this.readRepository(ctx);
     const usedBytes = await storage.usedBytes(uuid);
     if (this.revisions.get(uuid) !== revision) return stale;
-    // The instance can be deleted while the storage answers.
-    if (this.host && !this.host.getInstance(uuid)) return stale;
+    if (this.isRemoved(uuid)) return stale;
     this.store.update(uuid, (state) => {
       const isOther = this.followStorage(state, storage, (known) =>
         known.length ? entries.some((v) => known.includes(v.id)) : usedBytes > 0
@@ -662,6 +679,11 @@ export class BackupService {
     });
     this.synced.add(uuid);
     return stale;
+  }
+
+  /** The instance can be deleted while the storage answers. */
+  private isRemoved(uuid: string) {
+    return !!this.host && !this.host.getInstance(uuid);
   }
 
   /**
@@ -1193,6 +1215,7 @@ export class BackupService {
     this.purges.delete(instanceUuid);
     this.taskErrors.delete(instanceUuid);
     this.synced.delete(instanceUuid);
+    this.failedReads.delete(instanceUuid);
     this.listRefreshed.delete(instanceUuid);
     this.revisions.delete(instanceUuid);
     this.forgetListings(instanceUuid);

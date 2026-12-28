@@ -3476,6 +3476,7 @@
   "TXT_CODE_backupPage.restoreActive": "正在恢复",
   "TXT_CODE_backupPage.deleteActive": "正在删除备份",
   "TXT_CODE_backupPage.empty": "还没有备份",
+  "TXT_CODE_backupPage.reading": "正在读取备份列表…",
   "TXT_CODE_backupPage.backupDone": "备份完成",
   "TXT_CODE_backupPage.backupFailed": "备份失败：{reason}",
   "TXT_CODE_backupPage.restoreDone": "恢复完成",

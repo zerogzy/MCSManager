@@ -395,6 +395,8 @@ declare global {
     settings: { scope: IBackupScope; keep: number; limitGb: number };
     /** Failed backups left data, which the next backup frees when it needs the space. */
     leftover: boolean;
+    /** The node is reading the list from the storage. Missing on older nodes. */
+    reading?: boolean;
     task?: IBackupTask;
     /** The last backup failed and none succeeded since. */
     lastFailure?: IBackupFailureInfo;

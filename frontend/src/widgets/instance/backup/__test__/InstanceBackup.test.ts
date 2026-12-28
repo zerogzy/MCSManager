@@ -253,6 +253,26 @@ describe("list and unavailable states", () => {
     expect(q("backup-component")?.textContent).toContain("componentAskAdmin");
   });
 
+  it("says that the list is being read instead of that it is empty", async () => {
+    await mountPage(status({ backups: [], reading: true }));
+    expect(q("backup-reading-empty")?.textContent).toContain("backupPage.reading");
+    expect(q("backup-reading")).toBeNull();
+    expect(wrapper.text()).not.toContain("backupPage.empty");
+    await refresh(status({ backups: [], reading: false }));
+    expect(q("backup-reading-empty")).toBeNull();
+    expect(wrapper.text()).toContain("backupPage.empty");
+  });
+
+  it("keeps the known list while it is being read", async () => {
+    await mountPage(status({ reading: true }));
+    expect(wrapper.findAll("tr[data-row-key]")).toHaveLength(2);
+    expect(q("backup-reading")?.textContent).toContain("backupPage.reading");
+    expect(q("backup-reading-empty")).toBeNull();
+    // An older node does not send the mark.
+    await refresh(status());
+    expect(q("backup-reading")).toBeNull();
+  });
+
   it("keeps the last state when one poll is lost", async () => {
     await mountPage(status());
     mocks.status.mockRejectedValue(new Error("timeout"));

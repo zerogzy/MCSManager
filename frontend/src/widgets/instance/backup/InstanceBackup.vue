@@ -411,7 +411,11 @@ const toSettings = () => toPage({ path: "/settings", query: { tab: "backup" } })
             :pagination="false"
           >
             <template #emptyText>
-              <a-empty :description="t('TXT_CODE_backupPage.empty')" />
+              <div v-if="status.reading" data-testid="backup-reading-empty">
+                <a-spin />
+                <div class="mt-8">{{ t("TXT_CODE_backupPage.reading") }}</div>
+              </div>
+              <a-empty v-else :description="t('TXT_CODE_backupPage.empty')" />
             </template>
             <template #bodyCell="{ column, record: { task: rowTask, backup } }">
               <template v-if="rowTask">
@@ -482,6 +486,13 @@ const toSettings = () => toPage({ path: "/settings", query: { tab: "backup" } })
             </template>
           </a-table>
           <div class="backup-pages">
+            <a-typography-text
+              v-if="status.reading && rows.length"
+              type="secondary"
+              data-testid="backup-reading"
+            >
+              {{ t("TXT_CODE_backupPage.reading") }}
+            </a-typography-text>
             <a-pagination
               data-testid="backup-pages"
               :current="page"
@@ -576,8 +587,14 @@ const toSettings = () => toPage({ path: "/settings", query: { tab: "backup" } })
 
 .backup-pages {
   display: flex;
-  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
   margin-top: 16px;
+}
+
+.backup-pages > :last-child {
+  margin-left: auto;
 }
 
 .usage-line {
