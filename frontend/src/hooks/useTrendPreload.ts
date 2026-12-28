@@ -47,14 +47,16 @@ export function useTrendPreload(
   };
 
   /**
-   * Whether an answer left missing what it was asked for. Looks at the window of the
-   * request, not at the current one: a drag asks for another range on every move.
+   * Whether an answer left missing what it was asked for: more than half of it. After a
+   * helpful one, at most the seam to the other side is asked for again. Exact bounds say
+   * nothing, as the current time and the 30-day limit move on. Looks at the window of
+   * the request, not at the current one: a drag asks for another range on every move.
    */
   const stillMissing = (asked: TimeWindow, wish: Wanted) => {
     const range = missing(wish);
-    return (
-      !!range && (range.from === asked.from || (range.from > asked.from && range.to <= asked.to))
-    );
+    if (!range) return false;
+    const again = Math.min(range.to, asked.to) - Math.max(range.from, asked.from);
+    return again > (asked.to - asked.from) / 2;
   };
 
   /** Requests what is missing, one request at a time. */

@@ -198,6 +198,33 @@ describe("useTrendPreload", () => {
       expect(execute.mock.calls.length).toBeLessThanOrEqual(LIMIT);
     });
 
+    it.each([
+      [20, 13],
+      [30, 0]
+    ])("nothing loaded, both ends at the limits: %d to %d days ago", async (from, to) => {
+      const wide = { from: NOW - from * 24 * HOUR, to: NOW - to * 24 * HOUR };
+      reply(() => undefined);
+      for (let i = 0; i < SECONDS * 20; i++) {
+        preload.refresh();
+        preload.want("range", wide);
+        await vi.advanceTimersByTimeAsync(50);
+      }
+      // Both ends of the range move with the clock.
+      const [first, second] = calls();
+      expect(second.from).toBeGreaterThan(first.from);
+      expect(second.to).toBeGreaterThan(first.to);
+      expect(calls().length).toBeLessThanOrEqual(LIMIT);
+    });
+
+    it("a helpful answer is followed by the other side at once", async () => {
+      const middle = { from: NOW - 96 * HOUR, to: NOW - 90 * HOUR };
+      loadExact(middle);
+      preload.want("range", middle);
+      await vi.advanceTimersByTimeAsync(LATENCY);
+      expect(calls()).toHaveLength(2);
+      expect(calls()[1].from).toBeGreaterThan(calls()[0].to);
+    });
+
     it("loads on once the answers are complete again", async () => {
       loadExact(range);
       reply(() => undefined);
