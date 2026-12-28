@@ -193,12 +193,18 @@ export function useTrendViewport(opts: TrendViewportOptions) {
     const onDown = (e: PointerEvent) => {
       if (e.button !== 0 || !e.isPrimary) return;
       endDrag();
-      // Capturing on the canvas under the pointer, not on `el`: ECharts listens in between.
-      drag = { pointerId: e.pointerId, target: e.target as Element };
-      drag.target.setPointerCapture(e.pointerId);
+      const target = e.target as Element;
+      drag = { pointerId: e.pointerId, target };
       lastX = e.clientX;
       dragging.value = true;
       window.addEventListener("blur", endDrag);
+      try {
+        // On the canvas under the pointer, not on `el`: ECharts listens in between.
+        target.setPointerCapture(e.pointerId);
+      } catch {
+        // The pointer is gone already. Capture only brings the events from outside the
+        // chart; the button check in onMove ends the drag without it.
+      }
     };
     // Selected text must not be dragged away from a chart. In design mode the whole
     // card is what gets dragged, and that event does not pass through here.

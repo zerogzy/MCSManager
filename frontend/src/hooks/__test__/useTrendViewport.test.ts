@@ -255,6 +255,25 @@ describe("useTrendViewport", () => {
       expect(moves[1].from).toBe(NOW - 12 * HOUR);
     });
 
+    it("a capture that fails leaves a whole drag, which still ends with the button", () => {
+      const { vp, moves } = setup();
+      const el = document.createElement("div");
+      const unbind = vp.bind(el, () => ({ left: 0, width: 600 }));
+      el.setPointerCapture = () => {
+        throw new DOMException("No active pointer with the given id", "NotFoundError");
+      };
+      const blur = vi.spyOn(window, "addEventListener");
+      pointer(el, "pointerdown", 300);
+      expect(vp.dragging.value).toBe(true);
+      expect(blur.mock.calls.map((c) => c[0])).toContain("blur");
+      pointer(el, "pointermove", 400);
+      expect(moves).toEqual([{ from: NOW - 7 * HOUR, to: NOW - HOUR }]);
+      pointer(el, "pointermove", 500, { buttons: 0 });
+      expect(vp.dragging.value).toBe(false);
+      expect(moves).toHaveLength(1);
+      unbind();
+    });
+
     it("ignores other pointers and other buttons", () => {
       const { vp, moves, canvas } = pressed();
       pointer(canvas, "pointermove", 500, { pointerId: 2 });
