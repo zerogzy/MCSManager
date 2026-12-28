@@ -45,7 +45,9 @@ export function backupActionReason(
   if (action === "backup") {
     if (status.unfinished) return refusalText("restoreUnfinished");
     // The node first frees what failed backups left, and refuses if that is not enough.
-    if (status.usedBytes >= status.settings.limitGb * GB && !status.leftover) {
+    // While it reads the storage the space may be outdated, and the backup counts it again.
+    const mayHaveSpace = status.leftover || status.reading;
+    if (status.usedBytes >= status.settings.limitGb * GB && !mayHaveSpace) {
       return refusalText("limitReached");
     }
   }

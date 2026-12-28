@@ -77,6 +77,11 @@ describe("backupActionReason", () => {
     expect(blocked(status({ unfinished: { ...unfinished, items: [] } }))).toEqual(["backup"]);
   });
 
+  it("allows a backup while the node reads whether the limit is still reached", () => {
+    expect(blocked(status({ usedBytes: 50 * GB, reading: true }))).toEqual([]);
+    expect(blocked(status({ usedBytes: 50 * GB, reading: false }))).toEqual(["backup"]);
+  });
+
   it("blocks changes while the instance is busy", () => {
     expect(blocked(status(), BUSY)).toEqual(["backup", "restore", "delete", "clear"]);
   });

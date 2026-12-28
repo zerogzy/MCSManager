@@ -381,6 +381,7 @@ export class BackupService {
     if (work) return work;
     if (this.options.component.state !== "ok" || this.queue.isActive(uuid)) return;
     if (this.synced.has(uuid) && !this.isOtherStorage(uuid, storage)) return;
+    const revision = this.revisions.get(uuid);
     work = this.listings
       .run(async () => {
         // A task can have started while this waited for its turn. It reads the list itself.
@@ -389,11 +390,22 @@ export class BackupService {
       })
       .catch((error) => {
         this.logFailure(uuid, "list", error, storage);
-        if (!this.isRemoved(uuid)) this.failedReads.set(uuid, { storage, time: Date.now() });
+        // A task that came in between changed the storage, so this says nothing about it now.
+        if (this.revisions.get(uuid) !== revision || this.isRemoved(uuid)) return;
+        this.failedReads.set(uuid, { storage, time: Date.now() });
       })
       .finally(() => this.syncing.delete(uuid));
     this.syncing.set(uuid, work);
     return work;
+  }
+
+  /** Reads the list and the space after a task that did not wait for them. */
+  private async syncAfterTask(instance: Instance) {
+    // A reading that the task overtook is dropped, and only one can run at a time.
+    await this.syncing.get(instance.instanceUuid);
+    const storage = this.options.settings.current;
+    if (!storage || this.isShutdown() || this.isRemoved(instance.instanceUuid)) return;
+    await this.syncInBackground(instance, storage);
   }
 
   // ----------------------------------------------------------------- settings
@@ -774,8 +786,10 @@ export class BackupService {
     this.assertIdle(instance);
     const state = this.store.get(instance.instanceUuid);
     if (state.unfinished.length) throw new BackupRefusedError("restoreUnfinished");
-    // With leftovers the task first frees them and then decides.
-    if (this.limitReached(instance.instanceUuid) && !state.leftover) {
+    // With leftovers the task first frees them and then decides. It also counts again
+    // when the space is not confirmed, for example right after a deletion.
+    const isConfirmed = this.synced.has(instance.instanceUuid);
+    if (this.limitReached(instance.instanceUuid) && isConfirmed && !state.leftover) {
       throw new BackupRefusedError("limitReached");
     }
     void this.enqueue(instance, "backup", (ctx) => this.runBackup(ctx));
@@ -1107,7 +1121,7 @@ export class BackupService {
     const entry = this.entry(instance.instanceUuid, backupId);
     void this.enqueue(instance, "delete", (ctx) => this.runDelete(ctx, entry.id), {
       backupId: entry.id
-    });
+    }).then((done) => (done ? this.syncAfterTask(instance) : undefined));
     return { backupTime: entry.time };
   }
 
@@ -1124,13 +1138,14 @@ export class BackupService {
         await this.forget(ctx, [...(found ? [backupId] : []), ...stale]);
       }
     }
-    // From here on the backup is gone, whether the storage can be read again or not.
+    // From here on the backup is gone, and the task ends at once. The list and the space
+    // are read afterwards, which can take long, see syncAfterTask().
+    this.synced.delete(uuid);
     this.store.update(uuid, (state) => {
       state.backups = state.backups.filter((v) => v.id !== backupId);
     });
     this.finish(ctx);
     this.forgetListings(uuid);
-    await this.trySync(ctx);
   }
 
   private async deleteEverything(ctx: TaskContext) {

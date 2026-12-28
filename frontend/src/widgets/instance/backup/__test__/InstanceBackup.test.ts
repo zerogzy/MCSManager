@@ -553,8 +553,14 @@ describe("tasks and failures", () => {
     await mountPage(status());
     answer(status({ task: task({ kind: "delete", backupId: "new", cancellable: false }) }));
     await click("backup-delete");
-    await refresh(status({ backups: [backup("old")], reading: true }));
+    expect(reason("backup-now")).toContain("deleteActive");
+    await refresh(status({ backups: [backup("old")], usedBytes: 50 * GB, reading: true }));
     expect(message.success).toHaveBeenCalledWith("TXT_CODE_28190dbc");
+    // Nothing waits for the reading, not even a backup at the old value of the space.
+    for (const id of ["backup-now", "backup-browse", "backup-delete"]) {
+      expect(reason(id), id).toBe("");
+    }
+    expect(q("backup-reading")).not.toBeNull();
     expect(message.error).not.toHaveBeenCalled();
     expect(q("backup-task-error")).toBeNull();
   });

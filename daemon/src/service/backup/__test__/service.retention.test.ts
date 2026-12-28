@@ -110,16 +110,24 @@ describe("retention and limit", () => {
 
 describe("deleting", () => {
   const BROKEN: ResticResult = { code: 1, stderr: "broken", cancelled: false, stalled: false };
-  /** Lets the storage fail to answer one of the two questions once restic has removed a backup. */
-  const failAfterForget = (question: "list" | "space") => {
+  const settled = () => until(async () => !(await t.service.status(t.instance)).reading);
+  /**
+   * Lets the storage fail to answer one of the two questions once restic has removed a
+   * backup. The failure arrives when `answer` has settled.
+   */
+  const failAfterForget = (question: "list" | "space", answer?: Promise<void>) => {
     let removed = false;
     t.lab.intercept = async (options, run) => {
-      if (removed && question === "list" && options.args[4] === "snapshots") return BROKEN;
+      if (removed && question === "list" && options.args[4] === "snapshots") {
+        await answer;
+        return BROKEN;
+      }
       const result = await run();
       if (options.args[4] !== "forget") return result;
       removed = true;
       if (question === "space") {
         t.lab.storage!.usedBytes = async () => {
+          await answer;
           throw new Error("The operation was aborted due to timeout");
         };
       }
@@ -139,13 +147,15 @@ describe("deleting", () => {
     "succeeds although the %s cannot be read afterwards",
     async (question) => {
       const { usedBytes } = t.lab.storage!;
-      failAfterForget(question);
+      const answer = Promise.withResolvers<void>();
+      failAfterForget(question, answer.promise);
       const { kept, status } = await deleteOlder();
       expect(status.taskError).toBeUndefined();
       expect(status).toMatchObject({ backups: [kept], leftover: false, reading: true });
 
       // A refresh would only join the reading that is about to fail.
-      await until(async () => !(await t.service.status(t.instance)).reading);
+      answer.resolve();
+      await settled();
       t.lab.intercept = undefined;
       t.lab.storage!.usedBytes = usedBytes;
       await t.service.status(t.instance, true);
@@ -155,6 +165,138 @@ describe("deleting", () => {
       expect(ran("prune")).toBe(0);
     }
   );
+
+  /** Holds the answer to one of the two questions back once a backup was removed. */
+  const holdAfterRemoval = (question: "list" | "space") => {
+    const storage = t.lab.storage!;
+    const answer = Promise.withResolvers<void>();
+    let removed = false;
+    const deleteAll = storage.deleteAll.bind(storage);
+    storage.deleteAll = async (uuid) => {
+      await deleteAll(uuid);
+      removed = true;
+    };
+    t.lab.intercept = async (options, run) => {
+      const result = await run();
+      if (options.args[4] === "forget") removed = true;
+      return result;
+    };
+    const method = question === "list" ? "hasRepository" : "usedBytes";
+    const real = storage[method] as (uuid: string) => Promise<any>;
+    let asked = 0;
+    Object.assign(storage, {
+      [method]: async (uuid: string) => {
+        if (removed) {
+          asked++;
+          await answer.promise;
+        }
+        return real(uuid);
+      }
+    });
+    return { answer: answer.resolve, asked: () => asked };
+  };
+
+  it.each([
+    ["one of two backups", "list", 2],
+    ["one of two backups", "space", 2],
+    ["the last backup", "list", 1],
+    ["the last backup", "space", 1]
+  ] as const)("of %s ends before the %s is read again", async (_, question, count) => {
+    for (let i = 0; i < count; i++) await backup();
+    const { backups, usedBytes } = await t.service.status(t.instance);
+    const deleted = backups.at(-1)!;
+    const held = holdAfterRemoval(question);
+    await t.service.startDelete(t.instance, deleted.id);
+    // In every status either the task runs and the backup is there, or both are gone.
+    let status = await t.service.status(t.instance);
+    while (status.task) {
+      expect(status.backups).toEqual(backups);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      status = await t.service.status(t.instance);
+    }
+    expect(status.backups).toEqual(backups.slice(0, -1));
+    expect(status).toMatchObject({ reading: true, leftover: false });
+    expect(status.taskError).toBeUndefined();
+    expect(status.usedBytes).toBe(count > 1 ? usedBytes : 0);
+
+    held.answer();
+    await settled();
+    const after = await t.service.status(t.instance);
+    expect(after.backups).toEqual(backups.slice(0, -1));
+    expect(after.usedBytes).toBe(await t.lab.storage!.usedBytes(t.uuid));
+    if (count > 1) expect(after.usedBytes).toBeLessThan(usedBytes);
+  });
+
+  it("makes the node read the storage again without a look at the page", async () => {
+    await backup();
+    const { backups } = await backup();
+    const held = holdAfterRemoval("space");
+    await t.service.startDelete(t.instance, backups[1].id);
+    await until(() => held.asked() === 1);
+    expect(t.service.isActive(t.uuid)).toBe(false);
+    held.answer();
+    await settled();
+    expect(held.asked()).toBe(1);
+  });
+
+  it("reads the storage again when a second deletion overtook the first reading", async () => {
+    for (let i = 0; i < 3; i++) await backup();
+    const { backups } = await t.service.status(t.instance);
+    const held = holdAfterRemoval("space");
+    await t.service.startDelete(t.instance, backups[2].id);
+    await until(() => held.asked() === 1);
+    await t.service.startDelete(t.instance, backups[1].id);
+    await until(() => !t.service.isActive(t.uuid));
+    held.answer();
+    await until(() => held.asked() === 2);
+    await settled();
+    const status = await t.service.status(t.instance);
+    expect(status.backups).toEqual([backups[0]]);
+    expect(status.usedBytes).toBe(await t.lab.storage!.usedBytes(t.uuid));
+  });
+
+  it("allows a backup right away when the limit was reached before", async () => {
+    const storage = t.lab.storage!;
+    const { usedBytes } = storage;
+    await backup();
+    storage.usedBytes = async () => 1024 ** 3;
+    const { backups } = await backup();
+    await t.service.changeSettings(t.instance, { limitGb: 1 });
+    await expect(t.service.startBackup(t.instance)).rejects.toMatchObject({ code: "limitReached" });
+
+    storage.usedBytes = usedBytes;
+    const held = holdAfterRemoval("space");
+    await t.service.startDelete(t.instance, backups[1].id);
+    await until(() => held.asked() === 1);
+    expect(await t.service.status(t.instance)).toMatchObject({
+      usedBytes: 1024 ** 3,
+      reading: true
+    });
+    await t.service.startBackup(t.instance);
+    held.answer();
+    await idle();
+    const status = await t.service.status(t.instance);
+    expect(status.lastFailure).toBeUndefined();
+    expect(status.backups).toHaveLength(2);
+  });
+
+  it("still fails such a backup when the deletion did not free enough", async () => {
+    await backup();
+    t.lab.storage!.usedBytes = async () => 1024 ** 3;
+    const { backups } = await backup();
+    await t.service.changeSettings(t.instance, { limitGb: 1 });
+    const held = holdAfterRemoval("space");
+    await t.service.startDelete(t.instance, backups[1].id);
+    await until(() => held.asked() === 1);
+    const made = ran("backup");
+    await t.service.startBackup(t.instance);
+    held.answer();
+    await idle();
+    const status = await t.service.status(t.instance);
+    expect(status.lastFailure?.reason).toBe("limitReached");
+    expect(status.backups).toEqual([backups[0]]);
+    expect(ran("backup")).toBe(made);
+  });
 
   it("still fails when restic cannot remove the backup", async () => {
     t.lab.intercept = async (options, run) => (options.args[4] === "forget" ? BROKEN : run());
@@ -175,6 +317,8 @@ describe("deleting", () => {
     await t.service.changeSettings(t.instance, { limitGb: 1 });
     await t.service.startDelete(t.instance, backups[1].id);
     await until(() => !t.service.isActive(t.uuid));
+    // What the node reads after the deletion has failed as well.
+    await settled();
     t.lab.intercept = undefined;
     storage.usedBytes = usedBytes;
     await t.service.runScheduledBackup(t.uuid);
@@ -195,6 +339,7 @@ describe("deleting", () => {
     const { task } = await t.service.status(t.instance);
     expect(task).toMatchObject({ kind: "delete", backupId: full.backups[1].id });
     await idle();
+    await settled();
     const status = await t.service.status(t.instance);
     expect(status.backups).toEqual([full.backups[0]]);
     expect(status.usedBytes).toBeLessThan(full.usedBytes / 2);
