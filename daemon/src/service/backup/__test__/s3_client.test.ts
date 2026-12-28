@@ -1,4 +1,5 @@
 import http from "http";
+import type { BackupStorageSettings } from "mcsmanager-common";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { S3Client, signRequest } from "../s3_client";
 
@@ -31,6 +32,7 @@ describe("against a local server", () => {
   let ignoreDeletes = false;
   let server: http.Server;
   let client: S3Client;
+  let settings: BackupStorageSettings;
 
   const escape = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;");
   const error = (status: number, code: string) => (res: http.ServerResponse) =>
@@ -73,15 +75,13 @@ describe("against a local server", () => {
       );
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    client = new S3Client(
-      {
-        endpoint: `http://127.0.0.1:${(server.address() as any).port}`,
-        bucket: "mcsm",
-        prefix: "dir",
-        ...KEYS
-      },
-      { test: 300, request: 1000, retryDelay: 10 }
-    );
+    settings = {
+      endpoint: `http://127.0.0.1:${(server.address() as any).port}`,
+      bucket: "mcsm",
+      prefix: "dir",
+      ...KEYS
+    };
+    client = new S3Client(settings, { test: 300, request: 1000, retryDelay: 10 });
   });
 
   afterEach(async () => {
@@ -172,11 +172,7 @@ describe("against a local server", () => {
 
   it("does not wait for the next attempt when it is cancelled meanwhile", async () => {
     const abort = new AbortController();
-    const slow = new S3Client((client as any).settings, {
-      test: 300,
-      request: 1000,
-      retryDelay: 60_000
-    });
+    const slow = new S3Client(settings, { test: 300, request: 1000, retryDelay: 60_000 });
     answer = error(503, "SlowDown");
     const done = expect(slow.usedBytes("dir/a/", abort.signal)).rejects.toThrow("aborted");
     setTimeout(() => abort.abort(), 200);
