@@ -405,6 +405,38 @@ describe("tasks and failures", () => {
     expect(q("backup-task")).toBeNull();
   });
 
+  it("reports the first backup although the node still has to read the list", async () => {
+    await mountPage(status({ backups: [] }));
+    answer(status({ backups: [], task: task() }));
+    await click("backup-now");
+    const made = { backups: [backup("newest")] };
+    await refresh(status({ ...made, task: task({ phase: "cleanup", cancellable: false }) }));
+    expect(message.success).not.toHaveBeenCalled();
+    await refresh(status({ ...made, reading: true }));
+    expect(message.success).toHaveBeenCalledWith("TXT_CODE_backupPage.backupDone");
+    expect(message.success).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports a backup that was in its last step when the page was opened", async () => {
+    await mountPage(status({ task: task({ phase: "cleanup", cancellable: false }) }));
+    await refresh(status());
+    expect(message.success).toHaveBeenCalledWith("TXT_CODE_backupPage.backupDone");
+  });
+
+  it("reports a backup that ended while its cancellation was on the way", async () => {
+    await mountPage(status({ task: task() }));
+    const sent = deferred();
+    mocks.cancel.mockReturnValue(sent.promise);
+    await click("backup-cancel");
+    const made = { backups: [backup("newest"), backup("new")] };
+    await refresh(status({ ...made, task: task({ phase: "cleanup", cancellable: false }) }));
+    answer(status(made));
+    sent.resolve({ value: { accepted: true } });
+    await flushPromises();
+    expect(message.info).not.toHaveBeenCalled();
+    expect(message.success).toHaveBeenCalledWith("TXT_CODE_backupPage.backupDone");
+  });
+
   it("shows why the last backup failed, without raw errors", async () => {
     await mountPage(status());
     answer(status({ task: task() }));

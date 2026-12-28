@@ -76,6 +76,8 @@ export function useInstanceBackup(daemonId: string, uuid: string) {
   /** The task was done just before the request to cancel it arrived. */
   const hasFinished = (before: IBackupStatus | undefined, now: IBackupStatus) => {
     const task = before?.task;
+    // The last step of a backup starts when the backup is made and in the list.
+    if (task?.kind === "backup" && task.phase === "cleanup") return true;
     if (task?.kind === "backup") return now.backups[0]?.id !== before?.backups[0]?.id;
     return task?.kind === "restore" && !task.queued && !now.unfinished;
   };
@@ -84,7 +86,11 @@ export function useInstanceBackup(daemonId: string, uuid: string) {
     const previous = status.value;
     status.value = next;
     if (next.task) {
-      if (!watched && next.task.trigger === "manual") watch(next.task.kind, previous ?? next);
+      if (!watched && next.task.trigger === "manual") {
+        // Opened during the last step of a backup: the new one is already in the list.
+        const isListed = !previous && next.task.phase === "cleanup";
+        watch(next.task.kind, isListed ? { ...next, backups: [] } : (previous ?? next));
+      }
       return;
     }
     const ended = watched;
