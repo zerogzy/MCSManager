@@ -57,6 +57,8 @@ vi.mock("@/lang/i18n", () => ({
     params ? `${key} ${JSON.stringify(params)}` : key
 }));
 
+import { useTrendPreload } from "@/hooks/useTrendPreload";
+import { fakeTrendNode } from "@/tools/__test__/fakeTrendNode";
 import TrendChart from "@/widgets/instanceTrend/TrendChart.vue";
 
 const lastOption = () => mocks.setOption.mock.calls[mocks.setOption.mock.calls.length - 1]?.[0];
@@ -89,9 +91,24 @@ beforeAll(() => {
 });
 
 const wrappers: VueWrapper<any>[] = [];
-const mountChart = (kind: string) => {
+const newPreload = () =>
+  useTrendPreload(
+    () => "d1",
+    () => "u1"
+  );
+const mountChart = (kind: string, props: object = {}) => {
   const w = mount(TrendChart, {
-    props: { kind: kind as any, title: kind, daemonId: "d1", instanceUuid: "u1", range, rangeData },
+    props: {
+      kind: kind as any,
+      title: kind,
+      daemonId: "d1",
+      instanceUuid: "u1",
+      range,
+      rangeData,
+      rangeLoaded: range,
+      preload: newPreload(),
+      ...props
+    },
     attachTo: document.body
   });
   wrappers.push(w);
@@ -128,6 +145,7 @@ describe("TrendChart zoom and pan", () => {
     expect(cpu.emitted("zoom-change")![0]).toEqual([true]);
 
     expect(mocks.execute).not.toHaveBeenCalled();
+    mocks.execute.mockImplementationOnce(() => new Promise(() => {}));
     await vi.advanceTimersByTimeAsync(250);
     expect(mocks.execute).toHaveBeenCalledTimes(1);
     const params = mocks.execute.mock.calls[0][0].params;
@@ -166,6 +184,115 @@ describe("TrendChart zoom and pan", () => {
     canvas(cpu).dispatchEvent(new MouseEvent("dblclick"));
     await flushPromises();
     expect(cpu.vm.zoomed).toBe(false);
+  });
+});
+
+describe("TrendChart while its window moves", () => {
+  const MIN = 60_000;
+  const node = fakeTrendNode({ now: () => NOW });
+  const never = () => new Promise(() => {});
+  /** A chart whose range and two widths before it are loaded, as after opening the page. */
+  const mountLoaded = async (kind: string) => {
+    const preload = newPreload();
+    for (const w of [range, { from: NOW - 18 * HOUR, to: NOW - 6 * HOUR + 5 * MIN }]) {
+      preload.add(node({ ...w, bucket: 1 }), { ...w, at: NOW });
+    }
+    const w = mountChart(kind, { preload, rangeData: node({ ...range, bucket: 1 }) });
+    await flushPromises();
+    mocks.execute.mockImplementation(never); // no request ever answers
+    return w;
+  };
+  const line = () => lastOption().series[0].data as [number, number | null, number][];
+  const covers = () => {
+    const { min, max } = lastOption().xAxis;
+    expect(line()[0][0]).toBe(min);
+    expect(line()[line().length - 1][0]).toBe(max);
+  };
+  const drag = async (w: VueWrapper<any>, dx: number) => {
+    canvas(w).dispatchEvent(new MouseEvent("mousedown", { button: 0, clientX: 300 }));
+    window.dispatchEvent(new MouseEvent("mousemove", { clientX: 300 + dx }));
+    await flushPromises();
+  };
+  const release = () => window.dispatchEvent(new MouseEvent("mouseup"));
+
+  it("the first frame of a drag already has the line in the part it uncovers", async () => {
+    const w = await mountLoaded("traffic");
+    await drag(w, 200);
+    const moved = w.emitted("range-move")![0][0] as { from: number; to: number };
+    const renders = mocks.setOption.mock.calls.length;
+    await w.setProps({ range: moved });
+    expect(mocks.setOption).toHaveBeenCalledTimes(renders + 1);
+    const shown = { from: Math.floor(moved.from), to: Math.floor(moved.to) };
+    expect(moved.from).toBeCloseTo(NOW - 8 * HOUR, 0);
+    expect(lastOption().xAxis).toMatchObject({ min: shown.from, max: shown.to });
+    covers();
+    expect(line()[0][1]).toBe(0); // the total begins again at the new left edge
+    const total = node({ ...shown, bucket: 1 }).buckets.reduce((n, b) => n + b.rx!, 0);
+    expect(line()[line().length - 1][1]).toBe(total);
+    expect(line().length).toBeLessThan(365);
+    release();
+  });
+
+  it("the start of a drag does not move the line", async () => {
+    const w = await mountLoaded("cpu");
+    await w.setProps({ range: { ...range } });
+    const before = line();
+    await w.setProps({ range: { from: range.from - 1, to: range.to - 1 } });
+    const after = line();
+    expect(after.length - before.length).toBeLessThanOrEqual(1);
+    // Every point but the two on the edges stays where it was.
+    const inner = before.slice(2, -2).map((p) => p.slice(0, 2));
+    expect(after.map((p) => p.slice(0, 2))).toEqual(expect.arrayContaining(inner));
+  });
+
+  it("goes back to the exact response once the window rests", async () => {
+    const w = await mountLoaded("cpu");
+    const moved = { from: NOW - 8 * HOUR, to: NOW - 2 * HOUR };
+    await w.setProps({ range: moved });
+    const exact = node({ ...moved, bucket: 1 });
+    exact.buckets.forEach((b) => (b.cpu = 77));
+    await w.setProps({ rangeData: exact, rangeLoaded: moved });
+    expect(line().every((p) => p[1] === 77)).toBe(true);
+  });
+
+  it("fills a blank part the moment its data arrives, during the drag", async () => {
+    const w = await mountLoaded("cpu");
+    const moved = { from: NOW - 21 * HOUR, to: NOW - 15 * HOUR };
+    await w.setProps({ range: moved });
+    expect(line()[0][0]).toBe(NOW - 18 * HOUR);
+    const late = { from: NOW - 27 * HOUR, to: NOW - 18 * HOUR + 5 * MIN };
+    w.props("preload").add(node({ ...late, bucket: 1 }), { ...late, at: NOW });
+    await flushPromises();
+    covers();
+  });
+
+  it("a zoomed chart moves and zooms out over loaded data, without waiting", async () => {
+    const w = await mountLoaded("traffic");
+    for (let i = 0; i < 4; i++) wheel(w, -100);
+    await flushPromises();
+    covers();
+    await drag(w, 550);
+    covers();
+    expect(line()[0][1]).toBe(0);
+    release();
+    wheel(w, 100);
+    await flushPromises();
+    covers();
+    expect(w.vm.zoomed).toBe(true);
+  });
+
+  it("a zoomed chart shows its exact response once it rests", async () => {
+    const w = await mountLoaded("cpu");
+    mocks.execute.mockImplementation(async ({ params }: any) => {
+      const value = node(params);
+      value.buckets.forEach((b) => (b.cpu = 77));
+      return { value };
+    });
+    wheel(w, -100);
+    await flushPromises();
+    expect(line().some((p) => p[1] !== 77)).toBe(true);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(line().every((p) => p[1] === 77)).toBe(true);
   });
 });
 

@@ -47,6 +47,7 @@ vi.mock("@/widgets/instanceTrend/TrendChart.vue", () => ({
   })
 }));
 
+import { fakeTrendNode } from "@/tools/__test__/fakeTrendNode";
 import InstanceTrend from "@/widgets/instanceTrend/InstanceTrend.vue";
 import TrendRangeControl from "@/widgets/instanceTrend/TrendRangeControl.vue";
 
@@ -212,6 +213,47 @@ describe("InstanceTrend page", () => {
     }
   });
 
+  it("requests: two when the page opens, one per refresh, and the exact range after a drag", async () => {
+    vi.useFakeTimers();
+    try {
+      let now = NOW;
+      const node = fakeTrendNode({ now: () => now });
+      mocks.execute.mockImplementation(async ({ params }) => ({ value: node(params) }));
+      wrapper = mount(InstanceTrend, {
+        props: {
+          card: { id: "c", type: "InstanceTrend", title: "", meta: {} } as any,
+          now: () => now
+        }
+      });
+      await flushPromises();
+      const calls = () => mocks.execute.mock.calls.map((c) => c[0].params);
+      expect(calls()).toHaveLength(2);
+      expect(calls()[0]).toMatchObject({ from: NOW - 6 * HOUR, to: NOW });
+      expect(calls()[1].from).toBeLessThanOrEqual(NOW - 18 * HOUR);
+      expect(calls()[1].to).toBeLessThan(NOW - 5 * HOUR);
+
+      now += 60_000;
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(calls()).toHaveLength(3);
+      expect(calls()[2]).toMatchObject({ from: now - 6 * HOUR, to: now });
+
+      for (let i = 1; i <= 20; i++) {
+        const shift = (i / 20) * 5 * HOUR;
+        wrapper.vm.onRangeMove({ from: now - 6 * HOUR - shift, to: now - shift });
+        await vi.advanceTimersByTimeAsync(50);
+      }
+      expect(calls()).toHaveLength(3);
+      await vi.advanceTimersByTimeAsync(250);
+      expect(calls()).toHaveLength(4);
+      const exact = { from: now - 11 * HOUR, to: now - 5 * HOUR };
+      expect(calls()[3]).toMatchObject(exact);
+      const total = node({ ...exact, bucket: 1 }).buckets.reduce((n, b) => n + b.rx!, 0);
+      expect(wrapper.vm.summary.download).toBe(total);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("choosing a range resets every chart's zoom", async () => {
     await mountPage();
     expect(mocks.chartProps).toHaveLength(4);
@@ -283,7 +325,10 @@ describe("InstanceTrend page", () => {
     Object.defineProperty(scroller, "scrollTop", { get: () => top, set: (v) => (top = v) });
     document.body.appendChild(scroller);
     wrapper = mount(InstanceTrend, {
-      props: { card: { id: "c", type: "InstanceTrend", title: "", meta: {} } as any, now: () => NOW },
+      props: {
+        card: { id: "c", type: "InstanceTrend", title: "", meta: {} } as any,
+        now: () => NOW
+      },
       attachTo: scroller
     });
     await flushPromises();

@@ -3,6 +3,7 @@ import CardPanel from "@/components/CardPanel.vue";
 import { router } from "@/config/router";
 import { useLayoutCardTools } from "@/hooks/useCardTools";
 import { summarizeTrend, useInstanceTrend } from "@/hooks/useInstanceTrend";
+import { useTrendPreload } from "@/hooks/useTrendPreload";
 import { matchPreset, type TimeWindow } from "@/hooks/useTrendViewport";
 import { t } from "@/lang/i18n";
 import { TREND_NODE_OFFLINE, TREND_NODE_OUTDATED } from "@/services/apis/instanceTrend";
@@ -48,30 +49,43 @@ const presetRange = (key: Exclude<TrendRangeKey, "custom">): TimeWindow => {
 
 const rangeKey = ref<TrendRangeKey>(DEFAULT_TREND_RANGE);
 const range = ref<TimeWindow>(presetRange(DEFAULT_TREND_RANGE as "6h"));
+const preload = useTrendPreload(
+  () => daemonId,
+  () => instanceUuid,
+  now
+);
 const trend = useInstanceTrend(
   () => daemonId,
-  () => instanceUuid
+  () => instanceUuid,
+  { onResponse: preload.add, now }
 );
 
 const charts = ref<InstanceType<typeof TrendChart>[]>([]);
 const zoomedCharts = ref(new Set<string>());
 const dragging = ref(false);
 
-const load = () => trend.load(range.value.from, range.value.to);
+/** The range itself, exactly; then what lies beside it, for the next drag. */
+const load = async () => {
+  if (await trend.load(range.value.from, range.value.to)) preload.want("range", range.value);
+};
+
+let dragLoadTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** Presets and the custom picker: every chart goes back to the whole range. */
 const onRangeChange = (key: TrendRangeKey, next: TimeWindow) => {
   rangeKey.value = key;
   range.value = next;
   charts.value.forEach((c) => c?.reset());
+  if (dragLoadTimer) clearTimeout(dragLoadTimer);
+  preload.want("range", null); // not before the range itself
   load();
 };
 
 /** A drag moved the selected range: custom, or the matching preset when it ends now. */
-let dragLoadTimer: ReturnType<typeof setTimeout> | undefined;
 const onRangeMove = (next: TimeWindow) => {
   range.value = next;
   rangeKey.value = matchPreset(next, now(), TREND_PRESETS) ?? "custom";
+  preload.want("range", next);
   if (dragLoadTimer) clearTimeout(dragLoadTimer);
   dragLoadTimer = setTimeout(load, 250);
 };
@@ -231,6 +245,8 @@ defineExpose({ rangeKey, range, summary, autoRefresh, onRangeChange, onRangeMove
             :instance-uuid="instanceUuid"
             :range="range"
             :range-data="data"
+            :range-loaded="trend.loaded.value"
+            :preload="preload"
             @range-move="onRangeMove"
             @zoom-change="(z: boolean) => onZoomChange(c.kind, z)"
             @drag-change="(d: boolean) => (dragging = d)"

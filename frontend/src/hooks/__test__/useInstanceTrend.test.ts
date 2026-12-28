@@ -30,6 +30,7 @@ describe("chooseBucketMinutes", () => {
   it("picks the bucket from the visible span", () => {
     expect(chooseBucketMinutes(15 * 60_000)).toBe(1);
     expect(chooseBucketMinutes(6 * HOUR_MS)).toBe(1);
+    expect(chooseBucketMinutes(6 * HOUR_MS + 0.0002)).toBe(1); // float drift of a drag
     expect(chooseBucketMinutes(6 * HOUR_MS + 1)).toBe(5);
     expect(chooseBucketMinutes(DAY_MS)).toBe(5);
     expect(chooseBucketMinutes(DAY_MS + 1)).toBe(30);
@@ -93,6 +94,28 @@ describe("useInstanceTrend", () => {
     resolveOld({ value: { nickname: "old" } });
     await old;
     expect(t.data.value?.nickname).toBe("new");
+  });
+
+  it("hands over every response, also a superseded one, with the range it was asked for", async () => {
+    let resolveOld!: (v: unknown) => void;
+    execute
+      .mockImplementationOnce(() => new Promise((r) => (resolveOld = r)))
+      .mockResolvedValueOnce({ value: { nickname: "new" } });
+    const onResponse = vi.fn();
+    const t = useInstanceTrend(
+      () => "d1",
+      () => "u1",
+      { onResponse, now: () => 42 }
+    );
+    const old = t.load(0.5, HOUR_MS);
+    await t.load(0, 2 * HOUR_MS);
+    resolveOld({ value: { nickname: "old" } });
+    await old;
+    expect(onResponse.mock.calls).toEqual([
+      [{ nickname: "new" }, { from: 0, to: 2 * HOUR_MS, at: 42 }],
+      [{ nickname: "old" }, { from: 0, to: HOUR_MS, at: 42 }]
+    ]);
+    expect(t.loaded.value).toEqual({ from: 0, to: 2 * HOUR_MS });
   });
 
   it("exposes the error message, e.g. an offline node", async () => {
