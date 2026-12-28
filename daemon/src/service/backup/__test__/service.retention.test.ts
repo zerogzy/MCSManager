@@ -1,10 +1,11 @@
 import fs from "fs-extra";
 import path from "path";
 import { describe, expect, it } from "vitest";
+import type { ResticResult } from "../restic_runner";
 import { readFiles, until, useBackupLab, writeFiles } from "../../../../test/harness/backup";
 
 const t = useBackupLab();
-const { idle, backup, names, failReading } = t;
+const { idle, backup, names, ran, failReading } = t;
 
 describe("retention and limit", () => {
   it("keeps the newest N, and a failed backup deletes nothing", async () => {
@@ -108,6 +109,80 @@ describe("retention and limit", () => {
 });
 
 describe("deleting", () => {
+  const BROKEN: ResticResult = { code: 1, stderr: "broken", cancelled: false, stalled: false };
+  /** Lets the storage fail to answer one of the two questions once restic has removed a backup. */
+  const failAfterForget = (question: "list" | "space") => {
+    let removed = false;
+    t.lab.intercept = async (options, run) => {
+      if (removed && question === "list" && options.args[4] === "snapshots") return BROKEN;
+      const result = await run();
+      if (options.args[4] !== "forget") return result;
+      removed = true;
+      if (question === "space") {
+        t.lab.storage!.usedBytes = async () => {
+          throw new Error("The operation was aborted due to timeout");
+        };
+      }
+      return result;
+    };
+  };
+  /** Deletes the older of two backups and returns the first status without the task. */
+  const deleteOlder = async () => {
+    await backup();
+    const { backups } = await backup();
+    await t.service.startDelete(t.instance, backups[1].id);
+    await until(() => !t.service.isActive(t.uuid));
+    return { kept: backups[0], status: await t.service.status(t.instance) };
+  };
+
+  it.each(["list", "space"] as const)(
+    "succeeds although the %s cannot be read afterwards",
+    async (question) => {
+      const { usedBytes } = t.lab.storage!;
+      failAfterForget(question);
+      const { kept, status } = await deleteOlder();
+      expect(status.taskError).toBeUndefined();
+      expect(status).toMatchObject({ backups: [kept], leftover: false, reading: true });
+
+      // A refresh would only join the reading that is about to fail.
+      await until(async () => !(await t.service.status(t.instance)).reading);
+      t.lab.intercept = undefined;
+      t.lab.storage!.usedBytes = usedBytes;
+      await t.service.status(t.instance, true);
+      const real = await usedBytes(t.uuid);
+      await until(async () => (await t.service.status(t.instance)).usedBytes === real);
+      expect((await t.service.status(t.instance)).backups).toEqual([kept]);
+      expect(ran("prune")).toBe(0);
+    }
+  );
+
+  it("still fails when restic cannot remove the backup", async () => {
+    t.lab.intercept = async (options, run) => (options.args[4] === "forget" ? BROKEN : run());
+    const { status } = await deleteOlder();
+    expect(status.taskError).toMatchObject({ kind: "delete", reason: "unknown" });
+    expect(status).toMatchObject({ leftover: true });
+    expect(status.backups).toHaveLength(2);
+  });
+
+  it("does not keep scheduled backups at the limit when the freed space was not counted", async () => {
+    const storage = t.lab.storage!;
+    const { usedBytes } = storage;
+    storage.usedBytes = async () => 1024 ** 3;
+    failAfterForget("space");
+    // Nobody looks at the page, so only the backup itself can count again.
+    await backup();
+    const { backups } = await backup();
+    await t.service.changeSettings(t.instance, { limitGb: 1 });
+    await t.service.startDelete(t.instance, backups[1].id);
+    await until(() => !t.service.isActive(t.uuid));
+    t.lab.intercept = undefined;
+    storage.usedBytes = usedBytes;
+    await t.service.runScheduledBackup(t.uuid);
+    const status = await t.service.status(t.instance);
+    expect(status.lastFailure).toBeUndefined();
+    expect(status.backups).toHaveLength(2);
+  });
+
   it("frees the space of a deleted backup and keeps the others complete", async () => {
     const noise = (seed: number) =>
       Buffer.from(Array.from({ length: 200000 }, (_, i) => (i * i * seed + (i >> 3)) & 255));

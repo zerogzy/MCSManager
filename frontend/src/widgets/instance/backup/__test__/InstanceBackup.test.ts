@@ -549,6 +549,16 @@ describe("tasks and failures", () => {
     expect(message.error).toHaveBeenCalledWith("TXT_CODE_backupReason.shuttingDown");
   });
 
+  it("reports a deletion although the node still has to read the list", async () => {
+    await mountPage(status());
+    answer(status({ task: task({ kind: "delete", backupId: "new", cancellable: false }) }));
+    await click("backup-delete");
+    await refresh(status({ backups: [backup("old")], reading: true }));
+    expect(message.success).toHaveBeenCalledWith("TXT_CODE_28190dbc");
+    expect(message.error).not.toHaveBeenCalled();
+    expect(q("backup-task-error")).toBeNull();
+  });
+
   it("deletes one backup after a confirmation", async () => {
     await mountPage(status());
     await click("backup-delete");

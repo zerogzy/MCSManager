@@ -546,9 +546,7 @@ export class BackupService {
       if ((await this.testStorage(ctx.storage, true)) !== "ok") return;
     }
     if (this.options.component.state !== "ok") return;
-    await this.sync({ ...ctx, signal: undefined }).catch((e) =>
-      this.logFailure(uuid, "list", e, ctx.storage)
-    );
+    await this.trySync({ ...ctx, signal: undefined });
   }
 
   /** Runs one restic command for a task. Rejects unless the exit code is accepted. */
@@ -685,6 +683,14 @@ export class BackupService {
       this.logFailure(uuid, "counting the space", space.error, storage);
     }
     return stale;
+  }
+
+  /** For a task that does not depend on the answer. What is missing is read again later. */
+  private async trySync(ctx: TaskContext) {
+    await this.sync(ctx, false).catch((error) => {
+      this.synced.delete(ctx.uuid);
+      this.logFailure(ctx.uuid, "list", error, ctx.storage);
+    });
   }
 
   /** Without `usedBytes` the occupied space is not known, and the last value is kept. */
@@ -861,6 +867,8 @@ export class BackupService {
   private async runBackup(ctx: TaskContext) {
     const { uuid, instance, storage, task } = ctx;
     let exists = await this.prepareRepository(ctx);
+    // The space may not have been counted since backups were deleted.
+    if (this.limitReached(uuid) && !this.synced.has(uuid)) await this.trySync(ctx);
     if (this.limitReached(uuid) && this.store.get(uuid).leftover) {
       exists = await this.reclaimLeftovers(ctx);
     }
@@ -1104,7 +1112,7 @@ export class BackupService {
   }
 
   private async runDelete(ctx: TaskContext, backupId: string) {
-    const { uuid, storage } = ctx;
+    const { uuid } = ctx;
     if (await this.prepareRepository(ctx)) {
       const { entries, stale } = await this.readRepository(ctx);
       this.begin(ctx, "delete", backupId);
@@ -1116,9 +1124,13 @@ export class BackupService {
         await this.forget(ctx, [...(found ? [backupId] : []), ...stale]);
       }
     }
-    await this.sync({ ...ctx, storage });
+    // From here on the backup is gone, whether the storage can be read again or not.
+    this.store.update(uuid, (state) => {
+      state.backups = state.backups.filter((v) => v.id !== backupId);
+    });
     this.finish(ctx);
     this.forgetListings(uuid);
+    await this.trySync(ctx);
   }
 
   private async deleteEverything(ctx: TaskContext) {
