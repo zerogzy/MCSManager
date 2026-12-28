@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { useInstanceTrend } from "@/hooks/useInstanceTrend";
+import { useInstanceTrend, wholeMs } from "@/hooks/useInstanceTrend";
+import type { TrendPreload } from "@/hooks/useTrendPreload";
 import { useTrendViewport, type TimeWindow, type ViewportLimit } from "@/hooks/useTrendViewport";
 import { t } from "@/lang/i18n";
 import type { InstanceTrendResponse } from "@/services/apis/instanceTrend";
@@ -20,6 +21,10 @@ const props = defineProps<{
   range: TimeWindow;
   /** History of the whole range, shared by every chart that is not zoomed. */
   rangeData?: InstanceTrendResponse;
+  /** The range `rangeData` was requested for; a drag moves `range` away from it. */
+  rangeLoaded?: TimeWindow;
+  /** History beside the visible windows, shared by the page's charts. */
+  preload: TrendPreload;
 }>();
 
 const emit = defineEmits<{
@@ -44,13 +49,28 @@ const viewport = useTrendViewport({
 });
 const zoomData = useInstanceTrend(
   () => props.daemonId,
-  () => props.instanceUuid
+  () => props.instanceUuid,
+  { onResponse: (res, asked) => props.preload.add(res, asked) }
 );
 
-// A zoomed chart shows its own, finer data for its window.
-const shown = computed(() =>
-  viewport.zoomed.value ? zoomData.data.value ?? props.rangeData : props.rangeData
-);
+/** The response for exactly the visible window. A zoomed chart loads its own, finer data. */
+const exact = computed(() => {
+  const [data, loaded] = viewport.zoomed.value
+    ? [zoomData.data.value, zoomData.loaded.value]
+    : [props.rangeData, props.rangeLoaded];
+  const w = wholeMs(viewport.visible.value);
+  return loaded?.from === w.from && loaded.to === w.to ? data : undefined;
+});
+
+/**
+ * While the window moves, and until its exact response arrives, the chart draws the
+ * window from everything loaded so far.
+ */
+const shown = computed(() => {
+  if (exact.value) return exact.value;
+  void props.preload.version.value; // the preloaded history itself is not reactive
+  return props.preload.slice(viewport.visible.value) ?? props.rangeData;
+});
 
 const zoomLabel = computed(() => {
   if (!viewport.zoomed.value) return "";
@@ -132,29 +152,38 @@ const onResize = () => {
   render();
 };
 
+/** Keeps the history beside a zoomed chart's window loaded; the page does it for the range. */
+const wantBeside = () => props.preload.want(props.kind, viewport.view.value);
+
 let fetchTimer: ReturnType<typeof setTimeout> | undefined;
 const scheduleZoomFetch = () => {
   if (fetchTimer) clearTimeout(fetchTimer);
   if (!viewport.zoomed.value) return;
-  fetchTimer = setTimeout(() => {
+  fetchTimer = setTimeout(async () => {
     const w = viewport.visible.value;
-    zoomData.load(w.from, w.to);
+    if (await zoomData.load(w.from, w.to)) wantBeside();
   }, ZOOM_FETCH_DELAY_MS);
 };
 
+watch([() => viewport.visible.value, shown, isDarkTheme], render);
 watch(
   () => viewport.visible.value,
   () => {
-    render();
+    if (viewport.dragging.value) wantBeside();
     scheduleZoomFetch();
   }
 );
-watch([shown, isDarkTheme], render);
-watch(viewport.zoomed, (z) => {
-  if (!z) zoomData.data.value = undefined;
-  emit("zoom-change", z);
-});
-watch(viewport.dragging, (d) => emit("drag-change", d));
+// Both at once: a chart that is removed while zoomed or dragged must still report the
+// end of it, or the page would never refresh again.
+watch(
+  viewport.zoomed,
+  (z) => {
+    if (!z) wantBeside();
+    emit("zoom-change", z);
+  },
+  { flush: "sync" }
+);
+watch(viewport.dragging, (d) => emit("drag-change", d), { flush: "sync" });
 
 /** Plot area of the chart in client pixels, from the axis scale. */
 const plotArea = () => {
@@ -181,6 +210,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  viewport.reset();
   if (fetchTimer) clearTimeout(fetchTimer);
   unbind?.();
   resizeObserver?.disconnect();
@@ -208,7 +238,13 @@ defineExpose({ reset: viewport.reset, zoomed: viewport.zoomed, viewport });
       </a-typography-text>
     </header>
     <div class="trend-chart-plot">
-      <div ref="el" class="trend-chart-canvas" :class="{ dragging: viewport.dragging.value }" />
+      <!-- The pointer arrives before a drag begins: time to load the newest minutes. -->
+      <div
+        ref="el"
+        class="trend-chart-canvas"
+        :class="{ dragging: viewport.dragging.value }"
+        @mouseenter="preload.refresh()"
+      />
       <transition name="trend-notice">
         <div v-if="viewport.notice.value" class="trend-notice">
           {{ t(noticeText[viewport.notice.value]) }}

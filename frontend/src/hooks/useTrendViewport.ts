@@ -12,6 +12,7 @@ export const MIN_VIEW_SPAN_MS = 15 * 60_000;
 export const HISTORY_SPAN_MS = 30 * 24 * 60 * 60_000;
 const ZOOM_STEP = 0.75;
 export const NOTICE_MS = 700;
+const DRAG_ENDS = ["pointerup", "pointercancel", "lostpointercapture"] as const;
 
 const span = (w: TimeWindow) => w.to - w.from;
 
@@ -150,6 +151,10 @@ export function useTrendViewport(opts: TrendViewportOptions) {
   /**
    * Wires wheel, drag and double-click on the chart element. `plotArea`
    * returns the plot's left edge and width in client pixels.
+   *
+   * The chart moves only while the primary button is down. The browser does not
+   * always report its release (a native drag and drop, a context menu, a window
+   * that lost the focus), so every move checks the button itself.
    */
   const bind = (el: HTMLElement, plotArea: () => { left: number; width: number }) => {
     const timeAt = (clientX: number) => {
@@ -159,39 +164,66 @@ export function useTrendViewport(opts: TrendViewportOptions) {
       return w.from + Math.min(Math.max(ratio, 0), 1) * span(w);
     };
     let lastX = 0;
+    let drag: { pointerId: number; target: Element } | undefined;
 
     const onWheel = (e: WheelEvent) => {
       if (e.deltaY === 0) return;
       e.preventDefault();
       zoom(timeAt(e.clientX), e.deltaY < 0 ? "in" : "out");
     };
-    const onMove = (e: MouseEvent) => {
+    const endDrag = () => {
+      if (!drag) return;
+      const { pointerId, target } = drag;
+      drag = undefined;
+      dragging.value = false;
+      window.removeEventListener("blur", endDrag);
+      if (target.hasPointerCapture(pointerId)) target.releasePointerCapture(pointerId);
+    };
+    const onEnd = (e: PointerEvent) => {
+      if (e.pointerId === drag?.pointerId) endDrag();
+    };
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerId !== drag?.pointerId) return;
+      if (!(e.buttons & 1)) return endDrag();
       const { width } = plotArea();
       const dx = e.clientX - lastX;
       lastX = e.clientX;
       if (width > 0 && dx !== 0) pan((-dx / width) * span(visible.value));
     };
-    const onUp = () => {
-      dragging.value = false;
-      window.removeEventListener("mousemove", onMove);
-      window.removeEventListener("mouseup", onUp);
-    };
-    const onDown = (e: MouseEvent) => {
-      if (e.button !== 0) return;
+    const onDown = (e: PointerEvent) => {
+      if (e.button !== 0 || !e.isPrimary) return;
+      endDrag();
+      const target = e.target as Element;
+      drag = { pointerId: e.pointerId, target };
       lastX = e.clientX;
       dragging.value = true;
-      window.addEventListener("mousemove", onMove);
-      window.addEventListener("mouseup", onUp);
+      window.addEventListener("blur", endDrag);
+      try {
+        // On the canvas under the pointer, not on `el`: ECharts listens in between.
+        target.setPointerCapture(e.pointerId);
+      } catch {
+        // The pointer is gone already. Capture only brings the events from outside the
+        // chart; the button check in onMove ends the drag without it.
+      }
     };
+    // Selected text must not be dragged away from a chart. In design mode the whole
+    // card is what gets dragged, and that event does not pass through here.
+    const onDragStart = (e: DragEvent) => e.preventDefault();
     const onDblClick = () => reset();
 
     el.addEventListener("wheel", onWheel, { passive: false });
-    el.addEventListener("mousedown", onDown);
+    el.addEventListener("pointerdown", onDown);
+    el.addEventListener("pointermove", onMove);
+    for (const end of DRAG_ENDS) el.addEventListener(end, onEnd);
+    el.addEventListener("dragstart", onDragStart);
     el.addEventListener("dblclick", onDblClick);
     return () => {
-      onUp();
+      endDrag();
       el.removeEventListener("wheel", onWheel);
-      el.removeEventListener("mousedown", onDown);
+      el.removeEventListener("pointerdown", onDown);
+      el.removeEventListener("pointermove", onMove);
+      for (const end of DRAG_ENDS) el.removeEventListener(end, onEnd);
+      el.removeEventListener("dragstart", onDragStart);
       el.removeEventListener("dblclick", onDblClick);
     };
   };

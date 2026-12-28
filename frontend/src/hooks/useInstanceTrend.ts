@@ -3,7 +3,9 @@ import {
   type InstanceTrendResponse,
   type TrendBucket
 } from "@/services/apis/instanceTrend";
-import { ref, shallowRef } from "vue";
+import type { AskedRange } from "@/tools/trendCache";
+import { ref, shallowRef, toRaw } from "vue";
+import type { TimeWindow } from "./useTrendViewport";
 
 const MINUTE_MS = 60_000;
 export const HOUR_MS = 60 * MINUTE_MS;
@@ -14,6 +16,7 @@ export const DAY_MS = 24 * HOUR_MS;
  * 24 h → 5, 7 d → 30, otherwise 120. Keeps a chart at about 360 to 720 points.
  */
 export function chooseBucketMinutes(spanMs: number): number {
+  spanMs = Math.round(spanMs); // a dragged window's width drifts by fractions of a millisecond
   if (spanMs <= 6 * HOUR_MS) return 1;
   if (spanMs <= DAY_MS) return 5;
   if (spanMs <= 7 * DAY_MS) return 30;
@@ -52,29 +55,51 @@ export function summarizeTrend(buckets: TrendBucket[]): TrendSummary {
   };
 }
 
-/** Loads one instance's history for a range; each call replaces the previous result. */
-export function useInstanceTrend(daemonId: () => string, instanceUuid: () => string) {
+/** The window in the whole milliseconds a query uses. */
+export const wholeMs = (w: TimeWindow): TimeWindow => ({
+  from: Math.floor(w.from),
+  to: Math.floor(w.to)
+});
+
+/**
+ * Loads one instance's history for a range; each call replaces the previous result.
+ * `onResponse` also gets the responses that a newer call superseded.
+ */
+export function useInstanceTrend(
+  daemonId: () => string,
+  instanceUuid: () => string,
+  opts: {
+    onResponse?: (res: InstanceTrendResponse, asked: AskedRange) => void;
+    now?: () => number;
+  } = {}
+) {
+  const now = opts.now ?? Date.now;
   const data = shallowRef<InstanceTrendResponse>();
+  /** The range `data` was requested for. */
+  const loaded = shallowRef<TimeWindow>();
   const error = ref<string>();
   const loading = ref(false);
   let sequence = 0;
 
   const load = async (from: number, to: number, bucketMinutes = chooseBucketMinutes(to - from)) => {
     const id = ++sequence;
+    const asked = { ...wholeMs({ from, to }), at: now() };
     loading.value = true;
     try {
       const state = await instanceTrendHistory().execute({
         params: {
           daemonId: daemonId(),
           uuid: instanceUuid(),
-          from: Math.floor(from),
-          to: Math.floor(to),
+          from: asked.from,
+          to: asked.to,
           bucket: bucketMinutes
         },
         forceRequest: true
       });
+      if (state.value) opts.onResponse?.(toRaw(state.value), asked);
       if (id !== sequence) return undefined; // a newer request superseded this one
       data.value = state.value;
+      loaded.value = { from: asked.from, to: asked.to };
       error.value = undefined;
       return state.value;
     } catch (err: any) {
@@ -85,5 +110,5 @@ export function useInstanceTrend(daemonId: () => string, instanceUuid: () => str
     }
   };
 
-  return { data, error, loading, load };
+  return { data, loaded, error, loading, load };
 }
