@@ -173,11 +173,16 @@ watch(
     scheduleZoomFetch();
   }
 );
-watch(viewport.zoomed, (z) => {
-  if (!z) wantBeside();
-  emit("zoom-change", z);
-});
-// At once: a chart that is removed in the middle of a drag must still report its end.
+// Both at once: a chart that is removed while zoomed or dragged must still report the
+// end of it, or the page would never refresh again.
+watch(
+  viewport.zoomed,
+  (z) => {
+    if (!z) wantBeside();
+    emit("zoom-change", z);
+  },
+  { flush: "sync" }
+);
 watch(viewport.dragging, (d) => emit("drag-change", d), { flush: "sync" });
 
 /** Plot area of the chart in client pixels, from the axis scale. */
@@ -205,7 +210,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
-  props.preload.want(props.kind, null);
+  viewport.reset();
   if (fetchTimer) clearTimeout(fetchTimer);
   unbind?.();
   resizeObserver?.disconnect();

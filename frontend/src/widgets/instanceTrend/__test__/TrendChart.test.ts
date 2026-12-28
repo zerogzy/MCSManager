@@ -179,6 +179,21 @@ describe("TrendChart zoom and pan", () => {
     expect(speed.emitted("drag-change")!.map((e) => e[0])).toEqual([true, false]);
   });
 
+  it("a chart removed while zoomed reports the end of the zoom, once", async () => {
+    const onZoomChange = vi.fn();
+    const cpu = mountChart("cpu", { onZoomChange });
+    wheel(cpu, -100);
+    await flushPromises();
+    cpu.unmount();
+    expect(onZoomChange.mock.calls).toEqual([[true], [false]]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(mocks.execute).not.toHaveBeenCalled(); // nothing is loaded for it any more
+
+    const unzoomed = mountChart("cpu", { onZoomChange });
+    unzoomed.unmount();
+    expect(onZoomChange).toHaveBeenCalledTimes(2);
+  });
+
   it("a chart removed in the middle of a drag reports the end of the drag", async () => {
     const onDragChange = vi.fn();
     const speed = mountChart("speed", { onDragChange });
