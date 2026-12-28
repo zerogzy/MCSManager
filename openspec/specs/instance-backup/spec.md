@@ -105,7 +105,7 @@ Each instance SHALL have a storage limit counted in the space its backups really
 - **THEN** the request is refused and the stored limit is unchanged
 
 ### Requirement: Reaching the Storage Limit
-When the occupied space has reached the storage limit, a new backup SHALL be refused before it starts; when leftovers are part of that space, the backup SHALL be accepted, SHALL free them first, and SHALL fail with the reason "storage limit reached" if the limit is still reached. No estimate SHALL be made beforehand, so one backup may exceed the limit.
+When the occupied space has reached the storage limit and is confirmed by the storage, a new backup SHALL be refused before it starts; when leftovers are part of that space, the backup SHALL be accepted, SHALL free them first, and SHALL fail with the reason "storage limit reached" if the limit is still reached. No estimate SHALL be made beforehand, so one backup may exceed the limit.
 
 #### Scenario: Limit reached
 - **WHEN** an instance occupies 50 GB with a limit of 50 GB
@@ -114,6 +114,17 @@ When the occupied space has reached the storage limit, a new backup SHALL be ref
 #### Scenario: Leftovers do not block backups for good
 - **WHEN** an instance has reached its limit because of the leftovers of a failed backup, and a backup is started
 - **THEN** the leftovers are deleted first, and the backup continues when the occupied space is below the limit
+
+### Requirement: Storage Limit While the Space Is Unconfirmed
+The occupied space SHALL count as unconfirmed whenever the stored value may be outdated, for example after a deletion or after the daemon has started, until the storage has been read again. While it is unconfirmed, a backup of an instance at its limit SHALL be accepted, SHALL count the space first, and SHALL fail with the reason "storage limit reached" if the limit is still reached. The backup button SHALL NOT be disabled for the limit while the storage is being read.
+
+#### Scenario: Backup right after a deletion
+- **WHEN** an instance at its limit has a backup deleted, and a backup is started before the space has been counted again
+- **THEN** the backup is accepted, the space is counted first, and the backup continues when the occupied space is below the limit
+
+#### Scenario: Still at the limit
+- **WHEN** a backup is accepted while the space is unconfirmed, and counting shows that the limit is still reached
+- **THEN** the backup fails with the reason "storage limit reached"
 
 ### Requirement: Space Reclamation
 Deleting backups, by hand or by retention, SHALL free all data that no remaining backup needs, as part of the same operation. Leftovers of failed or cancelled backups SHALL be freed by the next deletion or successful backup, and before a backup that would otherwise be refused because of the storage limit.

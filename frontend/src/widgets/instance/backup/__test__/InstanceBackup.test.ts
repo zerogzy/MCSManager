@@ -417,6 +417,47 @@ describe("tasks and failures", () => {
     expect(message.success).toHaveBeenCalledTimes(1);
   });
 
+  /** What nodes send that show a new backup only once its task has ended. */
+  const closing = (backups: IBackupEntry[]) =>
+    status({ backups, task: task({ phase: "cleanup", cancellable: false }) });
+
+  it("replaces the row of the task by the new backup in one step", async () => {
+    const old = [backup("new"), backup("old")];
+    await mountPage(status({ backups: old }));
+    answer(status({ backups: old, task: task() }));
+    await click("backup-now");
+    await refresh(closing(old));
+    const ids = () => wrapper.findAll("tr[data-row-key]").map((v) => v.attributes("data-row-key"));
+    expect(ids()).toEqual(["task", "new", "old"]);
+    expect(q("backup-pages")?.textContent).toContain('{"n":2}');
+    expect(message.success).not.toHaveBeenCalled();
+    await refresh(status({ backups: [backup("newest"), ...old] }));
+    expect(ids()).toEqual(["newest", "new", "old"]);
+    expect(q("backup-pages")?.textContent).toContain('{"n":3}');
+    expect(message.success).toHaveBeenCalledExactlyOnceWith("TXT_CODE_backupPage.backupDone");
+  });
+
+  it("reports a hidden new backup when the page was opened during its last step", async () => {
+    await mountPage(closing([]));
+    expect(wrapper.findAll("tr[data-row-key]")).toHaveLength(1);
+    expect(q("backup-pages")?.textContent).toContain('{"n":0}');
+    await refresh(status({ backups: [backup("newest")] }));
+    expect(message.success).toHaveBeenCalledExactlyOnceWith("TXT_CODE_backupPage.backupDone");
+  });
+
+  it("reports a hidden new backup when its cancellation came too late", async () => {
+    await mountPage(status({ task: task() }));
+    const sent = deferred();
+    mocks.cancel.mockReturnValue(sent.promise);
+    await click("backup-cancel");
+    await refresh(closing([backup("new"), backup("old")]));
+    answer(status({ backups: [backup("newest"), backup("new"), backup("old")] }));
+    sent.resolve({ value: { accepted: true } });
+    await flushPromises();
+    expect(message.info).not.toHaveBeenCalled();
+    expect(message.success).toHaveBeenCalledExactlyOnceWith("TXT_CODE_backupPage.backupDone");
+  });
+
   it("reports a backup that was in its last step when the page was opened", async () => {
     await mountPage(status({ task: task({ phase: "cleanup", cancellable: false }) }));
     await refresh(status());
@@ -553,8 +594,14 @@ describe("tasks and failures", () => {
     await mountPage(status());
     answer(status({ task: task({ kind: "delete", backupId: "new", cancellable: false }) }));
     await click("backup-delete");
-    await refresh(status({ backups: [backup("old")], reading: true }));
+    expect(reason("backup-now")).toContain("deleteActive");
+    await refresh(status({ backups: [backup("old")], usedBytes: 50 * GB, reading: true }));
     expect(message.success).toHaveBeenCalledWith("TXT_CODE_28190dbc");
+    // Nothing waits for the reading, not even a backup at the old value of the space.
+    for (const id of ["backup-now", "backup-browse", "backup-delete"]) {
+      expect(reason(id), id).toBe("");
+    }
+    expect(q("backup-reading")).not.toBeNull();
     expect(message.error).not.toHaveBeenCalled();
     expect(q("backup-task-error")).toBeNull();
   });

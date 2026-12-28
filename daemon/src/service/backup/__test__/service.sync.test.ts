@@ -248,6 +248,54 @@ describe("the list follows the storage", () => {
     await until(async () => (await t.service.status(t.instance)).usedBytes === real);
   });
 
+  it.each([
+    ["", 8],
+    ["", 1],
+    ["list", 8],
+    ["space", 8]
+  ] as const)("replaces the row of the task by the new backup (failing: %j, keep %i)", async (failing, keep) => {
+    await t.service.changeSettings(t.instance, { keep });
+    const [old] = (await backup()).backups;
+    const storage = t.lab.storage!;
+    const { usedBytes } = storage;
+    const counted = Promise.withResolvers<void>();
+    let made = false;
+    t.lab.intercept = async (options, run) => {
+      if (made && failing === "list" && options.args[4] === "snapshots") {
+        await counted.promise;
+        return BROKEN;
+      }
+      const result = await run();
+      if (options.args[4] === "backup") made = true;
+      return result;
+    };
+    storage.usedBytes = async (uuid) => {
+      if (made) await counted.promise;
+      if (made && failing === "space") throw new Error("The operation was aborted due to timeout");
+      return usedBytes(uuid);
+    };
+
+    await t.service.startBackup(t.instance);
+    let status = await t.service.status(t.instance);
+    let cleanups = 0;
+    while (status.task) {
+      // The old one can go before the task ends, the new one never shows next to its row.
+      expect(status.backups.filter((v) => v.id !== old.id)).toEqual([]);
+      if (status.task.phase === "cleanup" && ++cleanups === 5) {
+        // It is safe on the disk all the same.
+        const store = path.join(t.lab.dir, `data/InstanceBackup/${t.uuid}.json`);
+        expect(fs.readJsonSync(store).backups).toHaveLength(2);
+        counted.resolve();
+      }
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      status = await t.service.status(t.instance);
+    }
+    expect(cleanups).toBeGreaterThanOrEqual(5);
+    expect(status.lastFailure).toBeUndefined();
+    expect(status.backups).toHaveLength(keep === 1 ? 1 : 2);
+    expect(status.backups[0].id).not.toBe(old.id);
+  });
+
   it("does not prune after a list or a space that could not be read", async () => {
     failListingAfterBackup();
     await firstStatusAfterBackup();
