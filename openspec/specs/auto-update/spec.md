@@ -17,9 +17,13 @@ Panel and daemon SHALL resolve their update source from an ordered candidate lis
 - **WHEN** the operator sets `updateSourceUrl` to a custom URL
 - **THEN** update information is fetched from that URL first instead of the default
 
-#### Scenario: Default backup source is the legacy manifest
+#### Scenario: Stored sources survive an update
+- **WHEN** a new version starts with an existing configuration, whatever `updateSourceUrl` and `updateSourceUrlFallback` hold, including an earlier default
+- **THEN** both values stay unchanged; the defaults apply only to new installs and to fields missing from the configuration
+
+#### Scenario: No backup source by default
 - **WHEN** the operator has configured no `updateSourceUrlFallback`
-- **THEN** the legacy `https://mcsmanager.com/upgrade/manifest.json` is no longer used: the backup candidate is empty and contributes no candidate to the source list
+- **THEN** the backup candidate is empty and contributes no candidate to the source list
 
 #### Scenario: Empty backup source tries only the primary source
 - **WHEN** `updateSourceUrlFallback` is empty and fetching the manifest from the primary source fails

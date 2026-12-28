@@ -23,15 +23,12 @@
 > `mcsmanager_web_update.tar.gz` 和 `mcsmanager_daemon_update.tar.gz`
 >（只包含构建出的 `app.js`/`package.json`/`public/`，不含依赖目录、
 > PTY/Zip-Tools 二进制文件和运行时）。清单中的 `url` 字段固定指向生成它们的 Release 标签。
-> 主源仍是以前的默认值（官方 `https://github.com/MCSManager/MCSManager/releases/latest/download/mcsmanager_update_manifest.json`
-> 或旧版 `https://mcsmanager.com/upgrade/manifest.json`）的安装，会在启动时迁移到新的默认值
->（`migrateLegacyUpdateSourceUrl`）；运维人员自定义的源 URL 永远不会被改动。
+> 默认值只用于新安装，以及配置文件里没有这个字段的旧安装；已保存的地址在升级后不会被改动，
+> 即使它等于以前的默认值。
 > 自定义源仍然支持 zip 包。
 
 > **备用更新源（`updateSourceUrlFallback`）：** 每一端都通过一个有序的两候选列表解析清单：
-> 先 `updateSourceUrl`，再 `updateSourceUrlFallback`（默认为空，即不使用备用源；
-> 仍存着旧默认值 `https://mcsmanager.com/upgrade/manifest.json` 的安装会在启动时被清空，
-> 见 `migrateLegacyUpdateSourceUrlFallback`）。
+> 先 `updateSourceUrl`，再 `updateSourceUrlFallback`（默认为空，即不使用备用源）。
 > 主源出现获取层面的失败（超时、连接错误、HTTP 非 2xx、重定向次数超限、JSON 无效）时会转向备用源；
 > 能够解析的清单会被直接使用（语义问题不会跨源重试）。
 > **只有当两个字段都为空时**该功能才会被禁用，只清空主源并不会禁用更新检查。
@@ -104,12 +101,12 @@ panel/src/app/service/upgrade_service.ts   daemon/src/service/upgrade_service.ts
 
 | 层 | 文件 | 作用 |
 | --- | --- | --- |
-| 共享 | `common/src/upgrade.ts` | `compareVersions`/`normalizeVersion`/`isComparableVersion`、`fetchJson`、`fetchJsonFromSources`（主源→备用源候选列表）、`downloadToFile`、`extractArchive`（`extractTarGz` + `extractZip`，均带路径穿越防护）、`applyUpgradePackage`（事务性覆盖）、`migrateLegacyUpdateSourceUrl` / `migrateLegacyUpdateSourceUrlFallback` |
+| 共享 | `common/src/upgrade.ts` | `compareVersions`/`normalizeVersion`/`isComparableVersion`、`fetchJson`、`fetchJsonFromSources`（主源→备用源候选列表）、`downloadToFile`、`extractArchive`（`extractTarGz` + `extractZip`，均带路径穿越防护）、`applyUpgradePackage`（事务性覆盖） |
 | panel | `panel/src/app/service/upgrade_service.ts` | 获取清单（使用 `web` 条目）、失败即关闭的版本比较、下载/覆盖（不自动重启） |
 | panel | `panel/src/app/routers/upgrade_router.ts` | `/api/upgrade/panel_info`、`/api/upgrade/panel`、`/api/upgrade/daemon_info`、`/api/upgrade/daemon`（仅管理员）；将面板的更新源 URL（主源 + 备用源）转发给守护进程 |
 | daemon | `daemon/src/service/upgrade_service.ts` | 与面板端相同，处理 `daemon` 条目；转发来的每个源字段都优先于守护进程本地对应的字段 |
 | daemon | `daemon/src/routers/upgrade_router.ts` | socket.io `upgrade/info`、`upgrade/daemon` |
-| 配置 | `panel/src/app/entity/setting.ts`、`daemon/src/entity/config.ts` | `updateSourceUrl` + `updateSourceUrlFallback`（默认值：本分叉 GitHub Release 清单 URL / 空；两者都为空 ⇒ 功能禁用）；以前的默认值在两个 `version_adapter` 中迁移 |
+| 配置 | `panel/src/app/entity/setting.ts`、`daemon/src/entity/config.ts` | `updateSourceUrl` + `updateSourceUrlFallback`（默认值：本分叉 GitHub Release 清单 URL / 空；两者都为空 ⇒ 功能禁用） |
 | 发布 | `scripts/build-release-update-packages.mjs`、`.github/workflows/release.yml` | 打包 `mcsmanager_{daemon,web}_update.tar.gz`，并将 `mcsmanager_update_manifest.json` 作为 Release 资源写出 |
 | 前端 API | `frontend/src/services/apis/index.ts` | `IUpgradeInfo` / `IUpgradeResult`、`getPanelUpgradeInfo`、`upgradePanel`、`getDaemonUpgradeInfo`、`upgradeDaemon` |
 | 前端 UI | `frontend/src/widgets/Settings.vue` | 自动更新标签页：状态标签、源 URL 输入框（主源 + 备用源）、更新按钮、本地化的发布说明框 |
@@ -131,7 +128,7 @@ panel/src/app/service/upgrade_service.ts   daemon/src/service/upgrade_service.ts
 - **更新锁。** 每个进程只有一个 `upgradeInProgress` 标志，防止并发更新。
 - **不自动重启。** 更新只在磁盘上覆盖文件；运行中的进程仍在内存里使用旧版本。界面会弹出 `Modal.success` 提示，进程日志也会记录提醒，两者都告知运维人员需要手动重启面板/守护进程（systemd/pm2 重启、Ctrl+C 后再启动等），新版本才会生效。`getVersion()` 在启动时读取，所以在重启之前，API 仍会报告旧版本，并继续提示可更新。
 - **面板把自己的源 URL 转发给守护进程。** 只需在面板中配置一次源，即使节点自己的配置为空，每个节点也会从这些源更新。转发来的每个字段都优先于守护进程本地对应的字段（`daemon/src/service/upgrade_service.ts` 中的 `effectiveSourceUrls`）。
-- **旧默认值迁移。** 启动时，panel 和 daemon 的 `version_adapter` 会把持久化的、仍等于以前默认值（官方 GitHub Release 清单 URL 或旧版 mcsmanager.com 清单 URL）的*主源* `updateSourceUrl` 改写为本分叉的 GitHub Release 清单 URL（`migrateLegacyUpdateSourceUrl`），并把仍等于旧版 mcsmanager.com 清单 URL 的*备用源* `updateSourceUrlFallback` 清空（`migrateLegacyUpdateSourceUrlFallback`），两者都在 `common/src/upgrade.ts`。迁移是幂等的，只在值变化时写一次配置。任何其他值都被视为运维人员的选择，不会被改动。
+- **不改动已保存的更新源。** 更新源属于运维人员的配置，新版本启动时不会改写它，也不会清空备用源，即使保存的值等于以前的默认值（官方 GitHub Release 清单 URL 或旧版 mcsmanager.com 清单 URL）。v10.22.4 到 v10.22.6 会改写这些值，之后的版本已去掉。因此从官方版换过来、仍存着官方地址的安装，需要自己把更新源改成本分叉的地址，否则会继续检查官方版本。
 - **版本上报**在运行时来自 `package.json`（`getVersion()`）；只替换了 `package.json` 的更新，在重启后同样会上报新版本。
 - **Windows 注意事项。** 运行时的 `.js` 文件在运行中可以被覆盖，但已加载的原生二进制文件（`daemon/lib/*.node`、`*.exe`）会被锁定；此时覆盖会在中途失败，事务回滚，更新被干净地中止，而不会留下升级到一半的安装。
 - **节点卡片上的界面优先级。** 当清单公布了更新的版本时，版本行会显示更新图标 + 本地化的发布说明，而不是"与面板版本不一致"的警告（`TXT_CODE_e520908a`）；没有可用更新时，仍保留版本不一致警告作为兜底。
@@ -148,7 +145,7 @@ panel/src/app/service/upgrade_service.ts   daemon/src/service/upgrade_service.ts
 
 ### 共享库单元测试（vitest）
 
-- `common/src/__test__/upgrade.test.ts`：默认值与两个迁移函数（含幂等）、`compareVersions` 语义和 `fetchJsonFromSources` 的回退行为（备用源为空时只请求主源、主源成功、连接错误 / HTTP 错误 / JSON 无效 / 超时时转向备用源、主源为空、重复项合并、全部失败时的聚合错误）。
+- `common/src/__test__/upgrade.test.ts`：默认值、`compareVersions` 语义和 `fetchJsonFromSources` 的回退行为（备用源为空时只请求主源、主源成功、连接错误 / HTTP 错误 / JSON 无效 / 超时时转向备用源、主源为空、重复项合并、全部失败时的聚合错误）。
 
 运行：`cd common && npm test`。
 
@@ -158,8 +155,7 @@ panel/src/app/service/upgrade_service.ts   daemon/src/service/upgrade_service.ts
   `daemon/src/entity/__test__/config.test.ts`：`updateSourceUrl` /
   `updateSourceUrlFallback` 的类默认值、旧版本中缺少这些字段的配置的升级、自定义值，以及显式双空的保留。
 - `panel/src/app/service/__test__/version_adapter.test.ts`、
-  `daemon/src/service/__test__/version_adapter.test.ts`：启动迁移（官方 GitHub / 旧版 mcsmanager.com
-  主源 → 分叉默认值，旧版备用源 → 空，自定义值不动且不重写配置，运行两次结果不变）。
+  `daemon/src/service/__test__/version_adapter.test.ts`：启动时不改动已保存的更新源，包括等于以前默认值的情况，也不重写配置。
 - `panel/src/app/service/__test__/upgrade_source.test.ts`、
   `daemon/src/service/__test__/upgrade_source.test.ts`：备用源为空时主源返回 404 只请求主源一次、
   不提示更新，也不会请求任何官方地址（含面板转发主源的路径）。

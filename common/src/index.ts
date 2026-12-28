@@ -37,11 +37,7 @@ export {
   fetchJson,
   fetchJsonFromSources,
   isComparableVersion,
-  LEGACY_DEFAULT_UPDATE_SOURCE_URL,
-  migrateLegacyUpdateSourceUrl,
-  migrateLegacyUpdateSourceUrlFallback,
-  normalizeVersion,
-  OFFICIAL_UPDATE_SOURCE_URL
+  normalizeVersion
 } from "./upgrade";
 export type { FetchedJsonResult } from "./upgrade";
 

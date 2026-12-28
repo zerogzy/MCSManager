@@ -24,45 +24,6 @@ export const DEFAULT_UPDATE_SOURCE_URL =
 export const DEFAULT_UPDATE_SOURCE_URL_FALLBACK = "";
 
 /**
- * Previous default primary source: the official MCSManager GitHub Release
- * manifest. Only used to recognize a persisted old default in
- * `migrateLegacyUpdateSourceUrl`; it is never requested by default.
- */
-export const OFFICIAL_UPDATE_SOURCE_URL =
-  "https://github.com/MCSManager/MCSManager/releases/latest/download/mcsmanager_update_manifest.json";
-
-/**
- * Older default source: the legacy mcsmanager.com manifest hosting (once the
- * primary default, later the backup default). Only used to recognize a
- * persisted old default in the two migrations below.
- */
-export const LEGACY_DEFAULT_UPDATE_SOURCE_URL = "https://mcsmanager.com/upgrade/manifest.json";
-
-/**
- * Migrate a persisted `updateSourceUrl` (the PRIMARY source) to the current
- * default when it still holds a previous default: the official GitHub Release
- * manifest or the legacy mcsmanager.com hosting. Operator-customized URLs are
- * returned unchanged.
- */
-export function migrateLegacyUpdateSourceUrl(current?: string): string {
-  const url = String(current ?? "").trim();
-  return url === LEGACY_DEFAULT_UPDATE_SOURCE_URL || url === OFFICIAL_UPDATE_SOURCE_URL
-    ? DEFAULT_UPDATE_SOURCE_URL
-    : url;
-}
-
-/**
- * Migrate a persisted `updateSourceUrlFallback` (the BACKUP source) to the
- * current default (empty, no backup source) when it still holds the previous
- * default, the legacy mcsmanager.com hosting. Operator-customized URLs are
- * returned unchanged.
- */
-export function migrateLegacyUpdateSourceUrlFallback(current?: string): string {
-  const url = String(current ?? "").trim();
-  return url === LEGACY_DEFAULT_UPDATE_SOURCE_URL ? DEFAULT_UPDATE_SOURCE_URL_FALLBACK : url;
-}
-
-/**
  * Compare two dotted version strings (e.g. "4.18.3" vs "4.18.4").
  * Returns 1 if a > b, -1 if a < b, 0 if equal. Missing segments are treated as 0.
  */
