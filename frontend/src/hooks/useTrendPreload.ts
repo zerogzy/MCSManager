@@ -4,9 +4,16 @@ import { getCurrentScope, onScopeDispose, shallowRef, toRaw } from "vue";
 import { chooseBucketMinutes } from "./useInstanceTrend";
 import type { TimeWindow } from "./useTrendViewport";
 
-/** Wait after a failed request, or before asking for the very same range again. */
+/** Wait after a request that failed, or whose answer left the same part missing. */
 const RETRY_MS = 5_000;
 const TIMEOUT_MS = 30_000;
+
+/** A window to keep loaded on both sides, and the side to load first. */
+interface Wanted {
+  window: TimeWindow;
+  bucket: number;
+  later: boolean;
+}
 
 /**
  * Loads the history on both sides of the visible windows ahead of time, so a drag
@@ -22,40 +29,50 @@ export function useTrendPreload(
   const cache = new TrendCache(now);
   /** Counts the responses, to draw again when one arrives. */
   const version = shallowRef(0);
-  const wanted = new Map<string, { window: TimeWindow; bucket: number; later: boolean }>();
+  const wanted = new Map<string, Wanted>();
   let busy = false;
   let disposed = false;
   let retryAt = 0;
-  let last = { key: "", at: 0 };
+
+  const missing = ({ window, bucket, later }: Wanted) => cache.missing(window, bucket, later);
 
   const next = () => {
-    let first: (TimeWindow & { bucket: number }) | undefined;
-    for (const { window, bucket, later } of wanted.values()) {
-      const range = cache.missing(window, bucket, later);
-      if (range?.visible) return { ...range, bucket };
-      if (range) first ??= { ...range, bucket };
+    let first: { range: TimeWindow; wish: Wanted } | undefined;
+    for (const wish of wanted.values()) {
+      const range = missing(wish);
+      if (range?.visible) return { range, wish };
+      if (range) first ??= { range, wish };
     }
     return first;
+  };
+
+  /**
+   * Whether an answer left missing what it was asked for. Looks at the window of the
+   * request, not at the current one: a drag asks for another range on every move.
+   */
+  const stillMissing = (asked: TimeWindow, wish: Wanted) => {
+    const range = missing(wish);
+    return (
+      !!range && (range.from === asked.from || (range.from > asked.from && range.to <= asked.to))
+    );
   };
 
   /** Requests what is missing, one request at a time. */
   const pump = async () => {
     if (busy || disposed || now() < retryAt) return;
-    const range = next();
-    if (!range) return;
-    const { from, to, bucket } = range;
-    const key = `${from}-${to}-${bucket}`;
-    if (key === last.key && now() < last.at + RETRY_MS) return;
-    last = { key, at: now() };
+    const found = next();
+    if (!found) return;
+    const { from, to } = found.range;
     busy = true;
     try {
       const at = now();
       const state = await instanceTrendHistory().execute({
-        params: { daemonId: daemonId(), uuid: instanceUuid(), from, to, bucket },
+        params: { daemonId: daemonId(), uuid: instanceUuid(), from, to, bucket: found.wish.bucket },
         forceRequest: true,
         timeout: TIMEOUT_MS
       });
       if (state.value) add(toRaw(state.value), { from, to, at });
+      if (stillMissing({ from, to }, found.wish)) retryAt = now() + RETRY_MS;
     } catch {
       // The exact request of the same page reports what is wrong with the node.
       retryAt = now() + RETRY_MS;

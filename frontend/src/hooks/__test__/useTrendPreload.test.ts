@@ -122,9 +122,6 @@ describe("useTrendPreload", () => {
 
   it("a window with a blank part goes before the margin of another", async () => {
     loadExact(range);
-    execute.mockImplementationOnce(
-      () => new Promise((r) => setTimeout(r, LATENCY, { value: undefined }))
-    );
     preload.want("cpu", range); // in flight
     const far = { from: NOW - 400 * HOUR, to: NOW - 394 * HOUR };
     preload.want("range", far);
@@ -158,6 +155,60 @@ describe("useTrendPreload", () => {
     await vi.advanceTimersByTimeAsync(5_000);
     preload.refresh();
     expect(execute).toHaveBeenCalledTimes(2);
+  });
+
+  describe("an answer that leaves the same part missing counts as a failure", () => {
+    const SECONDS = 30;
+    /** One request at once, then one per 5 seconds of waiting. */
+    const LIMIT = 1 + SECONDS / 5;
+    const answers: [string, (params: any) => unknown][] = [
+      ["no content", () => undefined],
+      ["an end long before the one asked for", (p) => node({ ...p, to: p.from + 2 * MIN })],
+      ["another bucket size", (p) => node({ ...p, bucket: 120 })]
+    ];
+    const reply = (answer: (params: any) => unknown) =>
+      execute.mockImplementation(async ({ params }) => {
+        await new Promise((r) => setTimeout(r, 50));
+        return { value: answer(params) };
+      });
+
+    it.each(answers)("at the current time: %s", async (_, answer) => {
+      loadExact(range);
+      preload.want("range", range);
+      await settle();
+      await vi.advanceTimersByTimeAsync(10 * MIN);
+      execute.mockClear();
+      reply(answer);
+      for (let i = 0; i < SECONDS * 20; i++) {
+        preload.refresh();
+        preload.want("range", range);
+        await vi.advanceTimersByTimeAsync(50);
+      }
+      expect(execute.mock.calls.length).toBeGreaterThan(0);
+      expect(execute.mock.calls.length).toBeLessThanOrEqual(LIMIT);
+    });
+
+    it.each(answers)("in a drag, which asks for another range each time: %s", async (_, answer) => {
+      loadExact(range);
+      reply(answer);
+      for (let i = 0; i < SECONDS * 20; i++) {
+        preload.want("range", { from: range.from - i * MIN, to: range.to - i * MIN });
+        await vi.advanceTimersByTimeAsync(50);
+      }
+      expect(execute.mock.calls.length).toBeLessThanOrEqual(LIMIT);
+    });
+
+    it("loads on once the answers are complete again", async () => {
+      loadExact(range);
+      reply(() => undefined);
+      preload.want("range", range);
+      await vi.advanceTimersByTimeAsync(5_100);
+      reply(node);
+      preload.refresh();
+      await settle();
+      const earlier = { from: range.from - 6 * HOUR, to: range.to - 6 * HOUR };
+      expect(preload.slice(earlier)!.from).toBe(earlier.from);
+    });
   });
 
   it("stops when the page closes", async () => {
