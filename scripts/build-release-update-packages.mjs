@@ -5,6 +5,7 @@
 //   mcsmanager_daemon_update.tar.gz   (app.js, app.js.map, package.json at archive root)
 //   mcsmanager_web_update.tar.gz      (app.js, app.js.map, package.json, public/)
 //   mcsmanager_update_manifest.json   (auto-update manifest: per-side version/url/notes)
+//   mcsmanager_update_manifest_cn.json (the same, with package URLs through a GitHub mirror)
 //
 // The packages carry ONLY the built application code: no dependency trees, no
 // PTY/Zip-Tools binaries (daemon/lib), no Node.js runtime, no startup scripts.
@@ -47,6 +48,9 @@ const notes = (
 ).trim();
 
 const REPO_URL = `https://github.com/${repo}`;
+// Public GitHub mirror for networks that cannot reach GitHub, e.g. in mainland China.
+// It is run by a third party; docs/auto-update.md names the consequences.
+const MIRROR_PREFIX = "https://gh-proxy.com/";
 const PACKAGES = [
   {
     archive: "mcsmanager_daemon_update.tar.gz",
@@ -138,4 +142,16 @@ for (const pkg of PACKAGES) {
 const manifestPath = path.join(outDir, "mcsmanager_update_manifest.json");
 fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
 console.log(`[release-update-packages] mcsmanager_update_manifest.json written (tag ${tag}).`);
+
+const mirrorManifest = Object.fromEntries(
+  Object.entries(manifest).map(([side, entry]) => [
+    side,
+    { ...entry, url: MIRROR_PREFIX + entry.url }
+  ])
+);
+fs.writeFileSync(
+  path.join(outDir, "mcsmanager_update_manifest_cn.json"),
+  JSON.stringify(mirrorManifest, null, 2) + "\n"
+);
+console.log(`[release-update-packages] mcsmanager_update_manifest_cn.json written (${MIRROR_PREFIX}).`);
 console.log(`[release-update-packages] outputs in: ${outDir}`);

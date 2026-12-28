@@ -40,6 +40,14 @@
 > 运维提示：备用清单和 zip 包托管在 GitHub Release 流水线之外，发布新版本时必须同步刷新，
 > 否则通过备用源检查时，会对照旧的镜像版本报告"已是最新"。
 
+> **镜像更新源（访问 GitHub 困难时用，例如中国大陆）：** 每个 Release 还会发布
+> `mcsmanager_update_manifest_cn.json`，内容和原清单相同，只是更新包的下载地址走 GitHub 镜像
+> `gh-proxy.com`。它不是默认值，需要时在设置 → 自动更新里填入主源或备用源：
+> `https://gh-proxy.com/https://github.com/zerogzy/MCSManager/releases/latest/download/mcsmanager_update_manifest_cn.json`。
+> 清单地址本身也要带镜像前缀，否则读取清单仍然要直连 GitHub。
+> 该镜像由第三方运营，更新程序不校验更新包的哈希，使用它等于信任这个第三方；镜像停用时改
+> `scripts/build-release-update-packages.mjs` 里的 `MIRROR_PREFIX`。
+
 ## 2. 架构 / 数据流
 
 ```

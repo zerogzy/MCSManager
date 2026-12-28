@@ -106,3 +106,4 @@ jobs:
             mcsmanager_daemon_update.tar.gz
             mcsmanager_web_update.tar.gz
             mcsmanager_update_manifest.json
+            mcsmanager_update_manifest_cn.json
