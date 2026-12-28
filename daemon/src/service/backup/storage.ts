@@ -29,8 +29,8 @@ export interface BackupStorage {
   readonly secrets: string[];
   test(): Promise<BackupStorageTestResult>;
   repository(instanceUuid: string): ResticRepository;
-  hasRepository(instanceUuid: string): Promise<boolean>;
-  usedBytes(instanceUuid: string): Promise<number>;
+  hasRepository(instanceUuid: string, signal?: AbortSignal): Promise<boolean>;
+  usedBytes(instanceUuid: string, signal?: AbortSignal): Promise<number>;
   deleteAll(instanceUuid: string, signal?: AbortSignal): Promise<void>;
 }
 
@@ -66,12 +66,12 @@ export class S3BackupStorage implements BackupStorage {
     };
   }
 
-  hasRepository(instanceUuid: string) {
-    return this.client.exists(`${this.folder(instanceUuid)}/config`);
+  hasRepository(instanceUuid: string, signal?: AbortSignal) {
+    return this.client.exists(`${this.folder(instanceUuid)}/config`, signal);
   }
 
-  usedBytes(instanceUuid: string) {
-    return this.client.usedBytes(`${this.folder(instanceUuid)}/`);
+  usedBytes(instanceUuid: string, signal?: AbortSignal) {
+    return this.client.usedBytes(`${this.folder(instanceUuid)}/`, signal);
   }
 
   async deleteAll(instanceUuid: string, signal?: AbortSignal) {

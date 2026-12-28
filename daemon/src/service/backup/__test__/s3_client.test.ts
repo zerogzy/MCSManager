@@ -26,7 +26,8 @@ describe("against a local server", () => {
   const PAGE = 1000;
   let objects: Map<string, number>;
   let requests: { method: string; url: URL; body: string; headers: http.IncomingHttpHeaders }[];
-  let answer: ((res: http.ServerResponse) => void) | undefined;
+  /** Answers instead of the storage, unless it returns "pass". */
+  let answer: ((res: http.ServerResponse) => unknown) | undefined;
   let ignoreDeletes = false;
   let server: http.Server;
   let client: S3Client;
@@ -45,7 +46,7 @@ describe("against a local server", () => {
       for await (const chunk of req) body += chunk;
       const url = new URL(req.url!, "http://localhost");
       requests.push({ method: req.method!, url, body, headers: req.headers });
-      if (answer) return answer(res);
+      if (answer && answer(res) !== "pass") return;
       if (req.method === "POST") {
         for (const [, key] of body.matchAll(/<Key>(.*?)<\/Key>/g)) {
           const name = key.replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
@@ -79,7 +80,7 @@ describe("against a local server", () => {
         prefix: "dir",
         ...KEYS
       },
-      { test: 300, request: 5000 }
+      { test: 300, request: 1000, retryDelay: 10 }
     );
   });
 
@@ -114,6 +115,75 @@ describe("against a local server", () => {
     await expect(client.deletePrefix("dir/a/")).rejects.toThrow("left");
   });
 
+  /** Answers the first requests badly and the later ones as usual. */
+  const failFirst = (count: number, failure: (res: http.ServerResponse) => void) => {
+    let left = count;
+    answer = (res) => {
+      if (--left === 0) answer = undefined;
+      failure(res);
+    };
+  };
+
+  it.each([
+    ["503", error(503, "SlowDown")],
+    ["a lost connection", (res: http.ServerResponse) => void res.destroy()],
+    ["no answer in time", () => {}]
+  ])("repeats a request after %s", async (_, failure) => {
+    objects.set("dir/a/1", 7);
+    failFirst(2, failure);
+    expect(await client.usedBytes("dir/a/")).toBe(7);
+    expect(requests).toHaveLength(3);
+  });
+
+  it("repeats a deletion", async () => {
+    objects.set("dir/a/1", 1);
+    const posts = () => requests.filter((v) => v.method === "POST").length;
+    answer = (res) => {
+      if (requests.at(-1)!.method === "GET" || posts() > 1) return "pass";
+      return error(503, "SlowDown")(res);
+    };
+    await client.deletePrefix("dir/a/");
+    expect(objects.size).toBe(0);
+    expect(posts()).toBe(2);
+  });
+
+  it("gives up after three attempts", async () => {
+    answer = error(500, "InternalError");
+    await expect(client.exists("dir/a/")).rejects.toThrow("500 InternalError");
+    expect(requests).toHaveLength(3);
+  });
+
+  it.each([
+    [403, "AccessDenied"],
+    [404, "NoSuchBucket"]
+  ])("does not repeat a request that was answered with %i", async (status, code) => {
+    answer = error(status, code);
+    await expect(client.usedBytes("dir/a/")).rejects.toThrow(code);
+    expect(requests).toHaveLength(1);
+  });
+
+  it("does not repeat a cancelled request", async () => {
+    const abort = new AbortController();
+    answer = () => abort.abort();
+    await expect(client.deletePrefix("dir/a/", abort.signal)).rejects.toThrow("aborted");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(requests).toHaveLength(1);
+  });
+
+  it("does not wait for the next attempt when it is cancelled meanwhile", async () => {
+    const abort = new AbortController();
+    const slow = new S3Client((client as any).settings, {
+      test: 300,
+      request: 1000,
+      retryDelay: 60_000
+    });
+    answer = error(503, "SlowDown");
+    const done = expect(slow.usedBytes("dir/a/", abort.signal)).rejects.toThrow("aborted");
+    setTimeout(() => abort.abort(), 200);
+    await done;
+    expect(requests).toHaveLength(1);
+  });
+
   it("refuses to delete a prefix that is not a folder", async () => {
     await expect(client.deletePrefix("dir/a")).rejects.toThrow();
     await expect(client.deletePrefix("")).rejects.toThrow();
@@ -135,6 +205,7 @@ describe("against a local server", () => {
   ])("maps %i %s to %s", async (status, code, expected) => {
     answer = error(status, code);
     expect(await client.test()).toBe(expected);
+    expect(requests).toHaveLength(1);
   });
 
   it("gives up when the server does not answer in time", async () => {

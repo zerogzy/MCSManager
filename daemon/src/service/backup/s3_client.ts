@@ -1,5 +1,6 @@
 import { createHash, createHmac } from "crypto";
 import type { BackupStorageSettings, BackupStorageTestResult } from "mcsmanager-common";
+import { setTimeout as delay } from "timers/promises";
 
 // Three S3 calls (design D3): ListObjectsV2, DeleteObjects and a connection test.
 // Path-style addressing and the region us-east-1, like the restic options.
@@ -7,6 +8,9 @@ import type { BackupStorageSettings, BackupStorageTestResult } from "mcsmanager-
 const REGION = "us-east-1";
 const TEST_TIMEOUT_MS = 3000;
 const REQUEST_TIMEOUT_MS = 30 * 1000;
+/** How often one request is sent at most, and the wait before the second one. */
+const MAX_ATTEMPTS = 3;
+const RETRY_DELAY_MS = 500;
 const DELETE_BATCH = 1000;
 
 export interface S3Object {
@@ -100,16 +104,50 @@ function tag(xml: string, name: string) {
   return match ? decodeXml(match[1]) : "";
 }
 
+interface RequestOptions {
+  body?: string;
+  headers?: Record<string, string>;
+  signal?: AbortSignal;
+}
+
+/** Timeouts, network errors and errors of the server itself; a refusal stays one. */
+function isTransient(error: unknown) {
+  return !(error instanceof S3Error) || error.status >= 500;
+}
+
 export class S3Client {
   constructor(
     private readonly settings: BackupStorageSettings,
-    private readonly timeouts = { test: TEST_TIMEOUT_MS, request: REQUEST_TIMEOUT_MS }
+    private readonly timeouts = {
+      test: TEST_TIMEOUT_MS,
+      request: REQUEST_TIMEOUT_MS,
+      retryDelay: RETRY_DELAY_MS
+    }
   ) {}
 
+  /** Repeats what may only have been a short disturbance. Every request here is idempotent. */
   private async request(
     method: "GET" | "POST",
     query: Record<string, string>,
-    options: { body?: string; headers?: Record<string, string>; timeoutMs?: number } = {}
+    options: RequestOptions = {}
+  ) {
+    const { signal } = options;
+    for (let attempt = 1; ; attempt++) {
+      signal?.throwIfAborted();
+      try {
+        return await this.send(method, query, this.timeouts.request, options);
+      } catch (error) {
+        if (signal?.aborted || attempt >= MAX_ATTEMPTS || !isTransient(error)) throw error;
+      }
+      await delay(this.timeouts.retryDelay * attempt, undefined, { signal });
+    }
+  }
+
+  private async send(
+    method: "GET" | "POST",
+    query: Record<string, string>,
+    timeoutMs: number,
+    options: RequestOptions = {}
   ) {
     const { endpoint, bucket, accessKey, secretKey } = this.settings;
     // The query is written with the encoding that is signed: URLSearchParams would
@@ -118,6 +156,7 @@ export class S3Client {
       .map(([k, v]) => `${encode(k)}=${encode(v)}`)
       .join("&");
     const url = new URL(`${endpoint}/${encode(bucket)}?${search}`);
+    const timeout = AbortSignal.timeout(timeoutMs);
     const response = await fetch(url, {
       method,
       body: options.body,
@@ -130,7 +169,7 @@ export class S3Client {
         accessKey,
         secretKey
       }),
-      signal: AbortSignal.timeout(options.timeoutMs ?? this.timeouts.request)
+      signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
     });
     const text = await response.text();
     if (response.status !== 200) throw new S3Error(response.status, tag(text, "Code"));
@@ -138,14 +177,14 @@ export class S3Client {
   }
 
   /** All objects whose key starts with the prefix, page by page. */
-  async *list(prefix: string): AsyncGenerator<S3Object[]> {
+  async *list(prefix: string, signal?: AbortSignal): AsyncGenerator<S3Object[]> {
     let token = "";
     do {
-      const xml = await this.request("GET", {
-        "list-type": "2",
-        prefix,
-        ...(token ? { "continuation-token": token } : {})
-      });
+      const xml = await this.request(
+        "GET",
+        { "list-type": "2", prefix, ...(token ? { "continuation-token": token } : {}) },
+        { signal }
+      );
       yield [...xml.matchAll(/<Contents>(.*?)<\/Contents>/gs)].map(([, item]) => ({
         key: tag(item, "Key"),
         size: Number(tag(item, "Size")) || 0
@@ -155,14 +194,15 @@ export class S3Client {
   }
 
   /** True when at least one object starts with the prefix. */
-  async exists(prefix: string) {
-    const xml = await this.request("GET", { "list-type": "2", "max-keys": "1", prefix });
+  async exists(prefix: string, signal?: AbortSignal) {
+    const query = { "list-type": "2", "max-keys": "1", prefix };
+    const xml = await this.request("GET", query, { signal });
     return xml.includes("<Contents>");
   }
 
-  async usedBytes(prefix: string) {
+  async usedBytes(prefix: string, signal?: AbortSignal) {
     let total = 0;
-    for await (const page of this.list(prefix)) {
+    for await (const page of this.list(prefix, signal)) {
       for (const object of page) total += object.size;
     }
     return total;
@@ -172,33 +212,35 @@ export class S3Client {
   async deletePrefix(prefix: string, signal?: AbortSignal) {
     if (!prefix.endsWith("/")) throw new Error("deletePrefix needs a folder");
     const keys: string[] = [];
-    for await (const page of this.list(prefix)) keys.push(...page.map((v) => v.key));
+    for await (const page of this.list(prefix, signal)) keys.push(...page.map((v) => v.key));
     for (let i = 0; i < keys.length; i += DELETE_BATCH) {
-      signal?.throwIfAborted();
-      await this.deleteKeys(keys.slice(i, i + DELETE_BATCH));
+      await this.deleteKeys(keys.slice(i, i + DELETE_BATCH), signal);
     }
-    if (await this.exists(prefix)) throw new Error("Objects are left after the deletion");
+    if (await this.exists(prefix, signal)) throw new Error("Objects are left after the deletion");
   }
 
-  private async deleteKeys(keys: string[]) {
+  private async deleteKeys(keys: string[], signal?: AbortSignal) {
     const objects = keys.map((key) => `<Object><Key>${encodeXml(key)}</Key></Object>`).join("");
     const body = `<Delete><Quiet>true</Quiet>${objects}</Delete>`;
     const xml = await this.request(
       "POST",
       { delete: "" },
-      { body, headers: { "content-md5": createHash("md5").update(body).digest("base64") } }
+      { body, headers: { "content-md5": createHash("md5").update(body).digest("base64") }, signal }
     );
     if (xml.includes("<Error>")) throw new S3Error(200, tag(xml, "Code"));
   }
 
-  /** Lists one key of the bucket. Never rejects and never creates the bucket. */
+  /**
+   * Lists one key of the bucket. Never rejects and never creates the bucket. Asks only
+   * once: callers wait for the answer, and the backup page repeats the test anyway.
+   */
   async test(): Promise<BackupStorageTestResult> {
     const { prefix } = this.settings;
     try {
-      await this.request(
+      await this.send(
         "GET",
         { "list-type": "2", "max-keys": "1", prefix: prefix ? `${prefix}/` : "" },
-        { timeoutMs: this.timeouts.test }
+        this.timeouts.test
       );
       return "ok";
     } catch (error) {
