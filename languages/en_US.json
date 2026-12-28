@@ -3485,7 +3485,7 @@
   "TXT_CODE_backupPage.queued": "排队中",
   "TXT_CODE_backupPage.queuedBehind": "排队中，前面还有 {n} 个任务",
   "TXT_CODE_backupPage.retrying": "{reason}，正在重试…",
-  "TXT_CODE_backupPage.cleaning": "正在清理旧备份…",
+  "TXT_CODE_backupPage.cleaning": "正在收尾…",
   "TXT_CODE_backupPage.checking": "正在检查文件…",
   "TXT_CODE_backupPage.checkedFiles": "已检查 {files} / {totalFiles} 个文件（{done} / {total}）",
   "TXT_CODE_backupPage.restoredBytes": "已恢复 {done} / {total}",
