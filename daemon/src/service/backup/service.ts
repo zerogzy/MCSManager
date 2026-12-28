@@ -30,7 +30,7 @@ import {
   type ResticRunner,
   type ResticRunOptions
 } from "./restic_runner";
-import { encodeTag, MAX_TAG_LENGTH, readSnapshots } from "./snapshots";
+import { encodeTag, MAX_TAG_LENGTH, readSnapshots, readSummary } from "./snapshots";
 import {
   effectiveSettings,
   InstanceBackupStore,
@@ -380,9 +380,7 @@ export class BackupService {
     let work = this.syncing.get(uuid);
     if (work) return work;
     if (this.options.component.state !== "ok" || this.queue.isActive(uuid)) return;
-    const { location, address } = this.store.get(uuid);
-    const isSame = location === storage.location && address === storage.address;
-    if (this.synced.has(uuid) && isSame) return;
+    if (this.synced.has(uuid) && !this.isOtherStorage(uuid, storage)) return;
     work = this.listings
       .run(async () => {
         // A task can have started while this waited for its turn. It reads the list itself.
@@ -487,7 +485,9 @@ export class BackupService {
         const result = await this.testStorage(storage, true);
         if (result !== "ok") throw new BackupTaskError(TEST_REASON[result]);
         await run(ctx);
-      } catch (error: any) {
+      } catch (cause: any) {
+        // A request to the storage that was cancelled rejects with an error of its own.
+        const error = signal.aborted ? new TaskCancelledError() : cause;
         this.logFailure(uuid, kind, error, storage);
         await this.settleFailedTask(ctx, error);
         throw error;
@@ -628,21 +628,20 @@ export class BackupService {
 
   /** Brings the repository into a usable state. Returns whether it exists. */
   private async prepareRepository(ctx: TaskContext) {
-    const exists = await ctx.storage.hasRepository(ctx.uuid).catch((error) => {
+    const exists = await ctx.storage.hasRepository(ctx.uuid, ctx.signal).catch((error) => {
       throw new BackupTaskError("storageUnreachable", "", error);
     });
     if (exists && this.store.get(ctx.uuid).needsUnlock) {
       await this.unlock(ctx);
     }
-    const { location, address } = this.store.get(ctx.uuid);
-    if (location !== ctx.storage.location || address !== ctx.storage.address) await this.sync(ctx);
+    if (this.isOtherStorage(ctx.uuid, ctx.storage)) await this.sync(ctx);
     return exists;
   }
 
   private async readRepository(ctx: TaskContext) {
     const { uuid, storage } = ctx;
     let snapshots: any[] | undefined;
-    if (await storage.hasRepository(uuid)) {
+    if (await storage.hasRepository(uuid, ctx.signal)) {
       await this.restic(ctx, ["snapshots", "--json", "--no-lock"], {
         quick: true,
         onMessage: (message) => {
@@ -657,33 +656,69 @@ export class BackupService {
 
   /**
    * Makes the stored list and the occupied space match the storage (design D8).
-   * Returns the snapshots of failed operations that are still there.
+   * Returns the snapshots of failed operations that are still there. When only the
+   * space cannot be counted, the list is stored all the same; the error is then
+   * thrown afterwards, or logged for a caller that does not need the space.
    */
-  private async sync(ctx: TaskContext) {
+  private async sync(ctx: TaskContext, needsSpace = true) {
     const { uuid, storage } = ctx;
     const revision = this.revisions.get(uuid);
     const { entries, stale } = await this.readRepository(ctx);
-    const usedBytes = await storage.usedBytes(uuid);
-    if (this.revisions.get(uuid) !== revision) return stale;
-    if (this.isRemoved(uuid)) return stale;
+    const space = await storage.usedBytes(uuid, ctx.signal).then(
+      (bytes) => ({ bytes, error: undefined }),
+      (error: unknown) => ({ bytes: undefined, error })
+    );
+    if (this.revisions.get(uuid) === revision && !this.isRemoved(uuid)) {
+      if (space.bytes !== undefined) {
+        this.storeList(ctx, entries, stale, space.bytes);
+        this.synced.add(uuid);
+      } else {
+        this.synced.delete(uuid);
+        // Nothing at all is known about another storage without backups.
+        if (entries.length || !this.isOtherStorage(uuid, storage)) {
+          this.storeList(ctx, entries, stale);
+        }
+      }
+    }
+    if (space.bytes === undefined) {
+      if (needsSpace) throw space.error;
+      this.logFailure(uuid, "counting the space", space.error, storage);
+    }
+    return stale;
+  }
+
+  /** Without `usedBytes` the occupied space is not known, and the last value is kept. */
+  private storeList(ctx: TaskContext, entries: BackupEntry[], stale: string[], usedBytes?: number) {
+    const { uuid, storage } = ctx;
+    const hasData = usedBytes === undefined ? entries.length > 0 : usedBytes > 0;
     this.store.update(uuid, (state) => {
       const isOther = this.followStorage(state, storage, (known) =>
-        known.length ? entries.some((v) => known.includes(v.id)) : usedBytes > 0
+        known.length ? entries.some((v) => known.includes(v.id)) : hasData
       );
-      if (isOther) state.leftover = usedBytes > 0;
+      if (isOther) state.leftover = hasData;
       state.backups = entries;
-      state.usedBytes = usedBytes;
       if (stale.length) state.leftover = true;
-      state.dataLocations = withoutCurrent(state.dataLocations, storage);
-      if (usedBytes > 0) state.dataLocations.push(storage.location);
+      if (usedBytes !== undefined) {
+        state.usedBytes = usedBytes;
+        state.dataLocations = withoutCurrent(state.dataLocations, storage);
+      } else if (isOther) {
+        state.usedBytes = 0;
+        // Makes the next task count again before it relies on the space.
+        state.address = "";
+      }
+      if (hasData) this.addDataLocation(state.dataLocations, storage.location);
     });
-    this.synced.add(uuid);
-    return stale;
   }
 
   /** The instance can be deleted while the storage answers. */
   private isRemoved(uuid: string) {
     return !!this.host && !this.host.getInstance(uuid);
+  }
+
+  /** The stored list belongs to another storage, or its occupied space was never counted. */
+  private isOtherStorage(uuid: string, storage: BackupStorage) {
+    const { location, address } = this.store.get(uuid);
+    return location !== storage.location || address !== storage.address;
   }
 
   /**
@@ -712,6 +747,7 @@ export class BackupService {
     if (ids.length) await this.restic(ctx, ["forget", ...ids, "--prune", ...reclaim]);
     else await this.restic(ctx, ["prune", ...reclaim]);
     this.store.update(ctx.uuid, (state) => {
+      state.backups = state.backups.filter((v) => !ids.includes(v.id));
       state.leftover = false;
       state.failedOperations = [];
     });
@@ -837,9 +873,10 @@ export class BackupService {
       await this.restic(ctx, ["init"], { quick: true });
     }
 
-    let snapshotId = "";
+    let entry: BackupEntry | undefined;
+    let addedBytes = 0;
     let partial = false;
-    for (let attempt = 1; !snapshotId; attempt++) {
+    for (let attempt = 1; !entry; attempt++) {
       const operation = randomBytes(8).toString("hex");
       this.begin(ctx, "backup", operation);
       const tag = encodeTag({ operation, trigger: task.trigger, scope: source.scope });
@@ -861,8 +898,9 @@ export class BackupService {
         }
       );
       if (result.code === 0) {
-        snapshotId = String(summary?.snapshot_id ?? "");
-        if (!snapshotId) throw new BackupTaskError("unknown", "", result.stderr);
+        entry = readSummary(summary, { trigger: task.trigger, scope: source.scope });
+        if (!entry) throw new BackupTaskError("unknown", "", result.stderr);
+        addedBytes = Number(summary.data_added_packed) || 0;
         break;
       }
       // Exit code 3: a file could not be read, and restic made a snapshot anyway.
@@ -875,7 +913,9 @@ export class BackupService {
       throw new BackupTaskError("fileUnreadable", file, result.stderr);
     }
 
-    // From here on the backup is safe. Whatever happens now must not lose it.
+    // From here on the backup is safe. Whatever happens now must not lose it, so it is
+    // in the list before the storage is read again. The space is close to the real one.
+    const made = entry;
     task.phase = "cleanup";
     task.cancellable = false;
     task.progress = {};
@@ -883,14 +923,21 @@ export class BackupService {
       state.operation = { kind: "delete", id: "", pid: 0 };
       state.lastFailure = { time: 0, reason: "", file: "" };
       state.leftover = hadLeftover || partial;
+      state.backups = [made, ...state.backups];
+      state.usedBytes += addedBytes;
     });
+    /** Data that should not be there any more, as far as it is known. */
+    const isToClean = (surplus: number) => surplus > 0 || this.store.get(uuid).leftover;
+    let unclean = isToClean(this.store.get(uuid).backups.length - keep);
     try {
-      const stale = await this.sync(ctx);
+      const stale = await this.sync(ctx, false);
       const { backups } = this.store.get(uuid);
       const surplus = [...backups.slice(keep).map((v) => v.id), ...stale];
-      if (surplus.length || this.store.get(uuid).leftover) {
+      unclean = isToClean(surplus.length);
+      if (unclean) {
         await this.forget(ctx, surplus);
-        await this.sync(ctx);
+        unclean = false;
+        await this.sync(ctx, false);
       }
     } catch (error: any) {
       if (this.isShutdown()) throw error;
@@ -900,8 +947,9 @@ export class BackupService {
           storage.secrets
         )
       );
-      this.store.update(uuid, (state) => void (state.leftover = true));
-      // The new backup may be missing from the list, or deleted ones still be in it.
+      // Only a list that could not be read is no reason to clean up next time.
+      if (unclean) this.store.update(uuid, (state) => void (state.leftover = true));
+      // The list and the space are not confirmed by the storage yet.
       this.synced.delete(uuid);
     }
     this.finish(ctx);
@@ -1078,7 +1126,7 @@ export class BackupService {
     let isThere = true;
     try {
       // Nothing to delete at a new address: the known backups are on the old server.
-      if (this.isMoved(uuid, storage)) isThere = (await storage.usedBytes(uuid)) > 0;
+      if (this.isMoved(uuid, storage)) isThere = (await storage.usedBytes(uuid, signal)) > 0;
       await storage.deleteAll(uuid, signal);
     } catch (error) {
       if (signal?.aborted) throw new TaskCancelledError();

@@ -38,6 +38,22 @@ function decodeTag(tags: unknown): BackupTag | undefined {
   }
 }
 
+/** The backup restic has just made, from the last message of `restic backup --json`. */
+export function readSummary(
+  summary: any,
+  { trigger, scope }: Pick<BackupTag, "trigger" | "scope">
+): BackupEntry | undefined {
+  if (typeof summary?.snapshot_id !== "string" || !summary.snapshot_id) return undefined;
+  return {
+    id: summary.snapshot_id,
+    time: Date.parse(summary.backup_start) || Date.now(),
+    trigger,
+    size: Number(summary.total_bytes_processed) || 0,
+    files: Number(summary.total_files_processed) || 0,
+    scope
+  };
+}
+
 /**
  * Turns `restic snapshots --json` into the list of backups, newest first.
  * `stale` holds the snapshots of failed operations, which must be removed.

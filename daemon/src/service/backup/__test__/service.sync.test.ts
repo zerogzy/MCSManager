@@ -178,7 +178,114 @@ describe("the list follows the storage", () => {
   });
 
   const BROKEN: ResticResult = { code: 1, stderr: "broken", cancelled: false, stalled: false };
+  /** Lets listings fail once restic has made the next backup. */
+  const failListingAfterBackup = () => {
+    let made = false;
+    t.lab.intercept = async (options, run) => {
+      if (made && options.args[4] === "snapshots") return BROKEN;
+      const result = await run();
+      if (options.args[4] === "backup") made = true;
+      return result;
+    };
+  };
+  const failCounting = () => {
+    const storage = t.lab.storage!;
+    const { usedBytes } = storage;
+    storage.usedBytes = async () => {
+      throw new Error("The operation was aborted due to timeout");
+    };
+    return () => void (storage.usedBytes = usedBytes);
+  };
+  /** Runs a backup and returns the first status without a task, like the page sees it. */
+  const firstStatusAfterBackup = async () => {
+    writeFiles(t.ws, { a: "a", "b/c": "content" });
+    await t.service.startBackup(t.instance);
+    await until(() => !t.service.isActive(t.uuid));
+    return t.service.status(t.instance);
+  };
   const settled = () => until(async () => !(await t.service.status(t.instance)).reading);
+
+  it("has the first backup at once when it cannot be read again", async () => {
+    failListingAfterBackup();
+    const first = await firstStatusAfterBackup();
+    expect(first.task).toBeUndefined();
+    expect(first.lastFailure).toBeUndefined();
+    expect(first.backups).toHaveLength(1);
+    expect(first.backups[0]).toMatchObject({ trigger: "manual", files: 2, size: 8 });
+    expect(first.usedBytes).toBeGreaterThan(0);
+    expect(first).toMatchObject({ leftover: false, reading: true });
+
+    // What restic reported is exactly what the storage holds.
+    t.lab.intercept = undefined;
+    await settled();
+    await t.service.status(t.instance, true);
+    await settled();
+    const { backups, usedBytes } = await t.service.status(t.instance);
+    expect(backups).toEqual(first.backups);
+    expect(usedBytes).toBe(await t.lab.storage!.usedBytes(t.uuid));
+  });
+
+  it("has a new backup at once when the space cannot be counted", async () => {
+    const before = await backup();
+    let restore = () => {};
+    t.lab.intercept = async (options, run) => {
+      const result = await run();
+      if (options.args[4] === "backup") restore = failCounting();
+      return result;
+    };
+    const first = await firstStatusAfterBackup();
+    expect(first.lastFailure).toBeUndefined();
+    expect(first.leftover).toBe(false);
+    expect(first.backups).toHaveLength(2);
+    expect(first.backups[1]).toEqual(before.backups[0]);
+    expect(first.usedBytes).toBeGreaterThan(before.usedBytes);
+
+    restore();
+    const real = await t.lab.storage!.usedBytes(t.uuid);
+    await settled();
+    // Without a task: a refresh of the page is enough.
+    await t.service.status(t.instance, true);
+    await until(async () => (await t.service.status(t.instance)).usedBytes === real);
+  });
+
+  it("does not prune after a list or a space that could not be read", async () => {
+    failListingAfterBackup();
+    await firstStatusAfterBackup();
+    t.lab.intercept = undefined;
+    await settled();
+    const restore = failCounting();
+    await backup();
+    restore();
+    await backup();
+    expect(ran("prune") + ran("forget")).toBe(0);
+  });
+
+  it("still removes surplus backups when the space cannot be counted", async () => {
+    await t.service.changeSettings(t.instance, { keep: 1 });
+    await backup();
+    failCounting();
+    const status = await firstStatusAfterBackup();
+    expect(status.backups).toHaveLength(1);
+    expect(status.leftover).toBe(false);
+    expect(ran("forget")).toBe(1);
+  });
+
+  it("is kept when only the space cannot be counted, also without a state file", async () => {
+    const { backups, usedBytes } = await backup();
+    fs.removeSync(path.join(t.lab.dir, "data/InstanceBackup"));
+    t.service = t.lab.createService();
+    const restore = failCounting();
+    await synced(1);
+    expect(await t.service.status(t.instance)).toMatchObject({ backups, usedBytes: 0 });
+
+    // The limit needs the space, so the next backup counts it before anything else.
+    await t.service.startBackup(t.instance);
+    await until(() => !t.service.isActive(t.uuid));
+    expect(ran("backup")).toBe(1);
+    restore();
+    await t.service.status(t.instance, true);
+    await until(async () => (await t.service.status(t.instance)).usedBytes === usedBytes);
+  });
 
   it("is marked as being read until that succeeded or failed", async () => {
     await backup();
@@ -197,6 +304,22 @@ describe("the list follows the storage", () => {
     await settled();
     expect(ran("snapshots")).toBe(before + 2);
     expect((await t.service.status(t.instance)).backups).toHaveLength(1);
+  });
+
+  it("does not record a failure when a request to the storage is cancelled", async () => {
+    const storage = t.lab.storage!;
+    const asked = Promise.withResolvers<void>();
+    storage.hasRepository = (_uuid: string, signal?: AbortSignal) =>
+      new Promise((_, reject) => {
+        signal?.addEventListener("abort", () => reject(signal.reason));
+        asked.resolve();
+      });
+    writeFiles(t.ws, { a: "a" });
+    await t.service.startBackup(t.instance);
+    await asked.promise;
+    t.service.cancel(t.instance);
+    await until(() => !t.service.isActive(t.uuid));
+    expect((await t.service.status(t.instance)).lastFailure).toBeUndefined();
   });
 
   it("does not count a backup that a crash interrupted", async () => {
