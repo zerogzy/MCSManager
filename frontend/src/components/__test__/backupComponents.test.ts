@@ -91,8 +91,11 @@ describe("ReasonButton in a clickable card", () => {
     expect(onCard).not.toHaveBeenCalled();
   });
 
-  it("changes nothing for an enabled button", () => {
+  it("changes nothing for an enabled button", async () => {
     mountCard("");
+    // Vue ignores an event from the millisecond in which its listener was attached.
+    const mounted = Date.now();
+    await vi.waitUntil(() => Date.now() > mounted, { interval: 1 });
     wrapper.get("button").element.click();
     expect(onCard).toHaveBeenCalledTimes(1);
   });
