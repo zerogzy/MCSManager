@@ -104,6 +104,8 @@ interface ActiveTask {
   cancellable: boolean;
   /** The backup that is being deleted, when the task deletes only one. */
   backupId?: string;
+  /** The backup that this task has made. It is not shown before the task has ended. */
+  madeId?: string;
 }
 
 interface TaskContext {
@@ -340,7 +342,8 @@ export class BackupService {
     return {
       storage: storageState,
       component: this.options.component.state,
-      backups: visible ? state.backups : [],
+      // The row of the task stands for the backup it has made, until both change at once.
+      backups: visible ? state.backups.filter((v) => v.id !== task?.madeId) : [],
       usedBytes: visible ? state.usedBytes : 0,
       settings: this.settings(uuid),
       leftover: visible && state.leftover,
@@ -938,6 +941,7 @@ export class BackupService {
     // From here on the backup is safe. Whatever happens now must not lose it, so it is
     // in the list before the storage is read again. The space is close to the real one.
     const made = entry;
+    task.madeId = made.id;
     task.phase = "cleanup";
     task.cancellable = false;
     task.progress = {};
