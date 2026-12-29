@@ -6,7 +6,7 @@ name: Compare Hidden Hardware
 on:
   workflow_dispatch:
   push:
-    branches: ["main"]
+    branches: ["main", "zerogzy/hide-host-hardware"]
     paths:
       - "daemon/native/hide-hardware/**"
       - "daemon/src/service/hide_hardware/**"
