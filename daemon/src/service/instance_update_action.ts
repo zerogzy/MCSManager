@@ -13,6 +13,7 @@ export class InstanceUpdateAction extends AsyncTask {
 
   private process?: ChildProcessWithoutNullStreams;
   private containerWrapper?: SetupDockerContainer;
+  private stopRequested = false;
 
   constructor(public readonly instance: Instance) {
     super();
@@ -46,7 +47,13 @@ export class InstanceUpdateAction extends AsyncTask {
     if (updateImage) {
       const imageOverride = updateCommandImage || undefined;
       this.containerWrapper = new SetupDockerContainer(this.instance, updateCommand, imageOverride);
-      await this.containerWrapper.start();
+      try {
+        await this.containerWrapper.start();
+      } catch (error) {
+        // Stopped by the user while the container was being created: not a failure.
+        if (this.stopRequested) return;
+        throw error;
+      }
       await this.containerWrapper.attach(this.instance);
       await this.containerWrapper.wait();
       this.stop();
@@ -91,6 +98,7 @@ export class InstanceUpdateAction extends AsyncTask {
   }
 
   public async onStop() {
+    this.stopRequested = true;
     if (this.containerWrapper) {
       await this.containerWrapper.stop();
     }

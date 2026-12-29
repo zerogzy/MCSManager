@@ -11,6 +11,8 @@ permissions:
 
 jobs:
   build:
+    # "hide-hardware-v*" is a component of the daemon, see hide-hardware.yml.
+    if: ${{ !startsWith(github.event.release.tag_name, 'hide-hardware-v') }}
     runs-on: ubuntu-latest
 
     steps:
@@ -55,6 +57,12 @@ jobs:
         run: |
           node scripts/fetch-restic.mjs --out dist_linux/daemon/lib --platform linux_x64,linux_arm64
           node scripts/fetch-restic.mjs --out dist_windows/daemon/lib --platform win32_x64
+
+      # Linux x64 only; the update packages above stay without binaries.
+      - name: Add the hiding component
+        run: |
+          node scripts/fetch-hide-hardware.mjs --check-sources --published
+          node scripts/fetch-hide-hardware.mjs --out dist_linux/daemon/lib
 
       - name: Copy startup scripts
         run: |

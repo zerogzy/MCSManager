@@ -151,3 +151,44 @@ jobs:
       - name: Integration tests - common
         run: npm run test:integration
         working-directory: common
+
+  # Hiding the host hardware from Docker instances: real containers, programs in
+  # the kernel. The component is built from the checked-out sources, so a change is
+  # tested before anything is published. These tests fail instead of being skipped
+  # when something is missing.
+  hide-hardware:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            common/package-lock.json
+            daemon/package-lock.json
+            panel/package-lock.json
+            frontend/package-lock.json
+
+      - name: Changed sources have a new version
+        run: node scripts/fetch-hide-hardware.mjs --check-sources
+
+      - name: Install dependencies and build common
+        run: |
+          chmod a+x ./install-dependents.sh
+          ./install-dependents.sh
+
+      - name: Build the component and run its tests
+        run: sudo sh daemon/native/hide-hardware/test.sh
+
+      - name: Use this build
+        run: node scripts/fetch-hide-hardware.mjs --record daemon/native/hide-hardware/out/hide_hardware_linux_x64
+
+      - name: Tests with real containers and real software
+        run: sudo env NO_COLOR=1 "$(command -v node)" node_modules/vitest/vitest.mjs run --config vitest.hide-hardware.config.mts --reporter=verbose
+        working-directory: daemon

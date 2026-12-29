@@ -11,7 +11,7 @@ function fakeStats(networks: Record<string, { rx_bytes: number; tx_bytes: number
       online_cpus: 2
     },
     precpu_stats: { cpu_usage: { total_usage: 1_000 }, system_cpu_usage: 8_000 },
-    memory_stats: { usage: 1_500, limit: 4_000, stats: { cache: 500 } }
+    memory_stats: { usage: 1_500, limit: 4_000, stats: { inactive_file: 500 } }
   };
 }
 

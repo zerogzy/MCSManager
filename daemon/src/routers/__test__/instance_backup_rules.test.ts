@@ -175,6 +175,19 @@ describe("marks in the instance data", () => {
     const session = { stream: { check: true, instanceUuid: instance.instanceUuid } };
     expect((await call("stream/detail", {}, session)).data).toMatchObject(flags);
   });
+
+  it("stream/detail holds only the public Docker settings", async () => {
+    Object.assign(instance.config.docker, { image: "a", env: ["A=1"], cpusetCpus: "2,3" });
+    const session = { stream: { check: true, instanceUuid: instance.instanceUuid } };
+    const { docker } = (await call("stream/detail", {}, session)).data.config;
+    expect(docker).toMatchObject({ image: "a", env: ["A=1"] });
+    expect(Object.keys(docker).sort()).toEqual(
+      ["containerName", "env", "image", "memory", "networkMode", "ports"].filter(
+        (name) => name in docker
+      )
+    );
+    expect(instance.config.docker.cpusetCpus).toBe("2,3");
+  });
 });
 
 describe("deletion", () => {

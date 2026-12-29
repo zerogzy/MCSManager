@@ -1,0 +1,25 @@
+MCSManager hide-hardware
+Copyright (C) 2026 MCSManager contributors
+
+This program is free software; you can redistribute it and/or modify it under
+the terms of the GNU General Public License version 2 as published by the Free
+Software Foundation. It comes without any warranty. The license text follows.
+
+Sources: https://github.com/zerogzy/MCSManager, directory
+daemon/native/hide-hardware, tag hide-hardware-v<version of this program>.
+
+It contains these libraries, unmodified, from Debian 13 (sources:
+https://snapshot.debian.org/archive/debian/20251229T000000Z/), each used under
+the terms of the GNU General Public License version 2 that its license allows:
+
+  glibc 2.41             LGPL-2.1-or-later
+  libbpf 1.5.0           LGPL-2.1 or BSD-2-Clause
+  libelf 0.192           GPL-2.0-or-later or LGPL-3.0-or-later
+  zlib 1.3.1             Zlib
+  zstd 1.5.7             BSD-3-Clause or GPL-2.0
+
+It runs as a process of its own. The other parts of MCSManager are licensed
+under the Apache License 2.0.
+
+------------------------------------------------------------------------------
+

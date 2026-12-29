@@ -1,6 +1,7 @@
 import Dockerode from "dockerode";
 import { convertGBToBytes } from "../../../service/disk_limit_service";
 import { DefaultDocker } from "../../../service/docker_service";
+import { hideHardwareService } from "../../../service/hide_hardware";
 import { instanceTrendService } from "../../../service/instance_trend";
 import Instance from "../../instance/instance";
 import { ILifeCycleTask } from "../../instance/life_cycle";
@@ -112,6 +113,22 @@ export default class DockerStatsTask implements ILifeCycleTask {
     return 0;
   }
 
+  /**
+   * What the programs of the instance hold, without the file cache the kernel can
+   * drop at any time, like "docker stats". A hidden instance is shown the memory
+   * that was moved to swap as used, so the panel counts it too.
+   */
+  private getMemory(containerId: string, instance: Instance, stats: Dockerode.ContainerStats) {
+    const { usage, limit: reportedLimit, stats: details } = stats.memory_stats as any;
+    const inactiveFile = details?.total_inactive_file ?? details?.inactive_file ?? 0;
+    const shown = hideHardwareService.memoryOf(containerId) ?? { used: usage, inactiveFile };
+    // Docker reports the size of the machine when the limit is larger than that.
+    const configured = Number(instance.config?.docker?.memory) || 0;
+    const limit = configured > 0 ? configured * 1024 * 1024 : reportedLimit;
+    const memoryUsage = Math.max(0, shown.used - shown.inactiveFile);
+    return { memoryUsage, limit, percent: Math.ceil((memoryUsage / limit) * 100) };
+  }
+
   async updateStats(containerId: string, instance: Instance) {
     if (this.isUpdating) {
       return;
@@ -121,6 +138,8 @@ export default class DockerStatsTask implements ILifeCycleTask {
     try {
       const container = DockerStatsTask.defaultDocker.getContainer(containerId);
       const stats = await container.stats({ stream: false });
+      // The container ended while Docker measured it: not a sample of 0.
+      if (typeof stats.memory_stats?.usage !== "number") return;
 
       let rxBytes: number | undefined = undefined;
       let txBytes: number | undefined = undefined;
@@ -139,8 +158,8 @@ export default class DockerStatsTask implements ILifeCycleTask {
       rxRate = networkRates.rxBytes;
       txRate = networkRates.txBytes;
 
-      const memoryUsage = stats.memory_stats.usage - (stats.memory_stats.stats.cache ?? 0);
-      const memoryUsagePercent = Math.ceil((memoryUsage / stats.memory_stats.limit) * 100);
+      const memory = this.getMemory(containerId, instance, stats);
+      const { memoryUsage } = memory;
 
       const result = {
         cpuUsage: this.getCpuUsage(stats),
@@ -150,9 +169,9 @@ export default class DockerStatsTask implements ILifeCycleTask {
         txRate,
         networkInterfaces,
         networkStatsSource,
-        memoryUsagePercent,
+        memoryUsagePercent: memory.percent,
         memoryUsage,
-        memoryLimit: stats.memory_stats.limit
+        memoryLimit: memory.limit
       };
 
       instance.info = { ...instance.info, ...result };
@@ -161,7 +180,7 @@ export default class DockerStatsTask implements ILifeCycleTask {
         containerId,
         cpu: result.cpuUsage,
         memBytes: memoryUsage,
-        memLimit: stats.memory_stats.limit,
+        memLimit: memory.limit,
         rxTotal: rxBytes,
         txTotal: txBytes,
         startedAt: instance.startTimestamp

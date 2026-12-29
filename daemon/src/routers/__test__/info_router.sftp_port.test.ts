@@ -12,12 +12,18 @@ vi.mock("../../service/log", () => {
   f.error = f;
   return { default: f };
 });
-vi.mock("../../entity/config", () => mockGlobalConfig({ sftpPort: 24446, port: 24444, allocatablePortRange: [10010, 65500] }));
+vi.mock("../../entity/config", () =>
+  mockGlobalConfig({ sftpPort: 24446, port: 24444, allocatablePortRange: [10010, 65500] })
+);
 vi.mock("../../service/system_instance", () => mockInstanceSystem([]));
 vi.mock("../../entity/instance/instance", () => ({
   default: class Instance {
     static readonly STATUS_RUNNING = 3;
   }
+}));
+vi.mock("../../service/hide_hardware", () => ({
+  HIDE_HARDWARE_FEATURE: "hide-hardware",
+  hideHardwareService: { status: () => undefined }
 }));
 vi.mock("../../service/docker_service", () => ({
   DockerManager: class {

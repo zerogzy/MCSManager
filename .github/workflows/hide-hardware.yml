@@ -1,0 +1,76 @@
+name: Publish Hiding Component
+
+# Builds daemon/native/hide-hardware and publishes it as "hide-hardware-v<VERSION>".
+# Started by hand after VERSION was raised and the new build was recorded with
+# scripts/fetch-hide-hardware.mjs --record. The build is reproducible, so what is
+# published has to be exactly what was recorded.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build and test only, publish nothing
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: The recorded version belongs to these sources
+        run: node scripts/fetch-hide-hardware.mjs --check-sources --published
+
+      - name: Build and test
+        run: sudo sh daemon/native/hide-hardware/test.sh
+
+      - name: The build is the recorded one
+        run: |
+          expected="$(jq -r .sha256 daemon/src/service/hide_hardware/component_release.json)"
+          echo "$expected  daemon/native/hide-hardware/out/hide_hardware_linux_x64" | sha256sum --check --strict
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: hide-hardware
+          path: daemon/native/hide-hardware/out/hide_hardware_linux_x64
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Creating a release needs write access. A release made with the token of a
+    # workflow starts no other workflow.
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: hide-hardware
+
+      # Not the latest release: that one is the update source of every panel.
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(cat daemon/native/hide-hardware/VERSION)"
+          cat daemon/native/hide-hardware/NOTICE daemon/native/hide-hardware/LICENSE > hide-hardware-license.txt
+          gh release create "hide-hardware-v${version}" \
+            hide_hardware_linux_x64 hide-hardware-license.txt \
+            --target "${GITHUB_SHA}" --latest=false \
+            --title "hide-hardware v${version}" \
+            --notes "Component of the daemon that hides the host hardware from Docker instances. Not a release of MCSManager: the daemon downloads this file itself."

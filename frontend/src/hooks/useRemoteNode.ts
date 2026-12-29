@@ -22,6 +22,8 @@ export interface RemoteNodeDetail {
   enableSoftShutdown: boolean;
   softShutdownSkipDocker: boolean;
   softShutdownWaitSeconds: number;
+  /** Undefined when the node did not say: it keeps its setting then. */
+  hideHostHardware?: boolean;
 }
 
 export function useRemoteNode() {

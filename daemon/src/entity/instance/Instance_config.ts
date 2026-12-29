@@ -93,7 +93,8 @@ export default class InstanceConfig implements IGlobalInstanceConfig {
     gpuDeviceIds: [],
     gpuDriver: "nvidia",
     deviceReadBps: [],
-    deviceWriteBps: []
+    deviceWriteBps: [],
+    showHostHardware: false
   };
 
   public pingConfig = {

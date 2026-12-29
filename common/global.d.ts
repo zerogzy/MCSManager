@@ -114,6 +114,8 @@ declare global {
     /** Docker device read/write BPS. Format: /dev/sda:10MB */
     deviceReadBps?: string[];
     deviceWriteBps?: string[];
+    /** Exempts the instance from the node setting "Hide host hardware" */
+    showHostHardware?: boolean;
   }
 
   interface IPanelResponseProtocol {
@@ -189,8 +191,16 @@ declare global {
       softShutdownWaitSeconds: number;
       // Absent on daemons that predate SFTP support.
       sftpPort?: number;
+      // Absent on daemons that predate hiding the host hardware.
+      hideHostHardware?: boolean;
     };
     dockerPlatforms?: string[];
+    // Absent on daemons that predate hiding the host hardware.
+    hideHardware?: {
+      state: "off" | "preparing" | "ready" | "unsupported";
+      reason?: string;
+      notHidden: { total: number; instances: { uuid: string; name: string }[] };
+    };
   }
 
   interface IPanelOverviewResponse {

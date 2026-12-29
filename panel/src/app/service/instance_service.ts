@@ -1,7 +1,7 @@
 import axios from "axios";
 import fs from "fs-extra";
 import { t } from "i18next";
-import { toText } from "mcsmanager-common";
+import { publicDockerSettings, toText } from "mcsmanager-common";
 import path from "path";
 import { MARKET_CACHE_FILE_PATH, SAVE_DIR_PATH } from "../const";
 import RemoteRequest from "../service/remote_command";
@@ -124,7 +124,7 @@ export async function getInstancesByUuid(
           lastDatetime: instancesInfo.config.lastDatetime,
           stopCommand: instancesInfo.config.stopCommand,
           processType: instancesInfo.config.processType,
-          docker: instancesInfo.config.docker || {},
+          docker: publicDockerSettings(instancesInfo.config.docker),
           info: instancesInfo.info || {},
           // Absent on nodes without backup support
           restoring: instancesInfo.restoring === true,

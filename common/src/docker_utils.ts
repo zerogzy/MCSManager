@@ -31,3 +31,26 @@ export function normalizeDockerPlatform(platform: { os?: string; architecture?: 
   const arch = normalizeDockerArchitecture(platform.architecture);
   return `${os}/${arch}`;
 }
+
+// What the pages of a regular user need. Everything else, such as limits, mounts
+// and devices, tells about the machine or about what the administrator arranged.
+const PUBLIC_DOCKER_SETTINGS: string[] = [
+  "image",
+  "containerName",
+  "memory",
+  "networkMode",
+  "ports",
+  "env"
+];
+
+/**
+ * Reduces the Docker settings of an instance to what a regular user may see. A
+ * setting added later stays hidden until it is listed here.
+ */
+export function publicDockerSettings<T extends object>(docker: T | undefined | null): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(docker ?? {}).filter(
+      ([name, value]) => PUBLIC_DOCKER_SETTINGS.includes(name) && value !== undefined
+    )
+  ) as Partial<T>;
+}

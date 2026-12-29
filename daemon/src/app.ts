@@ -11,6 +11,7 @@ import "./service/async_task_service";
 import "./service/async_task_service/quick_install";
 import { backupComponent, backupService } from "./service/backup";
 import { checkDependencies } from "./service/dependencies";
+import { bindInstanceNames, hideHardwareService } from "./service/hide_hardware";
 import * as koa from "./service/http";
 import logger from "./service/log";
 import * as protocol from "./service/protocol";
@@ -112,6 +113,9 @@ instanceTrendService.start(defaultTrendDatabasePath(), logger);
 try {
   // Before any instance can start: ends backup processes of the previous run.
   backupService.recover();
+  // In the background; the automatic start of instances waits for it.
+  bindInstanceNames((uuid) => InstanceSubsystem.getInstance(uuid)?.config.nickname);
+  void hideHardwareService.start();
   InstanceSubsystem.loadInstances();
   logger.info($t("TXT_CODE_app.instanceLoad", { n: InstanceSubsystem.getInstances().length }));
 } catch (err) {
@@ -193,6 +197,7 @@ async function listenExitSig(signal: string, isForce = true) {
       await InstanceSubsystem.exit(true); // Force close all instances
       await uploadManager.exit();
       instanceTrendService.stop();
+      hideHardwareService.stop();
       logger.info($t("TXT_CODE_dff680b7"));
       process.exit(0);
     } else {
@@ -213,6 +218,7 @@ async function listenExitSig(signal: string, isForce = true) {
 
       await uploadManager.exit();
       instanceTrendService.stop();
+      hideHardwareService.stop();
       logger.info($t("TXT_CODE_dff680b7"));
       process.exit(0);
     }

@@ -1,6 +1,7 @@
 import Router from "@koa/router";
 import axios from "axios";
 import fs from "fs-extra";
+import { publicDockerSettings } from "mcsmanager-common";
 import path from "path";
 import { MARKET_CACHE_FILE_PATH, SAVE_DIR_PATH } from "../const";
 import { DataPlaneMode } from "../entity/setting";
@@ -40,6 +41,9 @@ router.get(
       const result = await new RemoteRequest(remoteService).request("instance/detail", {
         instanceUuid
       });
+      if (result?.config && !isTopPermissionByUuid(getUserUuid(ctx))) {
+        result.config.docker = publicDockerSettings(result.config.docker);
+      }
       ctx.body = result;
     } catch (err) {
       ctx.body = err;

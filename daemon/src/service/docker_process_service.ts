@@ -27,6 +27,8 @@ import { IInstanceProcess } from "../entity/instance/interface";
 import { $t } from "../i18n";
 import { resolveDockerWorkspacePath } from "../tools/docker_workspace_path";
 import { AsyncTask } from "./async_task_service";
+import { hideHardwareService } from "./hide_hardware";
+import type { HidingAttempt } from "./hide_hardware/service";
 import logger from "./log";
 import { NetworkLimitService } from "./network_limit_service";
 import InstanceSubsystem from "./system_instance";
@@ -166,6 +168,7 @@ export interface IDockerProcessAdapterStartParam {
 
 export class SetupDockerContainer extends AsyncTask {
   private container?: Docker.Container;
+  private stopping = false;
 
   constructor(
     public readonly instance: Instance,
@@ -589,14 +592,12 @@ export class SetupDockerContainer extends AsyncTask {
         })
     };
 
-    this.container = await createContainerWithNameRetry(
-      docker,
-      containerOptions,
-      containerName,
-      instance.instanceUuid
-    );
-
-    await this.container.start();
+    const hiding = await hideHardwareService.begin({
+      instanceUuid: instance.instanceUuid,
+      docker: dockerConfig,
+      mounted: mounts.map((mount) => mount.Target)
+    });
+    this.container = await this.createAndStart(docker, containerOptions, containerName, hiding);
 
     // Apply bandwidth limits if configured
     if (dockerConfig && (dockerConfig.uploadSpeedLimit || dockerConfig.downloadSpeedLimit)) {
@@ -623,7 +624,68 @@ export class SetupDockerContainer extends AsyncTask {
     this.container.wait(() => this.stop());
   }
 
+  /**
+   * With hiding wanted: when any step of it fails, the container is started once
+   * more without it. If that works, the hiding was the cause and only
+   * administrators are told; if not, its error is reported like any other.
+   */
+  private async createAndStart(
+    docker: DefaultDocker,
+    options: Docker.ContainerCreateOptions,
+    containerName: string,
+    hiding: HidingAttempt | undefined
+  ): Promise<Docker.Container> {
+    if (hiding?.possible) {
+      let hidden: Docker.Container | undefined;
+      try {
+        hidden = await this.createContainer(docker, hiding.applyTo(options), containerName);
+        await hiding.register(hidden.id);
+        await hidden.start();
+        hiding.started();
+        return hidden;
+      } catch (error) {
+        await hiding.abandon(error);
+        await hidden?.remove({ force: true, v: true }).catch(() => {
+          // Already removed (e.g. by Docker's AutoRemove).
+        });
+        this.container = undefined;
+        // Somebody stopped the task meanwhile: that was the reason, not the hiding.
+        if (this.stopping) throw error;
+      }
+    }
+    const container = await this.createContainer(docker, options, containerName);
+    await container.start();
+    await hiding?.startedWithout(container.id);
+    return container;
+  }
+
+  /**
+   * The container is known to onStop() before it starts. When the task was stopped
+   * earlier than that, there is nobody left to end it: none is created or kept.
+   */
+  private async createContainer(
+    docker: DefaultDocker,
+    options: Docker.ContainerCreateOptions,
+    containerName: string
+  ) {
+    const stopped = () => new Error("stopped before the container was started");
+    if (this.stopping) throw stopped();
+    const container = await createContainerWithNameRetry(
+      docker,
+      options,
+      containerName,
+      this.instance.instanceUuid
+    );
+    if (this.stopping) {
+      await container.remove({ force: true, v: true }).catch(() => {});
+      throw stopped();
+    }
+    this.container = container;
+    return container;
+  }
+
   public async onStop() {
+    this.stopping = true;
     const containerId = this.container?.id;
 
     try {
@@ -638,6 +700,7 @@ export class SetupDockerContainer extends AsyncTask {
     }
 
     if (containerId) {
+      await hideHardwareService.release(containerId);
       try {
         await NetworkLimitService.getInstance().clearBandwidthLimit(containerId);
       } catch (error: any) {
@@ -785,12 +848,7 @@ export class DockerProcessAdapter extends EventEmitter implements IInstanceProce
   }
 
   private handleStreamLost(generation: number) {
-    if (
-      generation !== this.streamGeneration ||
-      this.stopping ||
-      this.exitEmitted
-    )
-      return;
+    if (generation !== this.streamGeneration || this.stopping || this.exitEmitted) return;
     this.stream = undefined;
     this.waitActive = false;
     this.scheduleReconnect();

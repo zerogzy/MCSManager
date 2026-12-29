@@ -33,11 +33,16 @@ const SEVEN_ZIP_NAME = `7z_${os.platform()}_${os.arch()}${os.platform() === "win
 const SEVEN_ZIP_PATH = path.normalize(path.join(process.cwd(), "lib", SEVEN_ZIP_NAME));
 
 const RESTIC_PATH = path.normalize(path.join(process.cwd(), "lib", `restic_${SYS_INFO}`));
+// Linux x64 only, see service/hide_hardware.
+const HIDE_HARDWARE_PATH = path.normalize(
+  path.join(process.cwd(), "lib", "hide_hardware_linux_x64")
+);
 
 export {
   FILENAME_BLACKLIST,
   FRPC_PATH,
   GOLANG_ZIP_PATH,
+  HIDE_HARDWARE_PATH,
   IGNORE,
   LOCAL_PRESET_LANG_PATH,
   PTY_PATH,
