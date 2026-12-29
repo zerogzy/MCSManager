@@ -64,26 +64,24 @@ const machines = Object.fromEntries(
 );
 
 /**
- * What the equal machines have in common at one place, as a function that tells
- * whether another text has it too. Counters and times change from one read to the
- * next, but a fixed number next to them must not hide behind them.
+ * What the equal machines have in common at one place, as a list of facts: functions
+ * that tell whether another text has it too. Counters and times change from one read
+ * to the next, but a fixed number next to them must not hide behind them.
  */
-function commonPart(texts) {
-  if (allEqual(texts)) return (text) => text === texts[0];
+function commonFacts(texts) {
+  if (allEqual(texts)) return [(text) => text === texts[0]];
   if (allEqual(texts.map(layout))) {
     const all = texts.map(numbers);
-    const fixed = all[0].map((_, i) => allEqual(all.map((v) => v[i])));
-    return (text) =>
-      layout(text) === layout(texts[0]) &&
-      numbers(text).every((v, i) => !fixed[i] || v === all[0][i]);
+    const fixed = all[0].map((_, i) => i).filter((i) => allEqual(all.map((v) => v[i])));
+    return [
+      (text) => layout(text) === layout(texts[0]),
+      ...fixed.map((i) => (text) => numbers(text)[i] === all[0][i])
+    ];
   }
   const lines = texts.map((v) => new Set((v ?? "").split("\n")));
   const fixed = [...lines[0]].filter((line) => lines.every((v) => v.has(line)));
   if (!fixed.some((line) => line.trim())) return undefined;
-  return (text) => {
-    const got = new Set((text ?? "").split("\n"));
-    return fixed.every((line) => got.has(line));
-  };
+  return fixed.map((line) => (text) => (text ?? "").split("\n").includes(line));
 }
 
 function differences(kind, name) {
@@ -95,10 +93,11 @@ function differences(kind, name) {
   for (const place of [...places].sort()) {
     if (UNRELATED.some((v) => v.test(place))) continue;
     const texts = base.map((v) => v.get(place));
-    const fits = commonPart(texts);
-    if (!fits) skipped.push(place);
-    // Never seen in four reads on two machines, so it was not just the moment.
-    else if (!other.some((v) => fits(v.get(place)))) {
+    const facts = commonFacts(texts);
+    if (!facts) skipped.push(place);
+    // One and the same fact is wrong in all four reads on two machines. What the
+    // hardware decides always does that, chance does not.
+    else if (facts.some((holds) => !other.some((v) => holds(v.get(place))))) {
       found.push({ place, expected: texts[0], got: other[0].get(place) });
     }
   }
