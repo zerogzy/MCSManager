@@ -120,6 +120,7 @@ it("hides swapping in memory.stat", () => {
       inactive_anon: 10,
       swapcached: 0,
       zswpin: 9,
+      percpu: 2136,
       pgmajfault: 7,
       pgscan_kswapd: 5,
       workingset_refault_file: 4
@@ -128,7 +129,7 @@ it("hides swapping in memory.stat", () => {
   const text = memoryStatText(usage, 0);
   expect(text).toMatch(/^anon 600 *$/m);
   expect(text).toMatch(/^inactive_anon 510 *$/m);
-  for (const name of ["zswpin", "pgmajfault", "pgscan_kswapd", "workingset_refault_file"])
+  for (const name of ["percpu", "zswpin", "pgmajfault", "pgscan_kswapd", "workingset_refault_file"])
     expect(text).toMatch(new RegExp(`^${name} 0 *$`, "m"));
   // More than the limit would tell that some of it is in swap.
   const limited = memoryStatText(usage, 400);

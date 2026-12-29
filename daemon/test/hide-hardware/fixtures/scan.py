@@ -69,6 +69,11 @@ calls = {
     "affinity": sorted(os.sched_getaffinity(0)),
     "sigpending": resource.getrlimit(resource.RLIMIT_SIGPENDING)[0],
 }
+attr = ctypes.create_string_buffer(64)
+interval = (ctypes.c_long * 2)()
+libc.syscall(315, 0, attr, 64, 0)
+libc.sched_rr_get_interval(0, interval)
+calls["time slice"] = [int.from_bytes(attr.raw[24:32], "little"), interval[1]]
 mine = os.sched_getaffinity(0)
 bound = []
 for core in range(256):

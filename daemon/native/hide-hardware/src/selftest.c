@@ -165,6 +165,28 @@ static bool shows_size(const unsigned *fs, bool wide, unsigned long long size)
 	return wide ? big[0] == size || big[3] == size : fs[2] == size || fs[5] == size;
 }
 
+/* The largest one that is hidden, where the kernel lets a process choose it (Linux 6.12). */
+#define SLICE 4000000
+
+struct slice {
+	unsigned size, policy;
+	unsigned long long flags;
+	int nice;
+	unsigned priority;
+	unsigned long long runtime, deadline, period;
+};
+
+static void check_slice(void)
+{
+	struct slice s = { .size = sizeof(s), .runtime = SLICE };
+	struct timespec t;
+
+	(void)syscall(SYS_sched_setattr, 0, &s, 0);
+	s.runtime = SLICE;
+	expect(!syscall(SYS_sched_getattr, 0, &s, sizeof(s), 0) && !s.runtime, "sched_getattr");
+	expect(!sched_rr_get_interval(0, &t) && !t.tv_nsec, "sched_rr_get_interval");
+}
+
 static void check_ia32(int cores, unsigned long long tmpfs, bool device)
 {
 	char *low = mmap(NULL, 8192, PROT_READ | PROT_WRITE,
@@ -195,6 +217,15 @@ static void check_ia32(int cores, unsigned long long tmpfs, bool device)
 	if (call32(242, 0, 4, at) == 4) /* only on machines with at most 32 cores */
 		expect(low[0] == 1 && low[4] == (char)0xff, "sched_getaffinity32 with a short mask");
 	memset(low, 0, 16);
+
+	struct slice *s = (void *)low;
+	s->runtime = SLICE;
+	expect(!call32(352, 0, at, sizeof(*s)) && !s->runtime, "sched_getattr32");
+	unsigned *interval = (void *)low;
+	interval[1] = interval[2] = SLICE;
+	expect(!call32(161, 0, at, 0) && !interval[1], "sched_rr_get_interval32");
+	expect(!call32(423, 0, at, 0) && !interval[2], "sched_rr_get_interval32_64");
+	memset(low, 0, 64);
 
 	strcpy(low, "/tmp");
 	expect(!call32(99, at, at + 512, 0) && !shows_size(fs, false, tmpfs), "statfs32");
@@ -378,6 +409,7 @@ static void check_files(int score)
 {
 	static const char *const refused[] = { "/proc/self/smaps", "/proc/self/numa_maps",
 					       "/proc/self/pagemap", "/proc/net/softnet_stat",
+					       "/proc/self/sched",
 					       "/sys/class/net/lo/queues/rx-0/rps_cpus" };
 	static const size_t steps[] = { 65536, 1024, 100, 10, 1 };
 	static char text[65536];
@@ -461,6 +493,8 @@ static void check_all(int cores, unsigned long long tmpfs, bool device, int scor
 	CPU_ZERO(&set);
 	CPU_SET(1, &set);
 	expect(sched_setaffinity(0, sizeof(set), &set) && errno == EINVAL, "sched_setaffinity");
+
+	check_slice();
 
 	expect(!statfs("/tmp", &fs) && fs.f_blocks != tmpfs && fs.f_files != tmpfs, "statfs");
 	fd = open("/tmp", O_RDONLY | O_DIRECTORY | O_CLOEXEC);

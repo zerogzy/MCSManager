@@ -27,6 +27,8 @@ const UNRELATED = [
 /** Parts that depend on the moment, not on the machine. */
 const MOMENT = {
   "/proc/driver/rtc": (text) => text.replace(/^rtc_(time|date).*$/gm, ""),
+  // Which disks there are counts, not how much they did until now.
+  "/proc/diskstats": (text) => text.replace(/^(\s*\d+\s+\d+ \S+).*$/gm, "$1"),
   // Modules add their variants (names with "__") in the order they happen to load.
   "/proc/crypto": (text) =>
     [...new Set(text.match(/^name\s*: (?!__).*$/gm))]

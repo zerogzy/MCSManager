@@ -181,6 +181,65 @@ int BPF_PROG(bind_cores, struct task_struct *p, int ret)
 	return seen ? 0 : -EINVAL;
 }
 
+// ---- the time slice of an ordinary process: the kernel derives it from the number of cores ----
+
+// struct sched_attr: size, policy, flags, nice, priority, then the slice. Before
+// Linux 6.12 it was 0 here, which means "the default" when it is set again.
+static __always_inline int hide_slice(void *attr, long ret)
+{
+	__u64 slice = 0;
+	__u32 policy;
+
+	if (ret || bpf_probe_read_user(&policy, sizeof(policy), attr + 4) ||
+	    (policy != 0 && policy != 3 && policy != 5) || !box_of_caller()) // normal, batch, idle
+		return 0;
+	bpf_probe_write_user(attr + 24, &slice, sizeof(slice));
+	return 0;
+}
+
+SEC("fexit/__x64_sys_sched_getattr")
+int BPF_PROG(slice64, const struct pt_regs *regs, long ret)
+{
+	return hide_slice(ARG64(regs, si), ret);
+}
+
+SEC("fexit/__ia32_sys_sched_getattr")
+int BPF_PROG(slice32, const struct pt_regs *regs, long ret)
+{
+	return hide_slice(ARG32(regs, cx), ret);
+}
+
+// The same in whole ticks of the clock. It is at most 3 ms; the slice of a
+// real-time process is much longer and says nothing.
+#define HIDE_INTERVAL(type, dst)                                               \
+	({                                                                     \
+		type t[2]; /* seconds, nanoseconds */                          \
+		if (!ret && !bpf_probe_read_user(t, sizeof(t), dst) && !t[0] && \
+		    t[1] && t[1] <= 4000000 && box_of_caller()) {              \
+			t[1] = 0;                                              \
+			bpf_probe_write_user(dst, t, sizeof(t));               \
+		}                                                              \
+		0;                                                             \
+	})
+
+SEC("fexit/__x64_sys_sched_rr_get_interval")
+int BPF_PROG(interval64, const struct pt_regs *regs, long ret)
+{
+	return HIDE_INTERVAL(__u64, ARG64(regs, si));
+}
+
+SEC("fexit/__ia32_sys_sched_rr_get_interval_time32")
+int BPF_PROG(interval32, const struct pt_regs *regs, long ret)
+{
+	return HIDE_INTERVAL(__u32, ARG32(regs, cx));
+}
+
+SEC("fexit/__ia32_sys_sched_rr_get_interval")
+int BPF_PROG(interval32_64, const struct pt_regs *regs, long ret)
+{
+	return HIDE_INTERVAL(__u64, ARG32(regs, cx));
+}
+
 // ---- size of a tmpfs mounted without one: half of the memory ----
 
 #define TMPFS_MAGIC 0x01021994
@@ -1045,6 +1104,7 @@ int BPF_PROG(plain_reads_only, struct file *file, int mask, int ret)
 extern const void proc_pid_smaps_operations __ksym;
 extern const void proc_pid_numa_maps_operations __ksym;
 extern const void proc_pagemap_operations __ksym;
+extern const void proc_pid_sched_operations __ksym __weak; // names the time slice
 extern const void kernfs_file_fops __ksym;
 
 #define PROC_MAGIC 0x9fa0
@@ -1058,7 +1118,8 @@ int BPF_PROG(refuse_open, struct file *file, int ret)
 	if (ret)
 		return ret;
 	if (ops == &proc_pid_smaps_operations || ops == &proc_pid_numa_maps_operations ||
-	    ops == &proc_pagemap_operations)
+	    ops == &proc_pagemap_operations ||
+	    (&proc_pid_sched_operations && ops == &proc_pid_sched_operations))
 		return box_of_caller() ? -EACCES : 0;
 	if (ops == &kernfs_file_fops) {
 		// rps_cpus, xps_cpus, xps_rxqs; local_cpus, local_cpulist of a PCI

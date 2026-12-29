@@ -127,9 +127,10 @@ export function cpuinfoText(host: string, cores: number[]) {
     .join("");
 }
 
-// Counters that tell about swapping or about the pressure on the machine.
+// Counters that tell about swapping or about the pressure on the machine. The size
+// of "percpu" grows with every core of the machine.
 const HIDDEN_COUNTER =
-  /swap|swp|refault|^pg(scan|steal|refill|activate|deactivate|demote|promote|majfault)|^workingset_/;
+  /swap|swp|refault|^percpu$|^pg(scan|steal|refill|activate|deactivate|demote|promote|majfault)|^workingset_/;
 
 /** memory.stat of the cgroup. Memory in swap counts as used, at most up to the limit. */
 export function memoryStatText(usage: Usage, limit: number) {

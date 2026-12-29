@@ -301,7 +301,7 @@ export function leaks(
     if (text === undefined) continue;
     if (name.includes("swap"))
       check(file, !numbersIn(text).some(Boolean) && !text.includes("max\n"));
-    else if (name === "stat") check(file, /^pgfault \d+ +$/m.test(text));
+    else if (name === "stat") check(file, /^percpu 0 +$/m.test(text));
     else check(file, Number(text) <= memory);
   }
   for (const way of ["", " in pieces"]) {
@@ -312,13 +312,16 @@ export function leaks(
   }
   check("oom_score", files["/proc/1/oom_score"]?.trim() === "666");
   check("smaps_rollup", /^Swap: +0 kB/m.test(files["/proc/1/smaps_rollup"] ?? "Swap: 0 kB"));
-  for (const name of ["/proc/1/smaps", "/proc/1/numa_maps", "/proc/1/net/softnet_stat"]) {
+  for (const name of ["smaps", "numa_maps", "sched", "net/softnet_stat"].map(
+    (v) => `/proc/1/${v}`
+  )) {
     check(name, files[name] === undefined);
   }
 
   const { sysinfo } = calls;
   check("sysinfo", sysinfo.total * sysinfo.unit === memory + 4096 && sysinfo.swap === 0);
   check("affinity", String(calls.affinity) === String(cores));
+  check("time slice", !calls["time slice"].some(Boolean));
   check("bind", String(calls.bindable) === String(cores));
   check("ulimit", calls.sigpending === 65535);
   check("request limit", calls["largest request MB"] <= memory / MB);

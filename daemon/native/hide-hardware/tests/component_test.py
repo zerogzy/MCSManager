@@ -267,6 +267,22 @@ class Tests(unittest.TestCase):
             r = b.run(["taskset", "-c", str(core), "true"], ok=False)
             self.assertIn("Invalid argument", r.stderr)
 
+    def test_time_slice(self):
+        code = """
+import ctypes, struct
+c = ctypes.CDLL(None)
+a = ctypes.create_string_buffer(64)
+t = (ctypes.c_long * 2)()
+assert not c.syscall(315, 0, a, 64, 0) and not c.sched_rr_get_interval(0, t)
+print(struct.unpack_from("Q", a, 24)[0], t[1])
+if c.sched_setscheduler(0, 2, struct.pack("i", 1)): t[1] = -1  # not allowed here
+else: c.sched_rr_get_interval(0, t)
+print(t[1])"""
+        shown, real = self.box().py(code).split(), self.box(register=False).py(code).split()
+        self.assertEqual(shown[:2], ["0", "0"])
+        self.assertEqual(shown[2], real[2])  # of a real-time process: nothing to hide
+        self.assertEqual(real[0] != "0", CHOOSES_SLICE)
+
     # ---- files ----
 
     def parse(self, b, pid, step=65536):
@@ -363,7 +379,7 @@ print(json.dumps([read("/proc/{pid}/" + n) for n in ("status", "stat", "statm", 
         self.assertEqual(r, "22\n")
 
     def test_refused_files(self):
-        names = ["/proc/self/smaps", "/proc/self/numa_maps", "/proc/self/pagemap", "/proc/net/softnet_stat",
+        names = ["/proc/self/smaps", "/proc/self/numa_maps", "/proc/self/pagemap", "/proc/self/sched", "/proc/net/softnet_stat",
                  "/sys/class/net/lo/queues/rx-0/rps_cpus"] + [f"/proc/net/stat/{n}" for n in os.listdir("/proc/net/stat")]
         names += [f"{d}/{n}" for d, _, files in os.walk("/sys/devices") for n in files if n in ("local_cpus", "local_cpulist", "cpu_list")][:20]
         code = f"""
@@ -495,6 +511,8 @@ print(os.waitpid(pid, 0)[1])"""
 
     def test_missing_program(self):
         for name in sorted(os.listdir(self.c.pins + f"/v{VERSION}/copy0")):
+            if name.startswith(("slice", "interval")) and not CHOOSES_SLICE:
+                continue  # an older kernel has nothing to hide there
             with self.subTest(name):
                 c = Component(env={"HIDE_HARDWARE_TEST_LEAVE_OUT": name})
                 answer = c.ask("prepare")
@@ -504,6 +522,7 @@ print(os.waitpid(pid, 0)[1])"""
                 c.close()
 
 
+CHOOSES_SLICE = tuple(map(int, os.uname().release.split(".")[:2])) >= (6, 12)
 VERSION = subprocess.check_output([COMPONENT, "--version"], text=True).strip().replace(".", "_")
 OLDER = os.path.dirname(COMPONENT) + "/older/hide_hardware_linux_x64"
 if __name__ == "__main__":

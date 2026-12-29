@@ -89,10 +89,11 @@ Alternative: a new process per operation. Starting a process every second for ea
 | Hook | Purpose |
 |---|---|
 | `fexit` `sysinfo`, `sched_getaffinity`, `statfs`, `fstatfs`, 64 and 32 bit | Total, free, swap, load, processes; core mask; memory-derived tmpfs sizes |
+| `fexit` `sched_getattr`, `sched_rr_get_interval`, 64 and 32 bit | The time slice of an ordinary process, which the kernel derives from the number of cores (up to 8); shown as 0, as before Linux 6.12 |
 | `fexit/seq_read` | `/proc/<pid>/{status,stat,statm,smaps_rollup,oom_score}` |
 | `fexit/seq_read_iter` | Second number of `/proc/uptime` |
 | `fexit/netlink_recvmsg` | Queue counts of network devices |
-| `fmod_ret/security_file_open` | Refuses `smaps`, `numa_maps`, `pagemap`, `softnet_stat`, `/proc/net/stat/*`, `rps_cpus`, `xps_cpus`, `local_cpus`, `local_cpulist`, `cpu_list` |
+| `fmod_ret/security_file_open` | Refuses `smaps`, `numa_maps`, `pagemap`, `/proc/<pid>/sched` (time slice), `softnet_stat`, `/proc/net/stat/*`, `rps_cpus`, `xps_cpus`, `local_cpus`, `local_cpulist`, `cpu_list` |
 | `fmod_ret/security_file_permission` | Refuses `sendfile` and `splice` from `/proc/uptime`, which bypass the rewritten read |
 | `fmod_ret/security_file_ioctl`, `security_file_ioctl_compat`, `security_netlink_send` | Refuses the query behind `ethtool -l` |
 | `fmod_ret/security_task_setscheduler` | Binding only to cores that are not shown returns `EINVAL` |
@@ -187,7 +188,7 @@ Follows the approved mock-up `.local/hide-hardware-prototype/ui-mockup.html`:
 
 - **Component:** the self-test of D8, plus unit tests of the text functions.
 - **CI job on `ubuntu-latest` as root**, separate from the existing job because of its 30-minute limit: real containers on a real daemon. It runs the leak scan (known host numbers in all readable files, system calls in 64 and 32 bit, command output), repeated starts, concurrent readers in all preemption modes the kernel can switch to, failures, daemon restart, and quick software checks.
-- **Machine comparison**, a separate workflow started by hand and when the component's sources change: virtual machines with Debian 13 and Ubuntu 24.04 that differ only in memory, cores or swap space. All readable files and command outputs are compared. This finds leaks nobody thought of.
+- **Machine comparison**, a separate workflow started by hand and when the component's sources change: virtual machines with Debian 13 and Ubuntu 24.04 that differ only in memory, cores or swap space. All readable files and command outputs are compared. This finds leaks nobody thought of: the first run found the uevent counter, `percpu` in `memory.stat` and the time slice. There are four equal machines and two of each other kind, so that chance does not look like a difference.
 - **Test server:** the Docker and instance lifecycle suites and the large software checks. No virtual machines are started there.
 
 ## Risks / Trade-offs
