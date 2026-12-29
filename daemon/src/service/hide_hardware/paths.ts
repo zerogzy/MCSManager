@@ -16,8 +16,8 @@ const KEEP: AllowList = {
   "/sys/devices/system": "clocksource cpu",
   "/sys/devices/virtual": "net tty",
   "/sys/fs": "bpf cgroup fuse selinux",
-  "/sys/kernel":
-    "address_bits cgroup cpu_byteorder fscaps mm notes security uevent_helper uevent_seqnum",
+  // Not uevent_seqnum: every block of memory and every core counts it up at the start.
+  "/sys/kernel": "address_bits cgroup cpu_byteorder fscaps mm notes security uevent_helper",
   "/sys/kernel/mm": "hugepages transparent_hugepage"
 };
 

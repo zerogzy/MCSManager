@@ -127,7 +127,8 @@ describe("Minecraft server", () => {
 it("SteamCMD, a 32 bit program", async () => {
   await both("steamcmd/steamcmd:latest", "sh /t/wait.sh steamcmd +quit", async (instance) => {
     const [text] = (await output(instance, /[^]*ENDED \d+/, 200000))!;
-    expect(text).toContain("Loading Steam API...OK");
+    // Other messages may come between the two.
+    expect(text).toMatch(/Loading Steam API\.\.\.[^]*?OK/);
     expect(text).toMatch(/ENDED 0/);
   });
 }, 400000);
@@ -136,7 +137,7 @@ it("MongoDB 8", async () => {
   await both("mongo:8", "docker-entrypoint.sh mongod", async (instance) => {
     await output(instance, /Waiting for connections/);
     const script =
-      "const {memSizeMB,numCores}=db.hostInfo().system;db.a.insertOne({a:1});print(memSizeMB,numCores,db.a.countDocuments())";
+      "const {memSizeMB,numCores}=db.hostInfo().system;db.a.insertOne({a:1});print(Number(memSizeMB),numCores,db.a.countDocuments())";
     const text = await answer(instance, "mongosh", "--quiet", "--eval", script);
     expect(text.trim().split(/\s+/).map(Number)).toEqual([MEMORY, 2, 1]);
   });

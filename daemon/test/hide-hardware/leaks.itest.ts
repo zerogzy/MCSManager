@@ -90,8 +90,9 @@ describe("other limits", () => {
   it.runIf(HOST.cores >= 4)(
     "shows pinned cores with their numbers",
     async () => {
-      const result = await scan(await lab.run({ docker: { memory: 512, cpusetCpus: "2,3" } }));
-      expect(leaks(result, { memory: 512 * MB, cores: [2, 3] })).toEqual([]);
+      // Not the last core: with it, the cores up to the highest shown one are all there are.
+      const result = await scan(await lab.run({ docker: { memory: 512, cpusetCpus: "1,2" } }));
+      expect(leaks(result, { memory: 512 * MB, cores: [1, 2] })).toEqual([]);
     },
     60000
   );

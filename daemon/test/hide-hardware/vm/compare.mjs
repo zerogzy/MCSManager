@@ -1,13 +1,15 @@
 // Compares what a hidden instance could read on virtual machines that differ in one
-// thing only. Usage: node compare.mjs <folder with a, a2, memory, cores, swap .json>
+// thing only. Usage: node compare.mjs <folder with the results of compare.sh>
 //
-// What is the same on the two equal machines "a" and "a2" has to be the same on the
-// others, down to the single number.
+// What is the same on the four equal machines has to be the same on the others, down
+// to the single number. Four, because two agree by chance too often.
 import fs from "fs";
 import path from "path";
 
 const folder = process.argv[2];
-const EQUAL = ["a", "a2"];
+const EQUAL = [1, 2, 3, 4].map((v) => `equal-${v}`);
+/** Of each other machine there are two. */
+const twice = (name) => [`${name}-1`, `${name}-2`];
 /** Machine → the hole that has to be found there, see collect.itest.ts */
 const HOLES = {
   memory: "/sys/devices/system/memory",
@@ -22,16 +24,30 @@ const UNRELATED = [
   /^\/proc\/(mounts|net)/
 ];
 
+/** Parts that depend on the moment, not on the machine. */
+const MOMENT = {
+  "/proc/driver/rtc": (text) => text.replace(/^rtc_(time|date).*$/gm, ""),
+  // Modules add their variants (names with "__") in the order they happen to load.
+  "/proc/crypto": (text) =>
+    [...new Set(text.match(/^name\s*: (?!__).*$/gm))]
+      .map((v) => v.replace(/\s+/g, " "))
+      .sort()
+      .join("\n"),
+  "commands: ps aux": (text) => text.replace(/\b\d\d:\d\d\b/g, "(start)"),
+  "commands: top -b -n1": (text) => text.replace(/^top - \d\d:\d\d:\d\d/, "top - (now)")
+};
+
 const load = (name) => {
   const file = JSON.parse(fs.readFileSync(path.join(folder, `${name}.json`), "utf8"));
   // Every place under one name: files, folders, calls and commands
   const flatten = (scan) =>
     new Map(
       ["files", "folders", "calls", "commands"].flatMap((kind) =>
-        Object.entries(scan[kind]).map(([place, value]) => [
-          kind === "files" || kind === "folders" ? place : `${kind}: ${place}`,
-          typeof value === "string" ? value : JSON.stringify(value)
-        ])
+        Object.entries(scan[kind]).map(([entry, value]) => {
+          const place = kind === "files" || kind === "folders" ? entry : `${kind}: ${entry}`;
+          const text = typeof value === "string" ? value : JSON.stringify(value);
+          return [place, MOMENT[place]?.(text) ?? text];
+        })
       )
     );
   return { hidden: file.hidden.map(flatten), holes: file.holes.map(flatten) };
@@ -41,7 +57,9 @@ const NUMBER = /-?\d+(\.\d+)?/g;
 const layout = (text) => text?.replace(/[ \t]+/g, " ").replace(NUMBER, "#");
 const numbers = (text) => text?.match(NUMBER) ?? [];
 const allEqual = (values) => values.every((v) => v === values[0]);
-const machines = Object.fromEntries([...EQUAL, ...Object.keys(HOLES)].map((v) => [v, load(v)]));
+const machines = Object.fromEntries(
+  [...EQUAL, ...Object.keys(HOLES).flatMap(twice)].map((v) => [v, load(v)])
+);
 
 /**
  * What the equal machines have in common at one place, as a function that tells
@@ -68,7 +86,7 @@ function commonPart(texts) {
 
 function differences(kind, name) {
   const base = EQUAL.flatMap((v) => machines[v][kind]);
-  const other = machines[name][kind];
+  const other = twice(name).flatMap((v) => machines[v][kind]);
   const places = new Set([...base, ...other].flatMap((v) => [...v.keys()]));
   const found = [];
   const skipped = [];
@@ -77,7 +95,7 @@ function differences(kind, name) {
     const texts = base.map((v) => v.get(place));
     const fits = commonPart(texts);
     if (!fits) skipped.push(place);
-    // Seen twice, so it was not just the moment.
+    // Never seen in four reads on two machines, so it was not just the moment.
     else if (!other.some((v) => fits(v.get(place)))) {
       found.push({ place, expected: texts[0], got: other[0].get(place) });
     }
@@ -105,5 +123,5 @@ for (const [name, hole] of Object.entries(HOLES)) {
   console.log(`${name}: the hole ${hole} was ${proof ? "found" : "NOT found"}`);
   failed ||= found.length > 0 || !proof;
 }
-if (machines.a.hidden[0].size < 500) throw new Error("the scan is incomplete");
+if (machines[EQUAL[0]].hidden[0].size < 500) throw new Error("the scan is incomplete");
 process.exitCode = failed ? 1 : 0;

@@ -64,7 +64,7 @@ runcmd:
     set -e
     mkdir -p /hh/out && tar -xf /dev/vdc -C /hh
     apt-get update -qq
-    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq docker.io >/dev/null
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq docker.io libatomic1 >/dev/null
     docker load -q -i /hh/probe.tar && rm /hh/probe.tar
     # Nothing may start on its own while an instance is read.
     systemctl disable --now apt-daily.timer apt-daily-upgrade.timer unattended-upgrades.service || true
@@ -102,9 +102,12 @@ scan() {
   grep -a "SCAN " "$1.log"
   rm -f "$1.img" "$1.result" "$1.swap"
 }
-scan a 3072 4 512
-scan a2 3072 4 512
-scan memory 5120 4 512
-scan cores 3072 3 512
-scan swap 3072 4 1024
+# In turns, so that nothing that changes with the time of day looks like a difference.
+for turn in 1 2; do
+  scan "equal-$turn" 3072 4 512
+  scan "memory-$turn" 5120 4 512
+  scan "cores-$turn" 3072 3 512
+  scan "swap-$turn" 3072 4 1024
+  scan "equal-$((turn + 2))" 3072 4 512
+done
 node "$here/compare.mjs" result
