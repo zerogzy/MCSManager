@@ -507,6 +507,8 @@ print(os.waitpid(pid, 0)[1])"""
 VERSION = subprocess.check_output([COMPONENT, "--version"], text=True).strip().replace(".", "_")
 OLDER = os.path.dirname(COMPONENT) + "/older/hide_hardware_linux_x64"
 if __name__ == "__main__":
+    # The runners of GitHub start everything at 500, which is part of every score.
+    write("/proc/self/oom_score_adj", "0")
     try:
         unittest.main(argv=[sys.argv[0], *sys.argv[3:]], verbosity=1)
     finally:
