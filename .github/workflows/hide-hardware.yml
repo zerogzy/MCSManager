@@ -5,8 +5,6 @@ name: Publish Hiding Component
 # scripts/fetch-hide-hardware.mjs --record. The build is reproducible, so what is
 # published has to be exactly what was recorded.
 on:
-  push: # temporary: a workflow can only be started by hand once it is on main
-    branches: ["zerogzy/hide-host-hardware"]
   workflow_dispatch:
     inputs:
       dry_run:
