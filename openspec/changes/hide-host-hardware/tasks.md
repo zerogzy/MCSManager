@@ -54,18 +54,18 @@
 
 ## 7. Leak tests
 
-- [ ] 7.1 Add the scan as an automatic test against a real daemon and container: known host numbers in every readable file under `/proc` and `/sys`, 64 and 32 bit system calls, the common commands, Java 8 to 25, and Docker's own default mask list. Verify that it passes with hiding and fails when any single file, mask or program is left out; then the daemon suite.
+- [x] 7.1 Add the scan as an automatic test against a real daemon and container: known host numbers in every readable file under `/proc` and `/sys`, 64 and 32 bit system calls, the common commands, Java 8 to 25, and Docker's own default mask list. Verify that it passes with hiding and fails when any single file, mask or program is left out; then the daemon suite.
 - [x] 7.2 Add the tests over time: 24 starts with an unlucky refresh, concurrent readers with at least 500,000 reads per place in each preemption mode the kernel allows, a daemon restart and a killed component meanwhile. Verify that no real value is returned; then the daemon suite.
-- [ ] 7.3 Add the software check: Minecraft servers on Java 8, 17, 21 and 25, 32-bit SteamCMD, MongoDB 8, MySQL 8, Redis, .NET 8, Node.js 26, with and without pinned cores. Verify that each starts, does its work and reports the shown memory and cores; then the daemon suite.
-- [ ] 7.4 Add the CI job that builds the component from the checked-out sources and runs 7.1, 7.2 and the quick part of 7.3 as root. Verify with a run on a pushed branch that it passes, tests really ran instead of being skipped, and it ends within 30 minutes; then the daemon suite.
-- [ ] 7.5 Add the workflow with virtual machines on Debian 13 and Ubuntu 24.04 that differ only in memory, cores or swap space, and compare everything readable (design D14). Verify that no difference is related to the three and that a leak put in on purpose is found; then the daemon suite.
+- [x] 7.3 Add the software check: Minecraft servers on Java 8, 17, 21 and 25, 32-bit SteamCMD, MongoDB 8, MySQL 8, Redis, .NET 8, Node.js 26, with and without pinned cores. Verify that each starts, does its work and reports the shown memory and cores; then the daemon suite.
+- [x] 7.4 Add the CI job that builds the component from the checked-out sources and runs 7.1, 7.2 and the quick part of 7.3 as root. Verify with a run on a pushed branch that it passes, tests really ran instead of being skipped, and it ends within 30 minutes; then the daemon suite.
+- [x] 7.5 Add the workflow with virtual machines on Debian 13 and Ubuntu 24.04 that differ only in memory, cores or swap space, and compare everything readable (design D14). Verify that no difference is related to the three and that a leak put in on purpose is found; then the daemon suite.
 
 ## 8. Release preparation and integration
 
-- [ ] 8.1 Write `docs/hide-host-hardware.md`: what is hidden and what is not, supported systems, reasons and what to do, `-Xms` above the limit, tools without data, the kernel log line, untested cases, removal by hand; link it from `README.md`. Verify that each command in it works as written, then run the daemon suite.
-- [ ] 8.2 Publish the first component version, record its hash, and check that the update source still points at the last MCSManager release. Verify that `fetch-hide-hardware.mjs` gets the published file and that no release or image build started; then the daemon suite.
-- [ ] 8.3 Deploy to the test server as described in `.local/remote-test-server.md`. Verify there: a node updated in place downloads the component, the switch works from the browser as administrator, a regular user sees none of it, a real Minecraft instance runs hidden for several hours, automatic start after a restart of the service, and the measured cost per file open and memory request with and without hidden instances; then the daemon suite.
-- [ ] 8.4 Run all suites with the `mcsmanager-test` skill. Verify that all pass and report the counts.
+- [x] 8.1 Write `docs/hide-host-hardware.md`: what is hidden and what is not, supported systems, reasons and what to do, `-Xms` above the limit, tools without data, the kernel log line, untested cases, removal by hand; link it from `README.md`. Verify that each command in it works as written, then run the daemon suite.
+- [x] 8.2 Publish the first component version, record its hash, and check that the update source still points at the last MCSManager release. Verify that `fetch-hide-hardware.mjs` gets the published file and that no release or image build started; then the daemon suite.
+- [x] 8.3 Deploy to the test server as described in `.local/remote-test-server.md`. Verify there: a node updated in place downloads the component, the switch works from the browser as administrator, a regular user sees none of it, a real Minecraft instance runs hidden for several hours, automatic start after a restart of the service, and the measured cost per file open and memory request with and without hidden instances; then the daemon suite.
+- [x] 8.4 Run all suites with the `mcsmanager-test` skill. Verify that all pass and report the counts.
 
 ## Workflow follow-up
 
