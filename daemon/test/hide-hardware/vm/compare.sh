@@ -103,11 +103,20 @@ scan() {
   rm -f "$1.img" "$1.result" "$1.swap"
 }
 # In turns, so that nothing that changes with the time of day looks like a difference.
-for turn in 1 2; do
-  scan "equal-$turn" 3072 4 512
-  scan "memory-$turn" 5120 4 512
-  scan "cores-$turn" 3072 3 512
-  scan "swap-$turn" 3072 4 1024
-  scan "equal-$((turn + 2))" 3072 4 512
-done
+turns() {
+  local turn
+  for turn in "$@"; do
+    scan "equal-$((turn * 2 - 1))" 3072 4 512
+    scan "memory-$turn" 5120 4 512
+    scan "cores-$turn" 3072 3 512
+    scan "swap-$turn" 3072 4 1024
+    scan "equal-$((turn * 2))" 3072 4 512
+  done
+}
+turns 1 2
+node "$here/compare.mjs" result && exit
+# Numbers such as the memory the instance uses can agree by chance. What the hardware
+# decides is still different when as many new machines are added.
+echo "comparing again with twice as many machines"
+turns 3 4
 node "$here/compare.mjs" result

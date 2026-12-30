@@ -1,15 +1,19 @@
 // Compares what a hidden instance could read on virtual machines that differ in one
 // thing only. Usage: node compare.mjs <folder with the results of compare.sh>
 //
-// What is the same on the four equal machines has to be the same on the others, down
-// to the single number. Four, because two agree by chance too often.
+// What is the same on all equal machines has to be the same on the others, down to the
+// single number. There are at least four, because two agree by chance too often.
 import fs from "fs";
 import path from "path";
 
 const folder = process.argv[2];
-const EQUAL = [1, 2, 3, 4].map((v) => `equal-${v}`);
-/** Of each other machine there are two. */
-const twice = (name) => [`${name}-1`, `${name}-2`];
+/** All machines of one kind: four equal ones and two of each other, or twice as many. */
+const machinesOf = (kind) =>
+  fs
+    .readdirSync(folder)
+    .filter((file) => new RegExp(`^${kind}-\\d+\\.json$`).test(file))
+    .map((file) => path.basename(file, ".json"));
+const EQUAL = machinesOf("equal");
 /** Machine → the hole that has to be found there, see collect.itest.ts */
 const HOLES = {
   memory: "/sys/devices/system/memory",
@@ -60,7 +64,7 @@ const layout = (text) => text?.replace(/[ \t]+/g, " ").replace(NUMBER, "#");
 const numbers = (text) => text?.match(NUMBER) ?? [];
 const allEqual = (values) => values.every((v) => v === values[0]);
 const machines = Object.fromEntries(
-  [...EQUAL, ...Object.keys(HOLES).flatMap(twice)].map((v) => [v, load(v)])
+  [...EQUAL, ...Object.keys(HOLES).flatMap(machinesOf)].map((v) => [v, load(v)])
 );
 
 /**
@@ -86,7 +90,7 @@ function commonFacts(texts) {
 
 function differences(kind, name) {
   const base = EQUAL.flatMap((v) => machines[v][kind]);
-  const other = twice(name).flatMap((v) => machines[v][kind]);
+  const other = machinesOf(name).flatMap((v) => machines[v][kind]);
   const places = new Set([...base, ...other].flatMap((v) => [...v.keys()]));
   const found = [];
   const skipped = [];
@@ -95,8 +99,8 @@ function differences(kind, name) {
     const texts = base.map((v) => v.get(place));
     const facts = commonFacts(texts);
     if (!facts) skipped.push(place);
-    // One and the same fact is wrong in all four reads on two machines. What the
-    // hardware decides always does that, chance does not.
+    // One and the same fact is wrong in every read on every such machine. What the
+    // hardware decides always does that, chance hardly ever.
     else if (facts.some((holds) => !other.some((v) => holds(v.get(place))))) {
       found.push({ place, expected: texts[0], got: other[0].get(place) });
     }
@@ -114,6 +118,9 @@ function show({ place, expected = "(absent)", got = "(absent)" }) {
   console.log(`  ${place}\n    - ${a[line]?.slice(0, 200)}\n    + ${b[line]?.slice(0, 200)}`);
 }
 
+if (EQUAL.length < 4 || Object.keys(HOLES).some((name) => machinesOf(name).length < 2)) {
+  throw new Error("results of machines are missing");
+}
 let failed = false;
 for (const [name, hole] of Object.entries(HOLES)) {
   const { found, skipped, compared } = differences("hidden", name);
