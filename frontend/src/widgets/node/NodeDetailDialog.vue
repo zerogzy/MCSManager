@@ -3,8 +3,10 @@ import NodeRemoteMappingEdit from "@/components/NodeRemoteMappingEdit.vue";
 import type { ComputedNodeInfo } from "@/hooks/useOverviewInfo";
 import { useRemoteNode } from "@/hooks/useRemoteNode";
 import { t } from "@/lang/i18n";
+import { hidingObstacle } from "@/tools/hideHardware";
 import { SFTP_DEFAULT_PORT, sftpAddressError, sftpPortError } from "@/tools/sftp";
 import { getValidatorErrorMsg, isLocalNetworkIP, reportErrorMsg } from "@/tools/validator";
+import { InfoCircleOutlined } from "@ant-design/icons-vue";
 import { message, type FormInstance } from "ant-design-vue";
 import type { Rule } from "ant-design-vue/es/form";
 import _ from "lodash";
@@ -37,6 +39,7 @@ const DEFAULT_CONFIG = {
   enableSoftShutdown: true,
   softShutdownSkipDocker: true,
   softShutdownWaitSeconds: 10,
+  hideHostHardware: false as boolean | undefined,
   sftpAddress: "",
   sftpPort: SFTP_DEFAULT_PORT
 };
@@ -105,6 +108,10 @@ const SPEED_RATE_OPTIONS = [
   }
 ];
 
+// A setting that is on stays usable, so it can be turned off on an unsupported node.
+const hidingOn = computed(() => Boolean(daemonInfo.value?.config?.hideHostHardware));
+const hidingReason = computed(() => daemonInfo.value && hidingObstacle(daemonInfo.value));
+
 function ipNeedsMapping(ip: string) {
   return ip && ip.trim() !== "localhost" && isLocalNetworkIP(ip);
 }
@@ -122,7 +129,9 @@ const openDialog = (data?: ComputedNodeInfo, uuid?: string) => {
       apiKey: "",
       remoteMappings: data.remoteMappings ?? [],
       sftpAddress: data.sftpAddress ?? "",
-      sftpPort: data.config?.sftpPort ?? SFTP_DEFAULT_PORT
+      sftpPort: data.config?.sftpPort ?? SFTP_DEFAULT_PORT,
+      // Undefined when the node did not answer: it keeps its setting then.
+      hideHostHardware: data.config?.hideHostHardware
     };
   } else {
     editMode.value = false;
@@ -338,7 +347,13 @@ defineExpose({ openDialog });
                   <a-tooltip :title="t('TXT_CODE_daemon_outputBufferSizeInfo')" trigger="click">
                     <a-typography-text
                       type="secondary"
-                      style="display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer"
+                      style="
+                        display: block;
+                        white-space: nowrap;
+                        overflow: hidden;
+                        text-overflow: ellipsis;
+                        cursor: pointer;
+                      "
                     >
                       {{ t("TXT_CODE_daemon_outputBufferSizeInfo") }}
                     </a-typography-text>
@@ -348,7 +363,10 @@ defineExpose({ openDialog });
               </a-form-item>
             </a-col>
             <a-col :span="12">
-              <a-form-item :label="t('TXT_CODE_daemon_enableSoftShutdown')" name="enableSoftShutdown">
+              <a-form-item
+                :label="t('TXT_CODE_daemon_enableSoftShutdown')"
+                name="enableSoftShutdown"
+              >
                 <a-typography-paragraph>
                   <a-typography-text type="secondary">
                     {{ t("TXT_CODE_daemon_enableSoftShutdownInfo") }}
@@ -381,6 +399,28 @@ defineExpose({ openDialog });
                   </a-typography-text>
                 </a-typography-paragraph>
                 <a-input v-model:value="dialog.data.softShutdownWaitSeconds" />
+              </a-form-item>
+            </a-col>
+            <a-col :span="12">
+              <a-form-item :label="t('TXT_CODE_hideHardware.title')" name="hideHostHardware">
+                <a-typography-paragraph>
+                  <a-typography-text type="secondary">
+                    {{ t("TXT_CODE_hideHardware.hint") }}
+                  </a-typography-text>
+                </a-typography-paragraph>
+                <a-tooltip :title="hidingOn ? undefined : hidingReason" placement="right">
+                  <a-switch
+                    :checked="Boolean(dialog.data.hideHostHardware)"
+                    data-testid="node-hide-hardware"
+                    :disabled="!hidingOn && Boolean(hidingReason)"
+                    @update:checked="dialog.data.hideHostHardware = Boolean($event)"
+                  />
+                </a-tooltip>
+                <a-tooltip v-if="hidingOn && hidingReason" :title="hidingReason" placement="right">
+                  <span class="color-danger ml-8" data-testid="node-hide-hardware-problem">
+                    <InfoCircleOutlined /> {{ t("TXT_CODE_hideHardware.notInEffect") }}
+                  </span>
+                </a-tooltip>
               </a-form-item>
             </a-col>
           </a-row>

@@ -345,4 +345,6 @@ docker compose pull && docker compose up -d
 
 发布包和守护进程镜像附带 [restic](https://github.com/restic/restic)（BSD 2-Clause 协议），用于实例备份，协议全文见 `daemon/lib/restic-license.txt`。
 
+Linux 发布包附带 [hide-hardware](daemon/native/hide-hardware)（GPL-2.0 协议），用于对 Docker 实例[隐藏宿主机硬件](docs/hide-host-hardware.md)。它是单独的程序，以独立进程运行，协议全文见 `daemon/lib/hide-hardware-license.txt`。
+
 Copyright ©2025 MCSManager.

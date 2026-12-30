@@ -65,7 +65,8 @@ export {
 export {
   normalizeDockerArchitecture,
   normalizeDockerOS,
-  normalizeDockerPlatform
+  normalizeDockerPlatform,
+  publicDockerSettings
 } from "./docker_utils";
 
 export { GlobalVariable, InstanceStreamListener, MCServerStatus, StorageSubsystem };

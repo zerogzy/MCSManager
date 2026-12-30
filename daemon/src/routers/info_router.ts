@@ -11,6 +11,7 @@ import { globalConfiguration } from "../entity/config";
 import { $t } from "../i18n";
 import { DockerManager } from "../service/docker_service";
 import { daemonFeatures } from "../service/instance_trend";
+import { HIDE_HARDWARE_FEATURE, hideHardwareService } from "../service/hide_hardware";
 import { sftpService } from "../service/sftp";
 import logger from "../service/log";
 import VisualDataSubsystem from "../service/system_visual_data";
@@ -64,10 +65,12 @@ routerApp.on("info/overview", async (ctx) => {
       outputBufferSize: globalConfiguration.config.outputBufferSize,
       enableSoftShutdown: globalConfiguration.config.enableSoftShutdown,
       softShutdownSkipDocker: globalConfiguration.config.softShutdownSkipDocker,
-      softShutdownWaitSeconds: globalConfiguration.config.softShutdownWaitSeconds
+      softShutdownWaitSeconds: globalConfiguration.config.softShutdownWaitSeconds,
+      hideHostHardware: globalConfiguration.config.hideHostHardware
     },
     dockerPlatforms,
-    features: [...daemonFeatures(), "instance-backup"]
+    hideHardware: hideHardwareService.status(),
+    features: [...daemonFeatures(), "instance-backup", HIDE_HARDWARE_FEATURE]
   };
   protocol.response(ctx, info);
 });
@@ -85,6 +88,7 @@ routerApp.on("info/setting", async (ctx, data) => {
   const enableSoftShutdown = toBoolean(data.enableSoftShutdown);
   const softShutdownSkipDocker = toBoolean(data.softShutdownSkipDocker);
   const softShutdownWaitSeconds = toNumber(data.softShutdownWaitSeconds);
+  const hideHostHardware = toBoolean(data.hideHostHardware);
   const sftpPort = data.sftpPort == null || data.sftpPort === "" ? null : Number(data.sftpPort);
   // Reject before touching anything so an invalid SFTP port leaves the stored config unchanged.
   if (sftpPort != null && !isValidPort(sftpPort)) {
@@ -125,14 +129,26 @@ routerApp.on("info/setting", async (ctx, data) => {
   if (softShutdownSkipDocker != null) {
     globalConfiguration.config.softShutdownSkipDocker = softShutdownSkipDocker;
   }
-  if (softShutdownWaitSeconds != null && softShutdownWaitSeconds >= 1 && softShutdownWaitSeconds <= 600) {
+  if (
+    softShutdownWaitSeconds != null &&
+    softShutdownWaitSeconds >= 1 &&
+    softShutdownWaitSeconds <= 600
+  ) {
     globalConfiguration.config.softShutdownWaitSeconds = softShutdownWaitSeconds;
+  }
+  const hidingChanged =
+    hideHostHardware != null &&
+    hideHostHardware !== Boolean(globalConfiguration.config.hideHostHardware);
+  if (hidingChanged) {
+    globalConfiguration.config.hideHostHardware = hideHostHardware;
   }
   const sftpPortChanged = sftpPort != null && sftpPort !== globalConfiguration.config.sftpPort;
   if (sftpPort != null) {
     globalConfiguration.config.sftpPort = sftpPort;
   }
   globalConfiguration.store();
+  // In the background: the result is part of info/overview.
+  if (hidingChanged) void hideHardwareService.switched();
   if (sftpPortChanged) {
     // Rebind a running SFTP listener; a bind failure is logged and shown by sftp/info.
     sftpService.reconcile().catch(() => {});

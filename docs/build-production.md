@@ -15,6 +15,8 @@
 
 实例备份需要 `daemon/lib/restic_<系统>_<架构>`，发布包里已带；缺失时节点启动后会自动下载。使用和手工恢复见 [`backup.md`](backup.md)。
 
+隐藏宿主机硬件需要 `daemon/lib/hide_hardware_linux_x64`（只有 Linux x64），Linux 发布包里已带；缺失时节点启动后会自动下载。源码在 `daemon/native/hide-hardware/`，版本和哈希记录在 `daemon/src/service/hide_hardware/component_release.json`，说明见 [`hide-host-hardware.md`](hide-host-hardware.md)。
+
 依赖与产物检查：`common` 的运行时依赖必须在 daemon、panel 的 `dependencies` 里用相同范围声明（webpack 只从应用自己的 `node_modules` 解析 `common/src` 的 import）。在仓库根目录运行 `node scripts/check-backend-deps.mjs` 检查范围；`build.sh` 之后运行 `node scripts/check-backend-deps.mjs --bundle`，确认 `production-code/daemon/app.js` 和 `production-code/web/app.js` 里没有来自 `common/node_modules` 的模块（其余重复的包只列出，不算失败；CI 的 test job 也会运行）。
 
 当你提到"构建 / 编译 / 打包 / 部署到生产环境 / Build"等关键词时，支持 Agent Skills 的 AI 工具（包括 opencode、Claude Code 等）会自动调用 `mcsmanager-build` skill；你也可以直接阅读上述文件。opencode 会沿项目路径自动发现 `.agents/skills/`（无需额外配置）。

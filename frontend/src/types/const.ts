@@ -150,7 +150,8 @@ const defaultDockerConfig: IGlobalInstanceDockerConfig = {
   gpuDeviceIds: [],
   gpuDriver: "nvidia",
   deviceReadBps: [],
-  deviceWriteBps: []
+  deviceWriteBps: [],
+  showHostHardware: false
 };
 
 const defaultInstanceJavaConfig: IInstanceJavaConfig = {

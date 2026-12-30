@@ -12,6 +12,8 @@ permissions:
 
 jobs:
   build-web:
+    # "hide-hardware-v*" is a component of the daemon, see hide-hardware.yml.
+    if: ${{ !startsWith(github.event.release.tag_name, 'hide-hardware-v') }}
     runs-on: ubuntu-latest
 
     steps:
@@ -57,6 +59,8 @@ jobs:
             BUILDPLATFORM=linux/amd64
 
   build-daemon:
+    # "hide-hardware-v*" is a component of the daemon, see hide-hardware.yml.
+    if: ${{ !startsWith(github.event.release.tag_name, 'hide-hardware-v') }}
     runs-on: ubuntu-latest
     strategy:
       matrix:

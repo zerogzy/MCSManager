@@ -9,6 +9,7 @@
     "dev": "nodemon --watch src --ext ts,js --exec \"npm run build && node --enable-source-maps production/app.js\"",
     "build": "webpack --config webpack.config.js",
     "test": "vitest run",
+    "test:hide-hardware": "vitest run --config vitest.hide-hardware.config.mts",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json"
   },
   "homepage": "https://mcsmanager.com/",

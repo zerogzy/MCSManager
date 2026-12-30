@@ -169,9 +169,7 @@ async function listLabeledContainers(uuid: string): Promise<any[]> {
   const { DefaultDocker } = await import("../../service/docker_service");
   const docker = new DefaultDocker();
   const containers = await docker.listContainers({ all: true });
-  return containers.filter(
-    (c: any) => c.Labels?.["mcsmanager.instance.uuid"] === uuid
-  );
+  return containers.filter((c: any) => c.Labels?.["mcsmanager.instance.uuid"] === uuid);
 }
 
 // Send a stdin line to a running instance through the real router and return the
@@ -723,7 +721,10 @@ describe("General process instance interactive lifecycle (real)", () => {
       path.join(cwd, "env.mjs"),
       `import fs from "fs"; fs.writeFileSync("env.json", JSON.stringify(process.env));`
     );
-    const { inst } = createInstance({ ...processConfig("env-check"), startCommand: "node env.mjs" });
+    const { inst } = createInstance({
+      ...processConfig("env-check"),
+      startCommand: "node env.mjs"
+    });
     await inst.execPreset("start");
     await waitFor(() => fs.existsSync(path.join(cwd, "env.json")), 20000, "environment written");
     await waitFor(() => inst.status() === Instance.STATUS_STOP, 20000, "process ended");
@@ -763,14 +764,14 @@ describe("background mod installation", () => {
     vi.mocked(modService.installMod).mockReturnValueOnce(
       new Promise<void>((resolve) => {
         finish = resolve;
-      }),
+      })
     );
     const { socket } = invoke("instance/mods/install", {
       instanceUuid: "instance",
       url: "https://example.com/new.jar",
       fileName: "new.jar",
       type: "mod",
-      oldFileName: "old.jar",
+      oldFileName: "old.jar"
     });
     await flush();
     const packet = packetsFor(socket, "instance/mods/install")[0];
@@ -781,7 +782,7 @@ describe("background mod installation", () => {
       "https://example.com/new.jar",
       "new.jar",
       "mod",
-      { oldFileName: "old.jar", fallbackUrl: undefined },
+      { oldFileName: "old.jar", fallbackUrl: undefined }
     );
     finish();
   });
@@ -790,20 +791,18 @@ describe("background mod installation", () => {
     const { modService } = await import("../../service/mod_service");
     const logger = (await import("../../service/log")).default;
     const error = vi.spyOn(logger, "error");
-    vi.mocked(modService.installMod).mockRejectedValueOnce(
-      new Error("download failed"),
-    );
+    vi.mocked(modService.installMod).mockRejectedValueOnce(new Error("download failed"));
     const { socket } = invoke("instance/mods/install", {
       instanceUuid: "instance",
       url: "https://example.com/new.jar",
       fileName: "new.jar",
-      type: "mod",
+      type: "mod"
     });
     await flush();
     expect(packetsFor(socket, "instance/mods/install")[0].status).toBe(200);
     expect(error).toHaveBeenCalledWith(
       expect.stringContaining("failed to install"),
-      expect.any(Error),
+      expect.any(Error)
     );
     error.mockRestore();
   });
@@ -825,32 +824,35 @@ describe("instance deletion removes resource history", () => {
     containerId: "c0ffee012345"
   });
 
-  it.each([false, true])("deletes only that instance's rows (deleteFile=%s)", async (deleteFile) => {
-    const { instanceTrendService } = await import("../../service/instance_trend");
-    instanceTrendService.start(path.join(tmpDir, "data", "InstanceTrend", "trend.db"), {
-      error: () => {},
-      warn: () => {}
-    });
-    const store = instanceTrendService.trendStore!;
-    expect(store).toBeDefined();
+  it.each([false, true])(
+    "deletes only that instance's rows (deleteFile=%s)",
+    async (deleteFile) => {
+      const { instanceTrendService } = await import("../../service/instance_trend");
+      instanceTrendService.start(path.join(tmpDir, "data", "InstanceTrend", "trend.db"), {
+        error: () => {},
+        warn: () => {}
+      });
+      const store = instanceTrendService.trendStore!;
+      expect(store).toBeDefined();
 
-    const name = `trend-delete-${deleteFile}`;
-    const target = createInstance(generalConfig(name)).uuid;
-    const kept = createInstance(generalConfig(`${name}-kept`)).uuid;
-    const now = Date.now() - (Date.now() % 60_000);
-    store.upsertRows([
-      trendRow(target, now - 120_000),
-      trendRow(target, now - 60_000),
-      trendRow(kept, now - 60_000)
-    ]);
+      const name = `trend-delete-${deleteFile}`;
+      const target = createInstance(generalConfig(name)).uuid;
+      const kept = createInstance(generalConfig(`${name}-kept`)).uuid;
+      const now = Date.now() - (Date.now() % 60_000);
+      store.upsertRows([
+        trendRow(target, now - 120_000),
+        trendRow(target, now - 60_000),
+        trendRow(kept, now - 60_000)
+      ]);
 
-    const { socket } = invoke("instance/delete", { instanceUuids: [target], deleteFile });
-    await waitFor(() => packetsFor(socket, "instance/delete").length > 0, 10000, "delete answer");
-    expect(packetsFor(socket, "instance/delete")[0].status).toBe(200);
-    expect(store.newestRow(target)).toBeUndefined();
-    expect(store.newestRow(kept)?.ts).toBe(now - 60_000);
-    instanceTrendService.stop();
-  });
+      const { socket } = invoke("instance/delete", { instanceUuids: [target], deleteFile });
+      await waitFor(() => packetsFor(socket, "instance/delete").length > 0, 10000, "delete answer");
+      expect(packetsFor(socket, "instance/delete")[0].status).toBe(200);
+      expect(store.newestRow(target)).toBeUndefined();
+      expect(store.newestRow(kept)?.ts).toBe(now - 60_000);
+      instanceTrendService.stop();
+    }
+  );
 
   it("instance_trend/query answers with buckets and instance details", async () => {
     await import("../instance_trend_router");
@@ -915,8 +917,12 @@ describe("instance deletion removes resource history", () => {
       error: () => {},
       warn: () => {}
     });
-    expect((await overview()).features).toEqual(["instance-trend", "instance-backup"]);
+    expect((await overview()).features).toEqual([
+      "instance-trend",
+      "instance-backup",
+      "hide-hardware"
+    ]);
     instanceTrendService.stop();
-    expect((await overview()).features).toEqual(["instance-backup"]);
+    expect((await overview()).features).toEqual(["instance-backup", "hide-hardware"]);
   }, 30000);
 });

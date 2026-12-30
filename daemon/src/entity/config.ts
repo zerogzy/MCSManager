@@ -49,6 +49,9 @@ class Config {
   public softShutdownSkipDocker = true;
   public softShutdownWaitSeconds = 30;
 
+  // Docker instances see their own memory and cores instead of the machine's
+  public hideHostHardware = false;
+
   public whiteListPanelIp = false;
   public whiteListPanelIps = ["127.0.0.1", "::1"];
 

@@ -12,13 +12,15 @@ import { INSTANCE_TYPE_TRANSLATION } from "@/hooks/useInstance";
 import { SEARCH_ALL_KEY, useMarketPackages, type FilterOption } from "@/hooks/useMarketPackages";
 import { useScreen } from "@/hooks/useScreen";
 import { isCN, t } from "@/lang/i18n";
+import { overviewInfo } from "@/services/apis";
 import { getNetworkModeList } from "@/services/apis/envImage";
 import { updateAnyInstanceConfig } from "@/services/apis/instance";
 import { dockerPortsArray } from "@/tools/common";
+import { bypassingCapabilities, hidingObstacle } from "@/tools/hideHardware";
 import { reportErrorMsg } from "@/tools/validator";
 import type { DockerNetworkModes, InstanceDetail, QuickStartPackages } from "@/types";
 import { defaultQuickStartPackages, TERMINAL_CODE } from "@/types/const";
-import { CheckOutlined, CloseOutlined } from "@ant-design/icons-vue";
+import { CheckOutlined, CloseOutlined, InfoCircleOutlined } from "@ant-design/icons-vue";
 import type { FormInstance } from "ant-design-vue";
 import { message } from "ant-design-vue";
 import type { Rule } from "ant-design-vue/es/form";
@@ -232,6 +234,37 @@ const isGlobalTerminal = computed(() => {
 
 const isDockerMode = computed(() => formData?.value?.instance?.config?.processType === "docker");
 
+// Unknown when the node does not answer: the setting is stored in any case.
+const node = ref<IPanelOverviewRemoteResponse>();
+const { execute: executeGetOverview } = overviewInfo();
+const loadNode = async () => {
+  node.value = undefined;
+  try {
+    const { value } = await executeGetOverview();
+    node.value = value?.remote.find((v) => v.uuid === props.daemonId && v.available && v.version);
+  } catch {
+    // stays unknown
+  }
+};
+
+/** Why this instance sees the real hardware, whatever its own setting says. */
+const neverHiddenReason = computed(() => {
+  if (formData.value.instance.config?.docker.privileged) {
+    return t("TXT_CODE_hideHardware.privileged");
+  }
+  if (!node.value) return undefined;
+  if (node.value.hideHardware?.state === "off") return t("TXT_CODE_hideHardware.nodeOff");
+  return hidingObstacle(node.value);
+});
+const showHostHardware = computed({
+  get: () =>
+    Boolean(neverHiddenReason.value || formData.value.instance.config?.docker.showHostHardware),
+  set: (value) => (formData.value.instance.config!.docker.showHostHardware = value)
+});
+const bypassing = computed(() =>
+  showHostHardware.value ? [] : bypassingCapabilities(formData.value.instance.config?.docker.capAdd)
+);
+
 // GPU allocation mode: "all" | "count" | "deviceIds"
 const gpuAllocMode = ref<"all" | "count" | "deviceIds">("all");
 
@@ -302,6 +335,8 @@ const openDialog = async ({ item, i }: { item?: QuickStartPackages; i?: number }
     formType.value = "template";
     activeKey.value = TabSettings.Template;
   } else {
+    // Not waited for: the overview is as slow as the slowest node.
+    void loadNode();
     await Promise.all([loadNetworkModes()]);
   }
   initFormDetail();
@@ -469,8 +504,8 @@ const handleEditDockerConfig = async (
         return !v.PathInContainer && !v.CgroupPermissions
           ? v.PathOnHost
           : !v.CgroupPermissions
-          ? `${v.PathOnHost}|${v.PathInContainer}`
-          : `${v.PathOnHost}|${v.PathInContainer}|${v.CgroupPermissions}`;
+            ? `${v.PathOnHost}|${v.PathInContainer}`
+            : `${v.PathOnHost}|${v.PathInContainer}|${v.CgroupPermissions}`;
       })
       .filter(Boolean);
     formData.value.instance.config.docker.devices = devicesArray;
@@ -1588,6 +1623,37 @@ defineExpose({
                     :allow-clear="true"
                     :placeholder="t('TXT_CODE_f0dc9eca')"
                   />
+                </a-form-item>
+              </a-col>
+
+              <a-col v-if="!isTemplateMode && isDockerMode" :xs="24" :lg="8" :offset="0">
+                <a-form-item>
+                  <a-typography-title :level="5">
+                    {{ t("TXT_CODE_hideHardware.exempt") }}
+                  </a-typography-title>
+                  <a-typography-paragraph>
+                    <a-typography-text type="secondary">
+                      {{ t("TXT_CODE_hideHardware.exemptHint") }}
+                    </a-typography-text>
+                  </a-typography-paragraph>
+                  <a-tooltip :title="neverHiddenReason" placement="right">
+                    <a-switch
+                      v-model:checked="showHostHardware"
+                      data-testid="instance-show-hardware"
+                      :disabled="Boolean(neverHiddenReason)"
+                    />
+                  </a-tooltip>
+                  <a-tooltip
+                    v-if="bypassing.length"
+                    :title="
+                      t('TXT_CODE_hideHardware.removableReason', { caps: bypassing.join(', ') })
+                    "
+                    placement="right"
+                  >
+                    <span class="color-warning ml-8" data-testid="instance-hiding-removable">
+                      <InfoCircleOutlined /> {{ t("TXT_CODE_hideHardware.removable") }}
+                    </span>
+                  </a-tooltip>
                 </a-form-item>
               </a-col>
 

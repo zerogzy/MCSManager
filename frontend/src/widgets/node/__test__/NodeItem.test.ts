@@ -280,3 +280,55 @@ describe("NodeItem.vue daemon update affordances", () => {
     expect(String(successSpy.mock.calls[0][0]?.content)).toContain("{v}=4.18.4");
   });
 });
+
+describe("NodeItem.vue hidden hardware", () => {
+  const status = (overrides = {}) => ({
+    state: "ready",
+    notHidden: { total: 0, instances: [] },
+    ...overrides
+  });
+  const entry = async (hideHardware?: object, available = true) => {
+    await mountNodeItem(nodeItem({ hideHardware, available }));
+    return wrapper
+      .findAll(".ant-typography")
+      .find((v) => v.text().includes("TXT_CODE_hideHardware.title"));
+  };
+  const hover = async (found: NonNullable<Awaited<ReturnType<typeof entry>>>) => {
+    await found.find(".color-danger").trigger("mouseenter");
+    await sleep(300);
+    return document.body.textContent;
+  };
+
+  it.each([
+    ["a node without the feature", undefined, true],
+    ["switched off", status({ state: "off" }), true],
+    ["switched off on an unsupported node", status({ state: "off", reason: "kernel" }), true],
+    ["preparing", status({ state: "preparing" }), true],
+    ["everything works", status(), true],
+    ["an offline node", status({ state: "unsupported", reason: "kernel" }), false]
+  ])("adds nothing: %s", async (_name, hideHardware, available) => {
+    expect(await entry(hideHardware, available)).toBeUndefined();
+  });
+
+  it("shows that hiding is not in effect, with the reason on hover", async () => {
+    const found = await entry(status({ state: "unsupported", reason: "cgroup" }));
+    expect(found!.text()).toContain("TXT_CODE_hideHardware.notInEffect");
+    expect(await hover(found!)).toContain("TXT_CODE_hideHardware.cgroup");
+  });
+
+  it("counts and names the instances that are not hidden", async () => {
+    const instances = [
+      { uuid: "1", name: "alpha" },
+      { uuid: "2", name: "beta" }
+    ];
+    const found = await entry(status({ notHidden: { total: 2, instances } }));
+    expect(found!.text()).toContain("TXT_CODE_hideHardware.instances {n}=2");
+    const all =
+      "TXT_CODE_hideHardware.allInstances {names}=alphaTXT_CODE_hideHardware.separatorbeta";
+    expect(await hover(found!)).toContain(all);
+    wrapper.unmount();
+
+    const more = await entry(status({ notHidden: { total: 25, instances } }));
+    expect(await hover(more!)).toMatch(/hideHardware\.someInstances .*beta \{n\}=25/);
+  });
+});

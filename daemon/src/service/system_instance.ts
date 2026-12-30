@@ -16,6 +16,7 @@ import InstanceConfig from "../entity/instance/Instance_config";
 import { $t } from "../i18n";
 import { sleep } from "../utils/sleep";
 import { backupService } from "./backup";
+import { hideHardwareService } from "./hide_hardware";
 import logger from "./log";
 import { instanceTrendService } from "./instance_trend";
 import InstanceControl from "./system_instance_control";
@@ -50,6 +51,8 @@ class InstanceSubsystem extends EventEmitter {
   // start automatically at boot
   private async autoStart() {
     await sleep(1000 * 5);
+    // After a reboot nothing may start before the host hardware can be hidden.
+    await hideHardwareService.settled();
     for (const instance of this.instances.values()) {
       if (instance.config.eventTask.autoStart && instance.status() == Instance.STATUS_STOP) {
         instance

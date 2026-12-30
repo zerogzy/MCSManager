@@ -14,6 +14,7 @@ import {
   type IUpgradeInfo
 } from "@/services/apis";
 import { arrayFilter } from "@/tools/array";
+import { hidingProblem } from "@/tools/hideHardware";
 import { pickLocalizedNotes } from "@/tools/localizedNotes";
 import { reportErrorMsg } from "@/tools/validator";
 import { hasVersionUpdate } from "@/tools/version";
@@ -182,7 +183,29 @@ const refreshDaemonUpgradeInfo = async () => {
   }
 };
 
-const detailList = (node: ComputedNodeInfo) => [
+interface NodeDetailEntry {
+  title: string;
+  value?: string;
+  warn?: boolean;
+  warnText?: string;
+  success?: boolean;
+  onlyCopy?: boolean;
+}
+
+const hidingDetails = (node: ComputedNodeInfo): NodeDetailEntry[] => {
+  const problem = hidingProblem(node);
+  if (!problem) return [];
+  return [
+    {
+      title: t("TXT_CODE_hideHardware.title"),
+      value: problem.text,
+      warn: true,
+      warnText: problem.reason
+    }
+  ];
+};
+
+const detailList = (node: ComputedNodeInfo): NodeDetailEntry[] => [
   {
     title: t("TXT_CODE_f52079a0"),
     value: `${node.ip}:${node.port}`
@@ -214,7 +237,8 @@ const detailList = (node: ComputedNodeInfo) => [
     title: "Daemon ID",
     value: node.uuid,
     onlyCopy: true
-  }
+  },
+  ...hidingDetails(node)
 ];
 
 interface NodeOperation {

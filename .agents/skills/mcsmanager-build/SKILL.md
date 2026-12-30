@@ -49,6 +49,7 @@ At runtime the two processes each create `data/` (persistence) and `logs/` (logs
 | `file_zip_*` / `7z_*`                  | compress/decompress            | MCSManager/Zip-Tools `v1.0.2`                                                         |
 | `steamcmd.exe` (or `steamcmd_<arch>`)  | Steam game server installation | `STEAM_CMD_PATH` in `daemon/src/const.ts`; `initSteamCmd()` auto-downloads if missing |
 | `restic_<os>_<arch>`                   | instance backups               | restic release pinned in `daemon/src/service/backup/restic_release.json`; fetched by `scripts/fetch-restic.mjs`, or by the daemon at start if missing or changed |
+| `hide_hardware_linux_x64`               | hide host hardware (Docker)    | release `hide-hardware-v<version>` of this repository, pinned in `daemon/src/service/hide_hardware/component_release.json`; fetched by `scripts/fetch-hide-hardware.mjs`, or by the daemon if missing. Linux packages only |
 
 PTY and Zip-Tools come from `lib-urls.txt`: CI (`test.yml`) and `release.yml` fetch every file in it with `wget --input-file=lib-urls.txt`. `install-dependents.bat` downloads only the three Windows x64 files (`pty_win32_x64.exe`, `file_zip_win32_x64.exe`, `7z_win32_x64.exe`); `install-dependents.sh` downloads none. `build.sh` / `build.bat` only copy whatever is already in `daemon/lib/`.
 

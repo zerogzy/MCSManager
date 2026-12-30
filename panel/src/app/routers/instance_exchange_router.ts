@@ -1,6 +1,6 @@
 import Router from "@koa/router";
 import Koa from "koa";
-import { toNumber, toText } from "mcsmanager-common";
+import { publicDockerSettings, toNumber, toText } from "mcsmanager-common";
 import { ROLE } from "../entity/user";
 import { $t } from "../i18n";
 import permission from "../middleware/permission";
@@ -156,7 +156,15 @@ router.post(
       }
     });
 
-    ctx.body = response;
+    // Whoever has a redeem code gets this, not only administrators.
+    const { instance_config } = response;
+    ctx.body = {
+      ...response,
+      instance_config: {
+        ...instance_config,
+        docker: publicDockerSettings(instance_config.docker)
+      }
+    };
   }
 );
 export default router;

@@ -263,6 +263,83 @@ describe("java_container: authorization and validation (no Docker needed)", () =
   );
 });
 
+describe("docker settings of a regular user (no Docker needed)", () => {
+  const settings = {
+    ...dockerConfig("eclipse-temurin:21", "public"),
+    memory: 1024,
+    memorySwap: 2048,
+    cpuUsage: 150,
+    cpusetCpus: "0",
+    extraVolumes: ["/tmp|/host-tmp"],
+    capAdd: ["NET_ADMIN"],
+    labels: ["a=b"],
+    showHostHardware: true
+  };
+  const publicNames = ["containerName", "env", "image", "memory", "networkMode", "ports"];
+  let uuid = "";
+  const save = (who: { cookie: string; token: string }, path: string, body: any) =>
+    requestPanel({
+      method: "PUT",
+      path,
+      cookie: who.cookie,
+      token: who.token,
+      query: { daemonId: di(), uuid },
+      body
+    });
+
+  it("shows six settings in the detail view and in the instance list", async () => {
+    uuid = await createOwned("mcsm-it-public-docker", {
+      type: "minecraft/java/paper",
+      processType: "docker",
+      docker: settings
+    });
+    const detail = await requestPanel({
+      method: "GET",
+      path: "/instance",
+      cookie: u1().cookie,
+      token: u1().token,
+      query: { daemonId: di(), uuid }
+    });
+    expect(detail.httpStatus).toBe(200);
+    expect(Object.keys(detail.data.config.docker).sort()).toEqual(publicNames);
+
+    const list = await requestPanel({
+      method: "GET",
+      path: "/auth",
+      cookie: u1().cookie,
+      token: u1().token,
+      query: { advanced: true }
+    });
+    const listed = list.data.instances.find((v: any) => v.instanceUuid === uuid);
+    expect(Object.keys(listed.docker).sort()).toEqual(publicNames);
+  });
+
+  it("an administrator's save keeps every setting", async () => {
+    const config = await adminConfig(uuid);
+    expect(config.docker).toMatchObject(settings);
+    const r = await save(adm(), "/instance", { ...config, nickname: "mcsm-it-public-docker2" });
+    expect(r.httpStatus, JSON.stringify(r.raw).slice(0, 200)).toBe(200);
+    const after = await adminConfig(uuid);
+    expect(after.nickname).toBe("mcsm-it-public-docker2");
+    expect(after.docker).toEqual(config.docker);
+  });
+
+  it("a regular user's change of the environment keeps the rest", async () => {
+    const before = (await adminConfig(uuid)).docker;
+    await setSetting({ allowChangeCmd: true });
+    try {
+      const r = await save(u1(), "/protected_instance/instance_update", {
+        processType: "docker",
+        docker: { env: ["MCSM_IT=2"], showHostHardware: false, memory: 9999 }
+      });
+      expect(r.httpStatus, JSON.stringify(r.raw).slice(0, 200)).toBe(200);
+      expect((await adminConfig(uuid)).docker).toEqual({ ...before, env: ["MCSM_IT=2"] });
+    } finally {
+      await setSetting({ allowChangeCmd: false });
+    }
+  });
+});
+
 describe("java_container: Docker images and containers (Linux + Docker only)", () => {
   let stoppedUuid = "";
   let runningUuid = "";

@@ -34,3 +34,12 @@ it("the user's instance list carries the backup marks, false for an older node",
     deleting: false
   });
 });
+
+it("the user's instance list holds only the public Docker settings", async () => {
+  section.value = {
+    instanceUuid: "i1",
+    config: { docker: { image: "a", env: ["A=1"], cpuUsage: 200, capAdd: ["SYS_ADMIN"] } }
+  };
+  const { instances } = await getInstancesByUuid("u", undefined, true);
+  expect((instances[0] as any).docker).toEqual({ image: "a", env: ["A=1"] });
+});

@@ -1,3 +1,4 @@
+import { publicDockerSettings } from "mcsmanager-common";
 import { IGNORE } from "../const";
 import RouterContext from "../entity/ctx";
 import { $t } from "../i18n";
@@ -69,7 +70,8 @@ routerApp.on("stream/detail", async (ctx) => {
       started: instance.startCount,
       autoRestarted: instance.autoRestartCount,
       status: instance.status(),
-      config: instance.config,
+      // Regular users and administrators may share this connection.
+      config: { ...instance.config, docker: publicDockerSettings(instance.config.docker) },
       info: instance.info,
       watcher: instance.watchers.size,
       ...backupService.flags(instance.instanceUuid)

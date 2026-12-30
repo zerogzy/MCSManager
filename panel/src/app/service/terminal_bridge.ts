@@ -1,3 +1,4 @@
+import { publicDockerSettings } from "mcsmanager-common";
 import { io, Socket as ClientSocket } from "socket.io-client";
 import { $t } from "../i18n";
 import { logger } from "./log";
@@ -27,7 +28,8 @@ import type { Socket as ServerSocket } from "socket.io";
 //   emit("stream/resize", { data: { w, h } })
 //   emit("stream/detail",  {})
 //
-// daemon → panel (forwarded verbatim to all browser subscribers):
+// daemon → panel (forwarded to all browser subscribers, verbatim except for the
+// Docker settings in stream/detail):
 //   emit("stream/auth",     { data: true | false })
 //   emit("instance/stdout", { data: { instanceUuid, text } })
 //   emit("instance/stopped", { data: { instanceUuid, instanceName } })
@@ -36,7 +38,7 @@ import type { Socket as ServerSocket } from "socket.io";
 //   emit("stream/detail",    { data: <InstanceDetail> })
 //
 // The arg shape for stream/* events is { data: <inner> } and the bridge adds
-// NOTHING — it forwards the exact arg the browser/daemon sent.
+// NOTHING to it.
 // --------------------------------------------------------------------------
 
 interface StreamClientEntry {
@@ -57,6 +59,14 @@ const DAEMON_FORWARD_EVENTS = [
   "instance/failure",
   "stream/detail"
 ];
+
+/** Older daemons send all Docker settings, and regular users listen here too. */
+export function withPublicSettings(event: string, arg: any) {
+  const config = event === "stream/detail" ? arg?.data?.config : undefined;
+  if (!config?.docker) return arg;
+  const docker = publicDockerSettings(config.docker);
+  return { ...arg, data: { ...arg.data, config: { ...config, docker } } };
+}
 
 // Browser → daemon forward events (NO stream/auth — the daemon stream client
 // already authed itself; streaming the browser auth to the daemon is not
@@ -187,8 +197,9 @@ class TerminalBridgeImpl {
 
       // Subscribe daemon→browser fan-out events.
       for (const event of DAEMON_FORWARD_EVENTS) {
-        streamClient.on(event, (arg: any) => {
-          // Fan out VERBATIM to all browser subscribers (same event + same arg).
+        streamClient.on(event, (raw: any) => {
+          // Fan out to all browser subscribers (same event + same arg).
+          const arg = withPublicSettings(event, raw);
           const subs = entry!.subscribers;
           for (const s of subs) {
             if (s.connected) s.emit(event, arg);
