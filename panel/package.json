@@ -1,10 +1,10 @@
 {
   "name": "mcsmanager-panel",
-  "version": "10.22.6",
+  "version": "10.22.7",
   "engines": {
     "node": ">=26"
   },
-  "daemonVersion": "4.19.8",
+  "daemonVersion": "4.19.9",
   "description": "Provide MCSManager with the ability to connect and control all Daemons, and provide API services for the front end.",
   "scripts": {
     "dev": "nodemon --watch src --ext ts,js --exec \"npm run build && node --enable-source-maps production/app.js\"",
